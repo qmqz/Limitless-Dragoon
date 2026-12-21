@@ -9,6 +9,7 @@ import java.nio.file.Path;
 
 import static legend.core.IoHelper.pathToByteBuffer;
 import static org.lwjgl.stb.STBImage.stbi_failure_reason;
+import static org.lwjgl.stb.STBImage.stbi_image_free;
 import static org.lwjgl.stb.STBImage.stbi_load_from_memory;
 import static org.lwjgl.system.MemoryStack.stackPush;
 
@@ -37,14 +38,20 @@ public class Image {
       final IntBuffer comp = stack.mallocInt(1);
 
       final ByteBuffer data = stbi_load_from_memory(imageBuffer, w, h, comp, 4);
-      if(data == null) {
-        throw new RuntimeException("Failed to load image: " + stbi_failure_reason());
+      try {
+        if(data == null) {
+          throw new RuntimeException("Failed to load image: " + stbi_failure_reason());
+        }
+
+        final byte[] decompressed = new byte[data.limit()];
+        data.get(0, decompressed);
+
+        return new Image(decompressed, w.get(0), h.get(0));
+      } finally {
+        if(data != null) {
+          stbi_image_free(data);
+        }
       }
-
-      final byte[] decompressed = new byte[data.limit()];
-      data.get(0, decompressed);
-
-      return new Image(decompressed, w.get(0), h.get(0));
     }
   }
 }

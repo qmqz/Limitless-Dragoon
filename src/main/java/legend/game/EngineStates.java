@@ -73,13 +73,15 @@ public final class EngineStates {
       return;
     }
 
-    Obj.clearObjList(false);
-    Texture.clearTextureList(false);
-
     //LAB_80012ad8
     if(currentEngineState_8004dd04 != null) {
       currentEngineState_8004dd04.destroy();
     }
+
+    Obj.deleteObjects();
+    Texture.deleteTextures();
+    Obj.clearObjList(false);
+    Texture.clearTextureList(false);
 
     currentEngineState_8004dd04 = engineState.constructor_00.get();
     currentEngineState_8004dd04.init();

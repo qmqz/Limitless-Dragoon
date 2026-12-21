@@ -19,9 +19,9 @@ public final class PngWriter {
   public static byte[] compress(final ByteBuffer buffer, final int width, final int height) {
     final FileData compressed = new ExpandableFileData(buffer.capacity());
     final IntRef offset = new IntRef();
-    final STBIWriteCallback callback = STBIWriteCallback.create((context, data, size) -> accumulatePngData(compressed, offset, data, size));
-    STBImageWrite.stbi_write_png_to_func(callback, 0L, width, height, STBImage.STBI_rgb_alpha, buffer, width * 4);
-    callback.free();
+    try(final STBIWriteCallback callback = STBIWriteCallback.create((context, data, size) -> accumulatePngData(compressed, offset, data, size))) {
+      STBImageWrite.stbi_write_png_to_func(callback, 0L, width, height, STBImage.STBI_rgb_alpha, buffer, width * 4);
+    }
 
     final byte[] out = new byte[offset.get()];
     compressed.read(0, out, 0, out.length);

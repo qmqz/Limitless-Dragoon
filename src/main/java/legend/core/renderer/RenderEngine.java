@@ -261,6 +261,7 @@ public class RenderEngine {
   private final FrameBuffer[] renderBuffers = new FrameBuffer[RENDER_BUFFER_COUNT];
   private final Texture[] renderTextures = new Texture[RENDER_BUFFER_COUNT];
   private Texture depthTexture;
+  private Mesh postQuad;
   private int renderBufferIndex;
   /** Set when resizing the window so that the render buffers will be resized on the next frame */
   private boolean resizeRenderBuffers;
@@ -435,13 +436,48 @@ public class RenderEngine {
   }
 
   public void delete() {
+    if(this.postQuad != null) {
+      this.postQuad.delete();
+      this.postQuad = null;
+    }
+
+    if(this.transformsUniform != null) {
+      this.transformsUniform.delete();
+      this.transformsUniform = null;
+    }
+
+    for(int i = 0; i < this.renderBuffers.length; i++) {
+      if(this.renderBuffers[i] != null) {
+        this.renderBuffers[i].delete();
+        this.renderBuffers[i] = null;
+      }
+    }
+
+    for(int i = 0; i < this.renderTextures.length; i++) {
+      if(this.renderTextures[i] != null) {
+        this.renderTextures[i].delete();
+        this.renderTextures[i] = null;
+      }
+    }
+
+    if(this.depthTexture != null) {
+      this.depthTexture.delete();
+      this.depthTexture = null;
+    }
+
     ShaderManager.delete();
+    Obj.deleteObjects();
     Obj.setShouldLog(false);
     Obj.clearObjList(true);
     Obj.setShouldLog(true);
+    Texture.deleteTextures();
     Texture.setShouldLog(false);
     Texture.clearTextureList(true);
     Texture.setShouldLog(true);
+
+    if(this.api != null) {
+      this.api.shutdown();
+    }
   }
 
   public static <Options extends ShaderOptions> Shader<Options> loadShader(final String name, final String vsh, final String fsh, final Function<Shader<Options>, Supplier<Options>> options) {
@@ -507,7 +543,7 @@ public class RenderEngine {
     this.scissorUniform = ShaderManager.addUniformBuffer("scissor", this.api.makeUniformBuffer((long)this.scissorBuffer.capacity() * Float.BYTES, ShaderUniformBuffer.SCISSOR));
     this.clutAnimationUniform = ShaderManager.addUniformBuffer("clutAnimation", this.api.makeUniformBuffer((long)this.clutAnimationBuffer.capacity() * Float.BYTES, ShaderUniformBuffer.CLUT_ANIMATION));
 
-    final Mesh postQuad = this.api.makeMesh("Screen quad", VertexOrder.TRIANGLES, new float[] {
+    this.postQuad = this.api.makeMesh("Screen quad", VertexOrder.TRIANGLES, new float[] {
       -1.0f, -1.0f,  0.0f, 0.0f,
        1.0f, -1.0f,  1.0f, 0.0f,
       -1.0f,  1.0f,  0.0f, 1.0f,
@@ -517,8 +553,8 @@ public class RenderEngine {
       0, 1, 3,
     });
 
-    postQuad.attribute(0, 0L, 2, 4);
-    postQuad.attribute(1, 2L, 2, 4);
+    this.postQuad.attribute(0, 0L, 2, 4);
+    this.postQuad.attribute(1, 2L, 2, 4);
 
     // Build fullscreen fade quads
     for(final Translucency translucency : Translucency.FOR_RENDERING) {
@@ -793,7 +829,7 @@ public class RenderEngine {
         this.api.viewport(offsetX, 0, this.window.getWidth() - offsetX * 2, this.window.getHeight());
 
         this.renderTextures[this.renderBufferIndex].use();
-        postQuad.draw();
+        this.postQuad.draw();
 
         // If we don't unbind the framebuffer textures, window resizing will crash since it has to resize the framebuffer
         this.api.unbindTexture();

@@ -44,37 +44,35 @@ public class TexturePacker {
   }
 
   public byte[] packToBytes(final int width, final int height) {
-    final STBRPContext ctx = STBRPContext.malloc();
-    final STBRPNode.Buffer nodes = STBRPNode.malloc(width); // documentation says that nodes should be >= width
-    final STBRPRect.Buffer rectBuffer = STBRPRect.malloc(this.entryToRect.size());
+    try(
+      final STBRPContext ctx = STBRPContext.malloc();
+      final STBRPNode.Buffer nodes = STBRPNode.malloc(width); // documentation says that nodes should be >= width
+      final STBRPRect.Buffer rectBuffer = STBRPRect.malloc(this.entryToRect.size())
+    ) {
+      int i = 0;
+      for(final Rect4i icon : this.entryToRect.values()) {
+        final STBRPRect rect = rectBuffer.get(i++);
+        rect.x(icon.x);
+        rect.y(icon.y);
+        rect.w(icon.w);
+        rect.h(icon.h);
+      }
 
-    int i = 0;
-    for(final Rect4i icon : this.entryToRect.values()) {
-      final STBRPRect rect = rectBuffer.get(i++);
-      rect.x(icon.x);
-      rect.y(icon.y);
-      rect.w(icon.w);
-      rect.h(icon.h);
+      stbrp_init_target(ctx, width, height, nodes);
+
+      if(stbrp_pack_rects(ctx, rectBuffer) == 0) {
+        throw new RuntimeException("Failed to pack texture atlas");
+      }
+
+      i = 0;
+      for(final Rect4i icon : this.entryToRect.values()) {
+        final STBRPRect rect = rectBuffer.get(i++);
+        icon.x = rect.x();
+        icon.y = rect.y();
+        icon.w = rect.w();
+        icon.h = rect.h();
+      }
     }
-
-    stbrp_init_target(ctx, width, height, nodes);
-
-    if(stbrp_pack_rects(ctx, rectBuffer) == 0) {
-      throw new RuntimeException("Failed to pack texture atlas");
-    }
-
-    i = 0;
-    for(final Rect4i icon : this.entryToRect.values()) {
-      final STBRPRect rect = rectBuffer.get(i++);
-      icon.x = rect.x();
-      icon.y = rect.y();
-      icon.w = rect.w();
-      icon.h = rect.h();
-    }
-
-    rectBuffer.free();
-    nodes.free();
-    ctx.free();
 
     return this.buildTexture(width, height);
   }

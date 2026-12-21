@@ -161,53 +161,58 @@ public final class Unpacker {
       // Wait for disks
       final IsoReader[] readers = new IsoReader[4];
       final String[] errors = new String[4];
-
-      while(true) {
-        getIsoReaders(readers, errors);
-
-        int diskCount = 0;
-        for(int i = 0; i < readers.length; i++) {
-          if(readers[i] != null) {
-            diskCount++;
-          }
-        }
-
-        if(diskCount == readers.length) {
-          break;
-        }
-
-        String help = I18n.translate("unpacker.disk_help");
-
-        for(int i = 0; i < readers.length; i++) {
-          help += '\n' + I18n.translate("unpacker.disk_status", i + 1, errors[i]);
-        }
-
-        statusListener.accept(help);
-
-        if(shouldStop) {
-          throw new UnpackerStoppedRuntimeException("Game closed");
-        }
-
-        DebugHelper.sleep(1000);
-      }
-
-      final long start = System.nanoTime();
-
-      final DirectoryEntry[] roots = new DirectoryEntry[4];
-      final DirectoryEntry root = loadRoot(readers[3], null);
-
-      for(int i = 0; i < roots.length - 1; i++) {
-        loadRoot(readers[i], root);
-      }
-
-      final long fileTreeTime = System.nanoTime();
-      LOGGER.info("Populating initial file tree...");
-
+      final long start;
       final PathNode files = new PathNode("", "", null, null);
       final Queue<PathNode> transformationQueue = new LinkedList<>();
-      populateInitialFileTree(root, "", files, transformationQueue);
 
-      LOGGER.info("Initial file tree populated in %fs with %d files", (System.nanoTime() - fileTreeTime) / 1_000_000_000.0f, transformationQueue.size());
+      try {
+        while(true) {
+          getIsoReaders(readers, errors);
+
+          int diskCount = 0;
+          for(int i = 0; i < readers.length; i++) {
+            if(readers[i] != null) {
+              diskCount++;
+            }
+          }
+
+          if(diskCount == readers.length) {
+            break;
+          }
+
+          String help = I18n.translate("unpacker.disk_help");
+
+          for(int i = 0; i < readers.length; i++) {
+            help += '\n' + I18n.translate("unpacker.disk_status", i + 1, errors[i]);
+          }
+
+          statusListener.accept(help);
+
+          if(shouldStop) {
+            throw new UnpackerStoppedRuntimeException("Game closed");
+          }
+
+          DebugHelper.sleep(1000);
+        }
+
+        start = System.nanoTime();
+
+        final DirectoryEntry[] roots = new DirectoryEntry[4];
+        final DirectoryEntry root = loadRoot(readers[3], null);
+
+        for(int i = 0; i < roots.length - 1; i++) {
+          loadRoot(readers[i], root);
+        }
+
+        final long fileTreeTime = System.nanoTime();
+        LOGGER.info("Populating initial file tree...");
+
+        populateInitialFileTree(root, "", files, transformationQueue);
+
+        LOGGER.info("Initial file tree populated in %fs with %d files", (System.nanoTime() - fileTreeTime) / 1_000_000_000.0f, transformationQueue.size());
+      } finally {
+        closeIsoReaders(readers);
+      }
 
       if(!transformationQueue.isEmpty()) {
         statusListener.accept(I18n.translate("unpacker.transforming_files", 0));
@@ -400,6 +405,20 @@ public final class Unpacker {
     }
   }
 
+  private static void closeIsoReaders(final IsoReader[] readers) {
+    for(int i = 0; i < readers.length; i++) {
+      final IsoReader reader = readers[i];
+      if(reader != null) {
+        readers[i] = null;
+        try {
+          reader.close();
+        } catch(final IOException e) {
+          LOGGER.warn("Failed to close %s", reader, e);
+        }
+      }
+    }
+  }
+
   private static Tuple<IsoReader, Integer> getIsoReader(final Path path, final String[] errors) throws IOException {
     final long fileSize = Files.size(path);
 
@@ -420,30 +439,39 @@ public final class Unpacker {
       return null;
     }
 
-    reader.seekSector(PVD_SECTOR);
-    reader.advance(IsoReader.SYNC_PATTER_SIZE);
-    reader.read(sectorData);
+    try {
+      reader.seekSector(PVD_SECTOR);
+      reader.advance(IsoReader.SYNC_PATTER_SIZE);
+      reader.read(sectorData);
 
-    if(sectorBuffer.get() != 1 || !"CD001".equals(IoHelper.readString(sectorBuffer, 5)) || sectorBuffer.get() != 0x1 || !"PLAYSTATION".equals(IoHelper.readString(sectorBuffer, 32).trim())) {
+      if(sectorBuffer.get() != 1 || !"CD001".equals(IoHelper.readString(sectorBuffer, 5)) || sectorBuffer.get() != 0x1 || !"PLAYSTATION".equals(IoHelper.readString(sectorBuffer, 32).trim())) {
+        reader.close();
+        return null;
+      }
+
+      final String readId = IoHelper.readString(sectorBuffer, 32).trim();
+
+      for(int i = 0; i < DISK_IDS.length; i++) {
+        if(DISK_IDS[i].equals(readId)) {
+          return new Tuple<>(reader, i);
+        }
+      }
+
+      if(OTHER_REGION_IDS.contains(readId)) {
+        final int index = OTHER_REGION_IDS.indexOf(readId);
+        errors[index % 4] = I18n.translate("unpacker.disk_wrong_region", I18n.translate("unpacker.region." + OTHER_REGION_NAMES[index / 4]));
+      }
+
       reader.close();
       return null;
-    }
-
-    final String readId = IoHelper.readString(sectorBuffer, 32).trim();
-
-    for(int i = 0; i < DISK_IDS.length; i++) {
-      if(DISK_IDS[i].equals(readId)) {
-        return new Tuple<>(reader, i);
+    } catch(final Throwable t) {
+      try {
+        reader.close();
+      } catch(final IOException suppressed) {
+        t.addSuppressed(suppressed);
       }
+      throw t;
     }
-
-    if(OTHER_REGION_IDS.contains(readId)) {
-      final int index = OTHER_REGION_IDS.indexOf(readId);
-      errors[index % 4] = I18n.translate("unpacker.disk_wrong_region", I18n.translate("unpacker.region." + OTHER_REGION_NAMES[index / 4]));
-    }
-
-    reader.close();
-    return null;
   }
 
   private static DirectoryEntry loadRoot(final IsoReader reader, @Nullable final DirectoryEntry destinationTree) throws IOException, UnpackerException {

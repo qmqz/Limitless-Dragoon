@@ -24,8 +24,6 @@ import legend.game.ui.GameOverlay;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.lwjgl.opengl.GL11C;
-import org.lwjgl.opengl.GL30C;
 import org.lwjgl.opengles.GLDebugMessageCallback;
 
 import javax.annotation.Nullable;
@@ -99,6 +97,10 @@ import static org.lwjgl.opengles.GLES32.glGetObjectLabel;
 public class GlesApi implements RenderApi {
   private static final Logger LOGGER = LogManager.getFormatterLogger(GlesApi.class);
 
+  // OpenGL ES 3.2 spec constants not exposed by LWJGL 3.4.3 org.lwjgl.opengles.*
+  static final int GL_VERTEX_ARRAY = 0x8074;
+  private static final int GL_CONTEXT_FLAGS = 0x821E;
+
   private boolean backfaceCulling;
 
   private RenderBatch batch;
@@ -116,7 +118,11 @@ public class GlesApi implements RenderApi {
 
   private Translucency translucency;
 
+  private boolean wireframeWarningShown;
+
   private boolean debugEnabled;
+  @Nullable
+  private GLDebugMessageCallback debugCallback;
 
   @Override
   public void init() {
@@ -124,9 +130,8 @@ public class GlesApi implements RenderApi {
     LOGGER.info("GLSL version: %s", glGetString(GL_SHADING_LANGUAGE_VERSION));
     LOGGER.info("Device manufacturer: %s", glGetString(GL_VENDOR));
 
-    //TODO there are a couple GL*C constants used here that aren't available in the lwjgl GLES packages right now, Spasi is adding them so they can be imported from the right packages when that's done
     final int[] flags = new int[1];
-    glGetIntegerv(GL30C.GL_CONTEXT_FLAGS, flags);
+    glGetIntegerv(GL_CONTEXT_FLAGS, flags);
 
     if((flags[0] & GL_CONTEXT_FLAG_DEBUG_BIT) != 0) {
       this.debugEnabled = true;
@@ -142,11 +147,12 @@ public class GlesApi implements RenderApi {
 
       glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_HIGH, new int[0], true);
 
-      final GLDebugMessageCallback customCallbackRef = GLDebugMessageCallback.create((source, type, id, severity, length, message, userParam) -> {
+      this.freeDebugCallback();
+      this.debugCallback = GLDebugMessageCallback.create((source, type, id, severity, length, message, userParam) -> {
         final String shaderName = this.getObjectName(GL_CURRENT_PROGRAM,  GL_PROGRAM);
         final String textureName = this.getObjectName(GL_TEXTURE_BINDING_2D, GL_TEXTURE);
         final String framebufferName = this.getObjectName(GL_FRAMEBUFFER_BINDING, GL_FRAMEBUFFER);
-        final String vertexArrayName = this.getObjectName(GL_VERTEX_ARRAY_BINDING, GL11C.GL_VERTEX_ARRAY);
+        final String vertexArrayName = this.getObjectName(GL_VERTEX_ARRAY_BINDING, GL_VERTEX_ARRAY);
         final String arrayBufferName = this.getObjectName(GL_ARRAY_BUFFER_BINDING, GL_BUFFER);
         final String elementArrayBufferName = this.getObjectName(GL_ELEMENT_ARRAY_BUFFER_BINDING, GL_BUFFER);
 
@@ -174,7 +180,27 @@ public class GlesApi implements RenderApi {
       });
 
       // Attach it to the active driver instance
-      glDebugMessageCallback(customCallbackRef, 0L);
+      glDebugMessageCallback(this.debugCallback, 0L);
+    }
+  }
+
+  public void shutdown() {
+    this.freeDebugCallback();
+    this.debugEnabled = false;
+  }
+
+  private void freeDebugCallback() {
+    if(this.debugCallback != null) {
+      if(this.debugEnabled) {
+        try {
+          glDebugMessageCallback(null, 0L);
+        } catch(final IllegalStateException e) {
+          LOGGER.debug("Skipping glDebugMessageCallback clear: no active OpenGLES context", e);
+        }
+      }
+
+      this.debugCallback.free();
+      this.debugCallback = null;
     }
   }
 
@@ -289,7 +315,7 @@ public class GlesApi implements RenderApi {
   @Override
   public void initBatch(final RenderBatch batch) {
     this.batch = batch;
-    this.widescreen = WIDESCREEN_MODE_CONFIG.isValid() && CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get()) != WidescreenMode.STRETCHED;
+    this.widescreen = WIDESCREEN_MODE_CONFIG.isValid() && CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get()) == WidescreenMode.WIDESCREEN;
     this.widthMultiplier = (float)this.renderWidth / batch.nativeWidth;
     this.heightMultiplier = (float)this.renderHeight / batch.nativeHeight;
 
@@ -399,7 +425,9 @@ public class GlesApi implements RenderApi {
 
   @Override
   public void wireframe(final boolean enable) {
-    if(enable) {
+    if(enable && !this.wireframeWarningShown) {
+      this.wireframeWarningShown = true;
+      LOGGER.warn("Wireframe not supported in OpenGLES");
       GameOverlay.addNotification(3, new RawText("Wireframe not supported in OpenGLES"));
     }
   }

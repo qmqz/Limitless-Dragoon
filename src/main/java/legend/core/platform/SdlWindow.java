@@ -1,6 +1,7 @@
 package legend.core.platform;
 
 import legend.core.Config;
+import legend.core.Version;
 import legend.core.platform.input.InputClass;
 import legend.core.platform.input.InputMod;
 import legend.core.renderer.RenderApi;
@@ -38,6 +39,7 @@ import static org.lwjgl.sdl.SDLMouse.SDL_SetCursor;
 import static org.lwjgl.sdl.SDLMouse.SDL_SetWindowRelativeMouseMode;
 import static org.lwjgl.sdl.SDLMouse.SDL_ShowCursor;
 import static org.lwjgl.sdl.SDLPixels.SDL_PIXELFORMAT_ABGR8888;
+import static org.lwjgl.sdl.SDLStdinc.SDL_free;
 import static org.lwjgl.sdl.SDLSurface.SDL_CreateSurfaceFrom;
 import static org.lwjgl.sdl.SDLSurface.SDL_DestroySurface;
 import static org.lwjgl.sdl.SDLVideo.SDL_CreateWindow;
@@ -73,10 +75,10 @@ import static org.lwjgl.sdl.SDLVideo.SDL_WINDOW_HIDDEN;
 import static org.lwjgl.sdl.SDLVideo.SDL_WINDOW_OPENGL;
 import static org.lwjgl.sdl.SDLVideo.SDL_WINDOW_RESIZABLE;
 import static org.lwjgl.stb.STBImage.stbi_failure_reason;
+import static org.lwjgl.stb.STBImage.stbi_image_free;
 import static org.lwjgl.stb.STBImage.stbi_load;
 import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.system.MemoryUtil.NULL;
-import static org.lwjgl.system.MemoryUtil.memFree;
 
 public class SdlWindow extends Window {
   private static final Logger LOGGER = LogManager.getFormatterLogger(SdlWindow.class);
@@ -146,12 +148,22 @@ public class SdlWindow extends Window {
     LOGGER.info("Initializing OpenGL 3.3...");
     this.createGlWindow(title, width, height, SDL_GL_CONTEXT_PROFILE_CORE, 3, 3, windowRef, contextRef);
 
-    final GLCapabilities caps = GL.createCapabilities();
+    if(windowRef[0] == NULL || contextRef[0] == NULL) {
+      return;
+    }
+
+    final GLCapabilities caps;
+    try {
+      caps = GL.createCapabilities();
+    } catch(final IllegalStateException e) {
+      LOGGER.warn("Failed to create OpenGL 3.3 capabilities", e);
+      this.destroyGlWindowAndContext(windowRef, contextRef);
+      return;
+    }
 
     if(!caps.OpenGL33) {
       LOGGER.warn("OpenGL 3.3 is not supported");
-      SDL_DestroyWindow(windowRef[0]);
-      SDL_GL_DestroyContext(contextRef[0]);
+      this.destroyGlWindowAndContext(windowRef, contextRef);
     }
   }
 
@@ -159,12 +171,34 @@ public class SdlWindow extends Window {
     LOGGER.info("Initializing OpenGLES 3.2...");
     this.createGlWindow(title, width, height, SDL_GL_CONTEXT_PROFILE_ES, 3, 2, windowRef, contextRef);
 
-    final GLESCapabilities caps = GLES.createCapabilities();
+    if(windowRef[0] == NULL || contextRef[0] == NULL) {
+      return;
+    }
+
+    final GLESCapabilities caps;
+    try {
+      caps = GLES.createCapabilities();
+    } catch(final IllegalStateException e) {
+      LOGGER.warn("Failed to create OpenGLES 3.2 capabilities", e);
+      this.destroyGlWindowAndContext(windowRef, contextRef);
+      return;
+    }
 
     if(!caps.GLES32) {
       LOGGER.warn("OpenGLES 3.2 is not supported");
-      SDL_DestroyWindow(windowRef[0]);
+      this.destroyGlWindowAndContext(windowRef, contextRef);
+    }
+  }
+
+  private void destroyGlWindowAndContext(final long[] windowRef, final long[] contextRef) {
+    if(contextRef[0] != NULL) {
       SDL_GL_DestroyContext(contextRef[0]);
+      contextRef[0] = NULL;
+    }
+
+    if(windowRef[0] != NULL) {
+      SDL_DestroyWindow(windowRef[0]);
+      windowRef[0] = NULL;
     }
   }
 
@@ -175,7 +209,8 @@ public class SdlWindow extends Window {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, majorVersion);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, minorVersion);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, profile);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
+    final boolean debugContext = !Version.isRelease() || "true".equalsIgnoreCase(System.getenv("opengl_debug"));
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, debugContext ? SDL_GL_CONTEXT_DEBUG_FLAG : 0);
 
     final long window = SDL_CreateWindow(title, width, height, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE);
 
@@ -247,8 +282,16 @@ public class SdlWindow extends Window {
 
       final IntBuffer monitorPtrs = SDL_GetDisplays();
 
-      if(monitorIndex >= 0 && monitorIndex < monitorPtrs.limit()) {
-        return monitorPtrs.get(monitorIndex);
+      if(monitorPtrs != null) {
+        try {
+          if(monitorIndex >= 0 && monitorIndex < monitorPtrs.limit()) {
+            return monitorPtrs.get(monitorIndex);
+          }
+        } finally {
+          SDL_free(monitorPtrs);
+        }
+      } else {
+        LOGGER.warn("Failed to enumerate displays: %s", SDL_GetError());
       }
     }
 
@@ -425,16 +468,21 @@ public class SdlWindow extends Window {
         return;
       }
 
-      final SDL_Surface surface = SDL_CreateSurfaceFrom(w.get(0), h.get(0), SDL_PIXELFORMAT_ABGR8888, data, w.get(0) * 4);
+      try {
+        final SDL_Surface surface = SDL_CreateSurfaceFrom(w.get(0), h.get(0), SDL_PIXELFORMAT_ABGR8888, data, w.get(0) * 4);
 
-      if(surface != null) {
-        SDL_SetWindowIcon(this.window, surface);
-        SDL_DestroySurface(surface);
-      } else {
-        LOGGER.error("Failed to set window icon: %s", SDL_GetError());
+        if(surface != null) {
+          try {
+            SDL_SetWindowIcon(this.window, surface);
+          } finally {
+            SDL_DestroySurface(surface);
+          }
+        } else {
+          LOGGER.error("Failed to set window icon: %s", SDL_GetError());
+        }
+      } finally {
+        stbi_image_free(data);
       }
-
-      memFree(data);
     }
   }
 

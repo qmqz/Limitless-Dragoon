@@ -331,8 +331,10 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
       .scaling(10.0f, borderSize, 1.0f)
       .rotateLocalZ(angle);
 
-    RENDERER.queueOrthoModel(this.reticleBorderShadow, this.transforms, QueuedModelStandard.class)
-      .monochrome(colour / 255.0f);
+    if(this.reticleBorderShadow != null) {
+      RENDERER.queueOrthoModel(this.reticleBorderShadow, this.transforms, QueuedModelStandard.class)
+        .monochrome(colour / 255.0f);
+    }
   }
 
   @Method(0x80106cccL)
@@ -657,7 +659,10 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
 
   @Override
   public void destroy(final ScriptState<EffectManagerData6c<EffectManagerParams.VoidType>> state) {
-    this.reticleBorderShadow.delete();
+    if(this.reticleBorderShadow != null) {
+      this.reticleBorderShadow.delete();
+      this.reticleBorderShadow = null;
+    }
   }
 
   /** Some kind of mysterious global 2-hit addition array. Should probably be yeeted, but need to be sure. */

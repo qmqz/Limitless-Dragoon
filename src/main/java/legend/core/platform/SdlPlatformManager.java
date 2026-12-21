@@ -132,8 +132,8 @@ public class SdlPlatformManager extends PlatformManager {
   private boolean clearActionStates;
 
   private final Int2ObjectMap<SdlGamepadDevice> gamepads = new Int2ObjectOpenHashMap<>();
-  private SdlGamepadDevice lastGamepad;
-  private SdlGamepadDevice lastRumbleGamepad;
+  private volatile SdlGamepadDevice lastGamepad;
+  private volatile SdlGamepadDevice lastRumbleGamepad;
 
   private float rumbleBigCurrentIntensity;
   private float rumbleSmallCurrentIntensity;
@@ -159,16 +159,33 @@ public class SdlPlatformManager extends PlatformManager {
 
     SDL_AddGamepadMappingsFromFile("gamecontrollerdb.txt");
 
+    for(final SdlGamepadDevice gamepad : this.gamepads.values()) {
+      gamepad.close();
+    }
     this.gamepads.clear();
+    this.lastGamepad = null;
+    this.lastRumbleGamepad = null;
     for(final SdlGamepadDevice gamepad : this.loadGamepads()) {
-      this.gamepads.put(gamepad.id, gamepad);
+      final SdlGamepadDevice previous = this.gamepads.put(gamepad.id, gamepad);
+      if(previous != null && previous != gamepad) {
+        previous.close();
+      }
     }
   }
 
   @Override
   public void destroy() {
     super.destroy();
-    this.event.free();
+    for(final SdlGamepadDevice gamepad : this.gamepads.values()) {
+      gamepad.close();
+    }
+    this.gamepads.clear();
+    this.lastGamepad = null;
+    this.lastRumbleGamepad = null;
+    if(this.event != null) {
+      this.event.free();
+      this.event = null;
+    }
     SDL_Quit();
   }
 
@@ -184,7 +201,8 @@ public class SdlPlatformManager extends PlatformManager {
 
   @Override
   public InputGamepadType getGamepadType() {
-    return this.lastGamepad != null ? this.lastGamepad.type : InputGamepadType.STANDARD;
+    final SdlGamepadDevice gamepad = this.lastGamepad;
+    return gamepad != null ? gamepad.type : InputGamepadType.STANDARD;
   }
 
   @Override
@@ -195,14 +213,22 @@ public class SdlPlatformManager extends PlatformManager {
   @Override
   public String[] listDisplays() {
     final IntBuffer ptrs = SDL_GetDisplays();
-    final String[] displays = new String[ptrs.limit()];
-
-    for(int i = 0; i < displays.length; i++) {
-      displays[i] = SDL_GetDisplayName(ptrs.get(i));
+    if(ptrs == null) {
+      this.logLastError();
+      return new String[0];
     }
 
-    SDL_free(ptrs);
-    return displays;
+    try {
+      final String[] displays = new String[ptrs.limit()];
+
+      for(int i = 0; i < displays.length; i++) {
+        displays[i] = SDL_GetDisplayName(ptrs.get(i));
+      }
+
+      return displays;
+    } finally {
+      SDL_free(ptrs);
+    }
   }
 
   public List<SdlGamepadDevice> loadGamepads() {
@@ -217,18 +243,26 @@ public class SdlPlatformManager extends PlatformManager {
 
     final List<SdlGamepadDevice> gamepads = new ArrayList<>();
 
-    for(int i = 0; i < ids.limit(); i++) {
-      try {
-        final int id = ids.get(i);
-        final SdlGamepadDevice gamepad = new SdlGamepadDevice(id, SDL_OpenGamepad(id));
-        gamepads.add(gamepad);
-        LOGGER.info("Found gamepad %s", gamepad.name);
-      } catch(final FailedToLoadDeviceException e) {
-        this.logLastError();
+    try {
+      for(int i = 0; i < ids.limit(); i++) {
+        try {
+          final int id = ids.get(i);
+          final SdlGamepadDevice gamepad = new SdlGamepadDevice(id, SDL_OpenGamepad(id));
+          gamepads.add(gamepad);
+          LOGGER.info("Found gamepad %s", gamepad.name);
+        } catch(final FailedToLoadDeviceException e) {
+          this.logLastError();
+        }
       }
+    } catch(final Throwable t) {
+      for(final SdlGamepadDevice gamepad : gamepads) {
+        gamepad.close();
+      }
+      throw t;
+    } finally {
+      SDL_free(ids);
     }
 
-    SDL_free(ids);
     return gamepads;
   }
 
@@ -481,7 +515,16 @@ public class SdlPlatformManager extends PlatformManager {
 
             try {
               final SdlGamepadDevice gamepad = new SdlGamepadDevice(device.which(), SDL_OpenGamepad(device.which()));
-              this.gamepads.put(device.which(), gamepad);
+              final SdlGamepadDevice previous = this.gamepads.put(device.which(), gamepad);
+              if(previous != null && previous != gamepad) {
+                if(this.lastGamepad == previous) {
+                  this.lastGamepad = null;
+                }
+                if(this.lastRumbleGamepad == previous) {
+                  this.lastRumbleGamepad = null;
+                }
+                previous.close();
+              }
               this.lastGamepad = gamepad;
               LOGGER.info("Gamepad %s connected", gamepad.name);
             } catch(final FailedToLoadDeviceException e) {
@@ -491,7 +534,7 @@ public class SdlPlatformManager extends PlatformManager {
 
           case SDL_EVENT_GAMEPAD_REMOVED -> {
             final SDL_GamepadDeviceEvent device = this.event.gdevice();
-            final SdlGamepadDevice gamepad = this.gamepads.get(device.which());
+            final SdlGamepadDevice gamepad = this.gamepads.remove(device.which());
 
             if(gamepad != null) {
               LOGGER.info("Gamepad %s disconnected", gamepad.name);
@@ -499,10 +542,15 @@ public class SdlPlatformManager extends PlatformManager {
               if(this.lastGamepad == gamepad) {
                 this.lastGamepad = null;
               }
+
+              if(this.lastRumbleGamepad == gamepad) {
+                this.lastRumbleGamepad = null;
+              }
+
+              gamepad.close();
             }
 
             this.removeGamepadAxisInputs(device.which());
-            this.gamepads.remove(device.which());
           }
 
           case SDL_EVENT_GAMEPAD_REMAPPED -> {
@@ -711,16 +759,18 @@ public class SdlPlatformManager extends PlatformManager {
     this.rumbleBigCurrentIntensity = bigIntensity;
     this.rumbleSmallCurrentIntensity = smallIntensity;
 
-    if(this.lastRumbleGamepad != this.lastGamepad) {
-      if(this.lastRumbleGamepad != null) {
-        this.lastRumbleGamepad.stopRumble();
+    final SdlGamepadDevice previous = this.lastRumbleGamepad;
+    final SdlGamepadDevice current = this.lastGamepad;
+    if(previous != current) {
+      if(previous != null) {
+        previous.stopRumble();
       }
 
-      this.lastRumbleGamepad = this.lastGamepad;
+      this.lastRumbleGamepad = current;
     }
 
-    if(this.lastRumbleGamepad != null) {
-      this.lastRumbleGamepad.rumble(bigIntensity, smallIntensity, ms);
+    if(current != null) {
+      current.rumble(bigIntensity, smallIntensity, ms);
     }
   }
 
@@ -741,8 +791,9 @@ public class SdlPlatformManager extends PlatformManager {
 
   @Override
   public void stopRumble() {
-    if(this.lastRumbleGamepad != null) {
-      this.lastRumbleGamepad.stopRumble();
+    final SdlGamepadDevice rumbleGamepad = this.lastRumbleGamepad;
+    if(rumbleGamepad != null) {
+      rumbleGamepad.stopRumble();
     }
   }
 

@@ -20,7 +20,6 @@ import static org.lwjgl.opengl.GL11C.GL_UNSIGNED_INT;
 import static org.lwjgl.opengl.GL11C.GL_VERTEX_ARRAY;
 import static org.lwjgl.opengl.GL11C.glDrawArrays;
 import static org.lwjgl.opengl.GL11C.glDrawElements;
-import static org.lwjgl.opengl.GL12C.glDrawRangeElements;
 import static org.lwjgl.opengl.GL15C.GL_ARRAY_BUFFER;
 import static org.lwjgl.opengl.GL15C.GL_DYNAMIC_DRAW;
 import static org.lwjgl.opengl.GL15C.GL_ELEMENT_ARRAY_BUFFER;
@@ -136,9 +135,17 @@ public class GlMesh implements Mesh {
     this.vao = glGenVertexArrays();
     glBindVertexArray(this.vao);
 
+    if(RENDERER.api().debugEnabled()) {
+      glObjectLabel(GL_VERTEX_ARRAY, this.vao, name);
+    }
+
     this.vbo = glGenBuffers();
     glBindBuffer(GL_ARRAY_BUFFER, this.vbo);
     glBufferData(GL_ARRAY_BUFFER, vertexData, this.getUsage(bufferUsage));
+
+    if(RENDERER.api().debugEnabled()) {
+      glObjectLabel(GL_BUFFER, this.vbo, name);
+    }
 
     this.ebo = -1;
 
@@ -226,7 +233,7 @@ public class GlMesh implements Mesh {
     glBindVertexArray(this.vao);
 
     if(this.useIndices) {
-      glDrawRangeElements(this.mode, start, start + count - 1, count, GL_UNSIGNED_INT, 0L);
+      glDrawElements(this.mode, count, GL_UNSIGNED_INT, (long)start * Integer.BYTES);
     } else {
       glDrawArrays(this.mode, start, count);
     }

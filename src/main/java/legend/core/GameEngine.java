@@ -181,97 +181,103 @@ public final class GameEngine {
   public static void start() throws IOException {
     UPDATE_CHECK_FINISHED = false;
     UPDATE = null;
-    UPDATER.check(release -> {
-      synchronized(UPDATER_LOCK) {
-        UPDATE_CHECK_FINISHED = true;
-        UPDATE = release;
-      }
-    });
-
-    loadLangOverrides(Main.ORIGINAL_LOCALE);
-
-    final Thread thread = new Thread(() -> {
-      try {
-        LOGGER.info("Severed Chains %s commit %s built %s starting", Version.FULL_VERSION, Version.HASH, Version.TIMESTAMP);
-
-        RENDERER.setRenderCallback(GameEngine::loadGfx);
-
-        Files.createDirectories(Path.of("saves"));
-
-        synchronized(INIT_LOCK) {
-          Unpacker.setStatusListener(status -> statusText = status);
-
-          try {
-            Unpacker.unpack();
-          } catch(final UnpackerException e) {
-            statusText = I18n.translate("unpacker.failed", e.getMessage());
-            LOGGER.error("Failed to unpack files", e);
-            skip();
-            return;
-          } catch(final UnpackerStoppedRuntimeException e) {
-            LOGGER.info("Unpacking stopped");
-            return;
-          }
-
-          statusText = I18n.translate("unpacker.patching_scripts");
-          try {
-            new ScriptPatcher(Path.of("./patches"), Path.of("./files"), Path.of("./files/patches/cache"), Path.of("./files/patches/backups")).apply();
-          } catch(final Exception e) {
-            statusText = I18n.translate("unpacker.patching_failed");
-            throw e;
-          }
-
-          statusText = "";
-
-          synchronized(UPDATER_LOCK) {
-            if(!UPDATE_CHECK_FINISHED) {
-              statusText = I18n.translate("unpacker.checking_for_updates");
-            }
-          }
-
-          unpackerLoading = false;
-        }
-      } catch(final Exception e) {
-        throw new RuntimeException(e);
-      }
-    });
-
-    PLATFORM.init();
-
-    thread.start();
-
-    // Find and load all mods so their global config can be shown in the title screen options menu
-    MOD_ACCESS.findMods(Path.of("./mods"), Version.VERSION);
-    bootMods(MODS.getAllModIds());
-
-    ConfigStorage.loadConfig(CONFIG, ConfigStorageLocation.GLOBAL, Path.of("config.dcnf"));
-
-    DEFAULT_FONT = FONTS.get(Path.of("gfx", "fonts", CONFIG.getConfig(CoreMod.RETAIL_FONT_CONFIG.get())));
-
-    AUDIO_THREAD.init();
-    AUDIO_THREAD.setMusicPlayerVolume(CONFIG.getConfig(CoreMod.MUSIC_VOLUME_CONFIG.get()) * CONFIG.getConfig(CoreMod.MASTER_VOLUME_CONFIG.get()));
-    AUDIO_THREAD.changeInterpolationBitDepth(CONFIG.getConfig(CoreMod.MUSIC_INTERPOLATION_PRECISION_CONFIG.get()));
-    AUDIO_THREAD.changePitchResolution(CONFIG.getConfig(CoreMod.MUSIC_PITCH_RESOLUTION_CONFIG.get()));
-    AUDIO_THREAD.changeEffectsOverTimeGranularity(CONFIG.getConfig(CoreMod.MUSIC_EFFECTS_OVER_TIME_GRANULARITY_CONFIG.get()));
-
-    SPU.init();
-    RENDERER.init();
-    RENDERER.events().onClose(Async::shutdown);
-    RENDERER.window().setWindowIcon(Path.of("gfx/textures/icon.png"));
-    GPU.init();
-    DISCORD.init();
-    openalThread.start();
-
-    time = System.nanoTime();
-
     try {
-      RENDERER.run();
+      UPDATER.check(release -> {
+        synchronized(UPDATER_LOCK) {
+          UPDATE_CHECK_FINISHED = true;
+          UPDATE = release;
+        }
+      });
+
+      loadLangOverrides(Main.ORIGINAL_LOCALE);
+
+      final Thread thread = new Thread(() -> {
+        try {
+          LOGGER.info("Severed Chains %s commit %s built %s starting", Version.FULL_VERSION, Version.HASH, Version.TIMESTAMP);
+
+          RENDERER.setRenderCallback(GameEngine::loadGfx);
+
+          Files.createDirectories(Path.of("saves"));
+
+          synchronized(INIT_LOCK) {
+            Unpacker.setStatusListener(status -> statusText = status);
+
+            try {
+              Unpacker.unpack();
+            } catch(final UnpackerException e) {
+              statusText = I18n.translate("unpacker.failed", e.getMessage());
+              LOGGER.error("Failed to unpack files", e);
+              skip();
+              return;
+            } catch(final UnpackerStoppedRuntimeException e) {
+              LOGGER.info("Unpacking stopped");
+              return;
+            }
+
+            statusText = I18n.translate("unpacker.patching_scripts");
+            try {
+              new ScriptPatcher(Path.of("./patches"), Path.of("./files"), Path.of("./files/patches/cache"), Path.of("./files/patches/backups")).apply();
+            } catch(final Exception e) {
+              statusText = I18n.translate("unpacker.patching_failed");
+              throw e;
+            }
+
+            statusText = "";
+
+            synchronized(UPDATER_LOCK) {
+              if(!UPDATE_CHECK_FINISHED) {
+                statusText = I18n.translate("unpacker.checking_for_updates");
+              }
+            }
+
+            unpackerLoading = false;
+          }
+        } catch(final Exception e) {
+          throw new RuntimeException(e);
+        }
+      });
+
+      PLATFORM.init();
+
+      thread.start();
+
+      // Find and load all mods so their global config can be shown in the title screen options menu
+      MOD_ACCESS.findMods(Path.of("./mods"), Version.VERSION);
+      bootMods(MODS.getAllModIds());
+
+      ConfigStorage.loadConfig(CONFIG, ConfigStorageLocation.GLOBAL, Path.of("config.dcnf"));
+
+      DEFAULT_FONT = FONTS.get(Path.of("gfx", "fonts", CONFIG.getConfig(CoreMod.RETAIL_FONT_CONFIG.get())));
+
+      AUDIO_THREAD.init();
+      AUDIO_THREAD.setMusicPlayerVolume(CONFIG.getConfig(CoreMod.MUSIC_VOLUME_CONFIG.get()) * CONFIG.getConfig(CoreMod.MASTER_VOLUME_CONFIG.get()));
+      AUDIO_THREAD.changeInterpolationBitDepth(CONFIG.getConfig(CoreMod.MUSIC_INTERPOLATION_PRECISION_CONFIG.get()));
+      AUDIO_THREAD.changePitchResolution(CONFIG.getConfig(CoreMod.MUSIC_PITCH_RESOLUTION_CONFIG.get()));
+      AUDIO_THREAD.changeEffectsOverTimeGranularity(CONFIG.getConfig(CoreMod.MUSIC_EFFECTS_OVER_TIME_GRANULARITY_CONFIG.get()));
+
+      SPU.init();
+      RENDERER.init();
+      RENDERER.events().onClose(Async::shutdown);
+
+      try {
+        RENDERER.window().setWindowIcon(Path.of("gfx/textures/icon.png"));
+        GPU.init();
+        DISCORD.init();
+        openalThread.start();
+
+        time = System.nanoTime();
+
+        RENDERER.run();
+      } finally {
+        DISCORD.destroy();
+        AUDIO_THREAD.destroy();
+        GPU.dispose();
+        RENDERER.delete();
+        UPDATER.delete();
+        PLATFORM.destroy();
+      }
     } finally {
-      DISCORD.destroy();
-      AUDIO_THREAD.destroy();
-      RENDERER.delete();
-      UPDATER.delete();
-      PLATFORM.destroy();
+      Async.shutdown();
     }
   }
 

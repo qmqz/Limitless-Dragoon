@@ -747,22 +747,28 @@ public abstract class BattleEntity27c extends BattleObject {
   private void renderBttlModel(final Model124 model, final CombatantStruct1a8 combatant) {
     if(combatant.vramSlot_1a0 == -1 && combatant.texture == null) {
       // This isn't the dumbest thing I've ever done, but it's up there
-      combatant.texture = new Gpu();
+      final Gpu texture = new Gpu();
+      try {
+        final Rect4i combatantTimRect = combatantTimRects_800fa6e0[1];
+        texture.uploadData15(combatantTimRect, combatant.tim.getImageData());
 
-      final Rect4i combatantTimRect = combatantTimRects_800fa6e0[1];
-      combatant.texture.uploadData15(combatantTimRect, combatant.tim.getImageData());
+        if(combatant.tim.hasClut()) {
+          final Rect4i clutRect = combatant.tim.getClutRect();
+          clutRect.x = combatantTimRect.x;
+          clutRect.y = combatantTimRect.y + 240;
 
-      if(combatant.tim.hasClut()) {
-        final Rect4i clutRect = combatant.tim.getClutRect();
-        clutRect.x = combatantTimRect.x;
-        clutRect.y = combatantTimRect.y + 240;
+          //LAB_800ca884
+          texture.uploadData15(clutRect, combatant.tim.getClutData());
+        }
 
-        //LAB_800ca884
-        combatant.texture.uploadData15(clutRect, combatant.tim.getClutData());
+        texture.initVram();
+        texture.vramTexture15.persistent = false;
+        texture.updateVramTexture();
+        combatant.texture = texture;
+      } catch(final Throwable t) {
+        texture.dispose();
+        throw t;
       }
-
-      combatant.texture.initVram();
-      combatant.texture.updateVramTexture();
     }
 
     tmdGp0Tpage_1f8003ec = model.tpage_108;

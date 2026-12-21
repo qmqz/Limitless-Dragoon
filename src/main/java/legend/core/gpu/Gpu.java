@@ -26,7 +26,7 @@ import java.util.List;
 import static legend.core.GameEngine.RENDERER;
 import static legend.core.MathHelper.colour15To24;
 
-public class Gpu {
+public class Gpu implements AutoCloseable {
   private static final Logger LOGGER = LogManager.getFormatterLogger(Gpu.class);
 
   private static final int STANDARD_VRAM_WIDTH = 1024;
@@ -77,13 +77,46 @@ public class Gpu {
   }
 
   public void initVram() {
-    this.vramTexture15 = Texture.create("VRAM 15", builder -> {
-      builder.size(STANDARD_VRAM_WIDTH, STANDARD_VRAM_HEIGHT);
-      builder.internalFormat(TextureInternalFormat.R_32_UINT);
-      builder.dataFormat(TextureDataFormat.RED_INT);
-      builder.dataType(TextureDataType.UINT);
-    });
-    this.vramTexture15.persistent = true;
+    synchronized(this.vramLock) {
+      if(this.vramTexture15 != null) {
+        this.vramTexture15.delete();
+      }
+
+      this.vramTexture15 = Texture.create("VRAM 15", builder -> {
+        builder.size(STANDARD_VRAM_WIDTH, STANDARD_VRAM_HEIGHT);
+        builder.internalFormat(TextureInternalFormat.R_32_UINT);
+        builder.dataFormat(TextureDataFormat.RED_INT);
+        builder.dataType(TextureDataType.UINT);
+      });
+      this.vramTexture15.persistent = true;
+    }
+  }
+
+  public void dispose() {
+    synchronized(this.vramLock) {
+      if(this.vramTexture15 != null) {
+        this.vramTexture15.delete();
+        this.vramTexture15 = null;
+      }
+
+      if(this.vramTexture24 != null) {
+        this.vramTexture24.delete();
+        this.vramTexture24 = null;
+      }
+
+      if(this.displayMesh != null) {
+        this.displayMesh.delete();
+        this.displayMesh = null;
+      }
+
+      this.vramCopyQueue.clear();
+      this.vramDirty = false;
+    }
+  }
+
+  @Override
+  public void close() {
+    this.dispose();
   }
 
   public void updateVramTexture() {

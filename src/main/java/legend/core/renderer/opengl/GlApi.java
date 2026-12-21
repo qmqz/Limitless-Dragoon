@@ -126,6 +126,8 @@ public class GlApi implements RenderApi {
   private boolean wireframeEnabled;
 
   private boolean debugEnabled;
+  @Nullable
+  private GLDebugMessageCallback debugCallback;
 
   @Override
   public void init() {
@@ -148,7 +150,8 @@ public class GlApi implements RenderApi {
 
       glDebugMessageControl(GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_HIGH, (int[])null, true);
 
-      final GLDebugMessageCallback customCallbackRef = GLDebugMessageCallback.create((source, type, id, severity, length, message, userParam) -> {
+      this.freeDebugCallback();
+      this.debugCallback = GLDebugMessageCallback.create((source, type, id, severity, length, message, userParam) -> {
         final String shaderName = this.getObjectName(GL_CURRENT_PROGRAM,  GL_PROGRAM);
         final String textureName = this.getObjectName(GL_TEXTURE_BINDING_2D, GL_TEXTURE);
         final String framebufferName = this.getObjectName(GL_FRAMEBUFFER_BINDING, GL_FRAMEBUFFER);
@@ -180,10 +183,30 @@ public class GlApi implements RenderApi {
       });
 
       // Attach it to the active driver instance
-      glDebugMessageCallback(customCallbackRef, 0L);
+      glDebugMessageCallback(this.debugCallback, 0L);
     }
 
     glEnable(GL_LINE_SMOOTH);
+  }
+
+  public void shutdown() {
+    this.freeDebugCallback();
+    this.debugEnabled = false;
+  }
+
+  private void freeDebugCallback() {
+    if(this.debugCallback != null) {
+      if(this.debugEnabled) {
+        try {
+          glDebugMessageCallback(null, 0L);
+        } catch(final IllegalStateException e) {
+          LOGGER.debug("Skipping glDebugMessageCallback clear: no active OpenGL context", e);
+        }
+      }
+
+      this.debugCallback.free();
+      this.debugCallback = null;
+    }
   }
 
   private String getObjectName(final int bindingType, final int objectType) {

@@ -108,6 +108,8 @@ public class ChapterTitleCard {
   }
 
   private void buildChapterTitleCard() {
+    this.deleteChapterTitleCard();
+
     this.text = new QuadBuilder("ChapterCardText")
       // Number
       .bpp(Bpp.BITS_4)
@@ -436,7 +438,19 @@ public class ChapterTitleCard {
     }
   }
 
-  private void deleteChapterTitleCard() {
+  public void reset() {
+    this.chapterTitleNum_800c6738 = 0;
+    this.readyToAnimate = false;
+    this.chapterTitleCardLoaded_800c68e0 = false;
+    this.chapterTitleCardMrg_800c6710 = null;
+    this.chapterTitleOrigin_800c687c.set(0.0f, 0.0f);
+    this.chapterTitleDropShadowOffset_800c670c.set(0.0f, 0.0f);
+    this.chapterTitleAnimationTick_800c670a = 0;
+    this.chapterTitleAnimationPauseTicksRemaining_800c673c = 60;
+    this.chapterTitleState_800c6708 = ChapterTitleState.LOAD;
+  }
+
+  public void deleteChapterTitleCard() {
     if(this.text != null) {
       this.text.delete();
       this.text = null;

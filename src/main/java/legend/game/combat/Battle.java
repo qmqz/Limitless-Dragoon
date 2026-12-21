@@ -623,6 +623,16 @@ public class Battle extends EngineState<Battle> {
   @Override
   public void destroy() {
     super.destroy();
+    if(battlePreloadedEntities_1f8003f4 != null) {
+      this.deleteBattleStageModel();
+
+      if(battlePreloadedEntities_1f8003f4.skyboxObj != null) {
+        battlePreloadedEntities_1f8003f4.skyboxObj.delete();
+        battlePreloadedEntities_1f8003f4.skyboxObj = null;
+      }
+    }
+
+    this.disposeCombatantTextures();
     sssqResetStuff();
   }
 
@@ -2506,6 +2516,8 @@ public class Battle extends EngineState<Battle> {
         //LAB_800c8454
       }
 
+      this.disposeCombatantTextures();
+
       //LAB_800c847c
       battleState_8006e398.deallocateLoadedGlobalAssets();
       this.deallocateStageDarkeningStorage();
@@ -2537,6 +2549,16 @@ public class Battle extends EngineState<Battle> {
     }
 
     //LAB_800c8604
+  }
+
+  private void disposeCombatantTextures() {
+    for(int combatantIndex = 0; combatantIndex < this.combatants_8005e398.length; combatantIndex++) {
+      final CombatantStruct1a8 combatant = this.combatants_8005e398[combatantIndex];
+      if(combatant != null && combatant.texture != null) {
+        combatant.texture.dispose();
+        combatant.texture = null;
+      }
+    }
   }
 
   private void deleteBattleStageModel() {
@@ -2869,6 +2891,11 @@ public class Battle extends EngineState<Battle> {
     if(combatant.mrg_04 != null) {
       //LAB_800c91e8
       combatant.mrg_04 = null;
+    }
+
+    if(combatant.texture != null) {
+      combatant.texture.dispose();
+      combatant.texture = null;
     }
 
     if(combatant._1a4 >= 0) {
@@ -3310,6 +3337,11 @@ public class Battle extends EngineState<Battle> {
     final Tim tim = new Tim(timFile);
 
     if(vramSlot == -1) {
+      if(combatant.texture != null) {
+        combatant.texture.dispose();
+        combatant.texture = null;
+      }
+
       combatant.tim = tim;
     } else if(vramSlot == 0) {
       final Rect4i imageRect = tim.getImageRect();

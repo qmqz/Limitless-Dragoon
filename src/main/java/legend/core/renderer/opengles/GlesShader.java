@@ -101,41 +101,48 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
     LOGGER.info("Recompiling shader %s", this.name);
 
     final int[] stages = new int[this.stages.size()];
-    boolean error = false;
+    boolean success = false;
     int i = 0;
     final IntRef uniformIndex = new IntRef();
 
-    for(final var entry : this.stages.entrySet()) {
-      stages[i] = this.compileShader(entry.getKey(), entry.getValue(), uniformIndex);
+    try {
+      for(final var entry : this.stages.entrySet()) {
+        stages[i] = this.compileShader(entry.getKey(), entry.getValue(), uniformIndex);
 
-      if(stages[i] == 0) {
-        error = true;
-        break;
+        if(stages[i] == 0) {
+          return;
+        }
+
+        i++;
       }
 
-      i++;
-    }
+      // Clear out errors
+      while(glGetError() != GL_NO_ERROR) {
+        // do nothing
+      }
 
-    // Clear out errors
-    while(glGetError() != GL_NO_ERROR) {
-      // do nothing
-    }
+      final int newProgram = this.linkProgram(stages);
+      if(newProgram == 0) {
+        return;
+      }
 
-    // Delete stages that were compiled and bail
-    if(error) {
+      // Delete the old shader after linking the new one so
+      // that we can keep using the old one if the new one fails to load
+      if(this.shader != -1) {
+        this.delete();
+      }
+
+      this.shader = newProgram;
+      this.options = this.optionsSupplier.apply(this);
+      success = true;
+    } finally {
       this.deleteShaders(stages);
-      return;
+      if(!success) {
+        while(glGetError() != GL_NO_ERROR) {
+          // do nothing
+        }
+      }
     }
-
-    // Delete the old shader after loading the parts of the new one so
-    // that we can keep using the old one if the new one fails to load
-    if(this.shader != -1) {
-      this.delete();
-    }
-
-    this.shader = this.linkProgram(stages);
-    this.deleteShaders(stages);
-    this.options = this.optionsSupplier.apply(this);
   }
 
   private void deleteShaders(final int[] shaders) {
@@ -156,11 +163,18 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
     };
 
     final int shader = glCreateShader(type);
+    if(shader == 0) {
+      LOGGER.error("Failed to create shader for %s", file);
+      return 0;
+    }
+
     glShaderSource(shader, transpiled);
     glCompileShader(shader);
 
     if(glGetShaderi(shader, GL_COMPILE_STATUS) == 0) {
       LOGGER.error("Shader compile error %s: %s", file, glGetShaderInfoLog(shader));
+      glDeleteShader(shader);
+      return 0;
     }
 
     return shader;
@@ -168,6 +182,10 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
 
   private int linkProgram(final int[] stages) {
     final int shader = glCreateProgram();
+    if(shader == 0) {
+      LOGGER.error("Failed to create program for shader %s", this.name);
+      return 0;
+    }
 
     for(int i = 0; i < stages.length; i++) {
       glAttachShader(shader, stages[i]);
@@ -177,6 +195,8 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
 
     if(glGetProgrami(shader, GL_LINK_STATUS) == 0) {
       LOGGER.error("Program link error: %s", glGetProgramInfoLog(shader));
+      glDeleteProgram(shader);
+      return 0;
     }
 
     if(RENDERER.api().debugEnabled()) {
@@ -209,8 +229,10 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
 
   @Override
   public void delete() {
-    glDeleteProgram(this.shader);
-    this.shader = -1;
+    if(this.shader != -1) {
+      glDeleteProgram(this.shader);
+      this.shader = -1;
+    }
   }
 
   @Override

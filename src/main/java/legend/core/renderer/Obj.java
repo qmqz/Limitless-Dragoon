@@ -47,6 +47,8 @@ public abstract class Obj {
   }
 
   public static void clearObjList(final boolean clearPersistent) {
+    final List<Obj> toDelete = new ArrayList<>();
+
     for(int i = objList.size() - 1; i >= 0; i--) {
       final Obj obj = objList.get(i);
 
@@ -61,7 +63,15 @@ public abstract class Obj {
 
         obj.delete();
         objList.remove(i);
+        toDelete.add(obj);
+      } else if(obj.deleted && clearPersistent) {
+        objList.remove(i);
+        toDelete.add(obj);
       }
+    }
+
+    for(final Obj obj : toDelete) {
+      obj.performDelete();
     }
   }
 

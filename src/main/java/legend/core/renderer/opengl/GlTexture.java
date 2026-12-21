@@ -29,11 +29,14 @@ import static org.lwjgl.opengl.GL11C.GL_TEXTURE_MAG_FILTER;
 import static org.lwjgl.opengl.GL11C.GL_TEXTURE_MIN_FILTER;
 import static org.lwjgl.opengl.GL11C.GL_TEXTURE_WRAP_S;
 import static org.lwjgl.opengl.GL11C.GL_TEXTURE_WRAP_T;
+import static org.lwjgl.opengl.GL11C.GL_UNPACK_ALIGNMENT;
 import static org.lwjgl.opengl.GL11C.GL_UNSIGNED_BYTE;
 import static org.lwjgl.opengl.GL11C.GL_UNSIGNED_INT;
 import static org.lwjgl.opengl.GL11C.glBindTexture;
 import static org.lwjgl.opengl.GL11C.glDeleteTextures;
 import static org.lwjgl.opengl.GL11C.glGenTextures;
+import static org.lwjgl.opengl.GL11C.glGetInteger;
+import static org.lwjgl.opengl.GL11C.glPixelStorei;
 import static org.lwjgl.opengl.GL11C.glTexImage2D;
 import static org.lwjgl.opengl.GL11C.glTexParameteri;
 import static org.lwjgl.opengl.GL11C.glTexSubImage2D;
@@ -103,10 +106,41 @@ public final class GlTexture extends Texture {
     };
 
     if(buffer != null) {
-      glTexImage2D(GL_TEXTURE_2D, 0, internalFormatVal, w, h, 0, this.getDataFormat(dataFormat), this.getDataType(dataType), memAddress(buffer));
+      final int alignment = getUnpackAlignment(w, dataFormat, dataType);
+      final int prevAlignment = alignment != 4 ? glGetInteger(GL_UNPACK_ALIGNMENT) : 4;
+      if(prevAlignment != alignment) {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
+      }
+      try {
+        glTexImage2D(GL_TEXTURE_2D, 0, internalFormatVal, w, h, 0, this.getDataFormat(dataFormat), this.getDataType(dataType), memAddress(buffer));
+      } finally {
+        if(prevAlignment != alignment) {
+          glPixelStorei(GL_UNPACK_ALIGNMENT, prevAlignment);
+        }
+      }
     } else {
       glTexImage2D(GL_TEXTURE_2D, 0, internalFormatVal, w, h, 0, this.getDataFormat(dataFormat), this.getDataType(dataType), (ByteBuffer)null);
     }
+  }
+
+  private static int getUnpackAlignment(final int width, final TextureDataFormat format, final TextureDataType type) {
+    final int components = switch(format) {
+      case RGB -> 3;
+      case RGBA -> 4;
+      case RED_INT, DEPTH_COMPONENT -> 1;
+    };
+    final int bytesPerComponent = switch(type) {
+      case UBYTE -> 1;
+      case UINT, FLOAT -> 4;
+    };
+    final long rowBytes = (long)width * components * bytesPerComponent;
+    if((rowBytes & 3L) == 0L) {
+      return 4;
+    }
+    if((rowBytes & 1L) == 0L) {
+      return 2;
+    }
+    return 1;
   }
 
   private int getDataFormat(final TextureDataFormat format) {
@@ -129,17 +163,43 @@ public final class GlTexture extends Texture {
   @Override
   public void data(final int x, final int y, final int w, final int h, final TextureDataType dataType, final ByteBuffer data) {
     this.use();
-    glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, this.getDataFormat(this.dataFormat), this.getDataType(dataType), data);
+    final int alignment = getUnpackAlignment(w, this.dataFormat, dataType);
+    final int prevAlignment = alignment != 4 ? glGetInteger(GL_UNPACK_ALIGNMENT) : 4;
+    if(prevAlignment != alignment) {
+      glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
+    }
+    try {
+      glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, this.getDataFormat(this.dataFormat), this.getDataType(dataType), data);
+    } finally {
+      if(prevAlignment != alignment) {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, prevAlignment);
+      }
+    }
   }
 
   @Override
   public void data(final int x, final int y, final int w, final int h, final TextureDataType dataType, final int[] data) {
     this.use();
-    glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, this.getDataFormat(this.dataFormat), this.getDataType(dataType), data);
+    final int alignment = getUnpackAlignment(w, this.dataFormat, dataType);
+    final int prevAlignment = alignment != 4 ? glGetInteger(GL_UNPACK_ALIGNMENT) : 4;
+    if(prevAlignment != alignment) {
+      glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
+    }
+    try {
+      glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, this.getDataFormat(this.dataFormat), this.getDataType(dataType), data);
+    } finally {
+      if(prevAlignment != alignment) {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, prevAlignment);
+      }
+    }
   }
 
   @Override
   public void use(final int activeTexture) {
+    if(activeTexture < 0 || activeTexture >= currentTextures.length) {
+      throw new IllegalArgumentException("Texture unit out of bounds: " + activeTexture + " (valid: 0.." + (currentTextures.length - 1) + ")");
+    }
+
     if(this.actuallyDeleted) {
       LOGGER.warn("%s used after being deleted", this.name);
       GameOverlay.addNotification(3, new RawText("Texture " + this.name + " used after being deleted"));
@@ -195,6 +255,11 @@ public final class GlTexture extends Texture {
   @Override
   protected void performDelete() {
     this.actuallyDeleted = true;
+    for(int i = 0; i < currentTextures.length; i++) {
+      if(currentTextures[i] == this.id) {
+        currentTextures[i] = 0;
+      }
+    }
     glDeleteTextures(this.id);
   }
 }

@@ -40,4 +40,6 @@ public interface RenderApi {
   void wireframe(final boolean enable);
 
   boolean debugEnabled();
+
+  default void shutdown() {}
 }

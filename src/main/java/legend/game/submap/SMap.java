@@ -451,6 +451,19 @@ public class SMap extends EngineState<SMap> {
 
   @Override
   public void destroy() {
+    if(this.submap != null || this.submapControllerState_800c6740 != null) {
+      this.unloadSmap();
+    } else {
+      this.collisionGeometry_800cbe08.unloadCollision();
+      this.chapterTitleCard.deleteChapterTitleCard();
+      this.chapterTitleCard.reset();
+      this.playerModel_800c6748.deleteModelParts();
+      this.deallocateSavePoint();
+      this.submapEffectsState_800f9eac = -1;
+      this.reloadSubmapEffects();
+      this.mapIndicator.destroy();
+    }
+
     sssqResetStuff();
   }
 
@@ -3393,30 +3406,48 @@ public class SMap extends EngineState<SMap> {
     this.collisionGeometry_800cbe08.unloadCollision();
     this.clearLatches();
 
-    this.submapControllerState_800c6740.deallocateWithChildren();
+    if(this.submapControllerState_800c6740 != null) {
+      this.submapControllerState_800c6740.deallocateWithChildren();
+      this.submapControllerState_800c6740 = null;
+    }
 
     if(!this.chapterTitleCard.isMrgNull()) {
       this.chapterTitleCard.setMrgNull();
     }
 
+    this.chapterTitleCard.deleteChapterTitleCard();
+    this.chapterTitleCard.reset();
+    this.playerModel_800c6748.deleteModelParts();
+
     //LAB_800e226c
     submapFullyLoaded_800bd7b4 = false;
 
     //LAB_800e229c
-    for(int i = 0; i < this.submap.objects.size(); i++) {
-      final SobjPos14 pos = sobjPositions_800bd818[i];
+    if(this.submap != null) {
+      for(int i = 0; i < this.submap.objects.size(); i++) {
+        final SobjPos14 pos = sobjPositions_800bd818[i];
 
-      final ScriptState<SubmapObject210> sobjState = this.sobjs_800c6880[i];
-      if(sobjState != null) {
-        final SubmapObject210 sobj = sobjState.innerStruct_00;
-        final Model124 model = sobj.model_00;
-        pos.pos_00.set(model.coord2_14.coord.transfer);
-        pos.rot_0c.set(model.coord2_14.transforms.rotate);
-        sobjState.deallocateWithChildren();
-      } else {
-        //LAB_800e231c
-        pos.pos_00.zero();
-        pos.rot_0c.zero();
+        final ScriptState<SubmapObject210> sobjState = this.sobjs_800c6880[i];
+        if(sobjState != null) {
+          final SubmapObject210 sobj = sobjState.innerStruct_00;
+          final Model124 model = sobj.model_00;
+          pos.pos_00.set(model.coord2_14.coord.transfer);
+          pos.rot_0c.set(model.coord2_14.transforms.rotate);
+          sobjState.deallocateWithChildren();
+          this.sobjs_800c6880[i] = null;
+        } else {
+          //LAB_800e231c
+          pos.pos_00.zero();
+          pos.rot_0c.zero();
+        }
+      }
+    } else {
+      for(int i = 0; i < this.sobjs_800c6880.length; i++) {
+        final ScriptState<SubmapObject210> sobjState = this.sobjs_800c6880[i];
+        if(sobjState != null) {
+          sobjState.deallocateWithChildren();
+          this.sobjs_800c6880[i] = null;
+        }
       }
     }
 
@@ -3428,8 +3459,10 @@ public class SMap extends EngineState<SMap> {
     scriptDeallocateAllTextboxes(null);
 
     this.unloadSubmapParticles_800c6870 = true;
-    this.submap.unload();
-    this.submap = null;
+    if(this.submap != null) {
+      this.submap.unload();
+      this.submap = null;
+    }
 
     this.submapEffectsState_800f9eac = -1;
     this.reloadSubmapEffects();
@@ -3459,7 +3492,8 @@ public class SMap extends EngineState<SMap> {
   @Method(0x800e3df4L)
   private void scriptDestructor(final ScriptState<SubmapObject210> state, final SubmapObject210 sobj) {
     //LAB_800e3e24
-    for(int i = 0; i < this.submap.objects.size(); i++) {
+    final int count = this.submap != null ? this.submap.objects.size() : this.sobjs_800c6880.length;
+    for(int i = 0; i < count; i++) {
       if(this.sobjs_800c6880[i] == state) {
         this.sobjs_800c6880[i] = null;
       }
@@ -5669,8 +5703,10 @@ public class SMap extends EngineState<SMap> {
   private void deallocateSmokeAndSnow() {
     this.smokePlumeEffect_800d5fd8.deallocate();
 
-    if(this.snowState_800f9e60 == 1 || this.snowState_800f9e60 == 3) {
-      this.handleSnow();
+    if(this.snow_800d4bd8 != null) {
+      this.snow_800d4bd8.deallocate();
+      this.snow_800d4bd8 = null;
+      this.snowState_800f9e60 = 0;
     }
 
     //LAB_800f4454

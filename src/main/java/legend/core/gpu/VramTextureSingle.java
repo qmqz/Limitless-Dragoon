@@ -127,7 +127,7 @@ public class VramTextureSingle extends VramTexture {
       final int[] data = this.applyPalette(palette, region);
       final IntBuffer buffer = BufferUtils.createIntBuffer(data.length);
       buffer.put(0, data);
-      builder.data(buffer, this.rect.w(), this.rect.h());
+      builder.data(buffer, region.w, region.h);
       builder.internalFormat(TextureInternalFormat.RGBA_8);
       builder.dataFormat(TextureDataFormat.RGBA);
       builder.dataType(TextureDataType.UBYTE);

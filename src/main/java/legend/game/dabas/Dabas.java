@@ -239,7 +239,14 @@ public class Dabas implements DabasInterface {
 
     AUDIO_THREAD.removeSource(this.source);
 
-    this.displayTexture.delete();
-    this.texturedObj.delete();
+    if(this.displayTexture != null) {
+      this.displayTexture.delete();
+      this.displayTexture = null;
+    }
+
+    if(this.texturedObj != null) {
+      this.texturedObj.delete();
+      this.texturedObj = null;
+    }
   }
 }

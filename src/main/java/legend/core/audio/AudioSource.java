@@ -25,6 +25,7 @@ import static org.lwjgl.system.MemoryUtil.memFree;
 
 public abstract class AudioSource {
   private final int[] buffers;
+  private final int[] freeBuffers;
   private int bufferIndex;
   private int sourceId;
 
@@ -36,6 +37,8 @@ public abstract class AudioSource {
 
   public AudioSource(final int bufferCount) {
     this.buffers = new int[bufferCount];
+    this.freeBuffers = new int[bufferCount];
+    this.bufferIndex = -1;
   }
 
   protected boolean isInitialized() {
@@ -47,31 +50,39 @@ public abstract class AudioSource {
     this.tmp = MemoryUtil.memAllocInt(1);
 
     alGenBuffers(this.buffers);
-    this.bufferIndex = this.buffers.length - 1;
+    System.arraycopy(this.buffers, 0, this.freeBuffers, 0, this.buffers.length);
+    this.bufferIndex = this.freeBuffers.length - 1;
 
     this.playTime = 0.0f;
   }
 
   protected void destroy() {
     this.active = false;
+    if(!this.isInitialized()) {
+      return;
+    }
+
     alSourceStop(this.sourceId);
 
     alGetSourcei(this.sourceId, AL_BUFFERS_PROCESSED, this.tmp);
     final int processedBufferCount = this.tmp.get(0);
 
     for(int buffer = 0; buffer < processedBufferCount; buffer++) {
-      final int processedBufferName = alSourceUnqueueBuffers(this.sourceId);
-      alDeleteBuffers(processedBufferName);
+      alSourceUnqueueBuffers(this.sourceId);
     }
 
-    alDeleteBuffers(this.buffers);
     alDeleteSources(this.sourceId);
+    alDeleteBuffers(this.buffers);
 
-    memFree(this.tmp);
+    if(this.tmp != null) {
+      memFree(this.tmp);
+      this.tmp = null;
+    }
 
     Arrays.fill(this.buffers, 0);
+    Arrays.fill(this.freeBuffers, 0);
+    this.bufferIndex = -1;
     this.sourceId = 0;
-    this.tmp = null;
 
     this.playTime = 0.0f;
   }
@@ -110,7 +121,7 @@ public abstract class AudioSource {
         this.playTime += bufferDuration;
 */
 
-        this.buffers[++this.bufferIndex] = unqueuedBufferId;
+        this.freeBuffers[++this.bufferIndex] = unqueuedBufferId;
       }
     }
   }
@@ -118,7 +129,7 @@ public abstract class AudioSource {
   protected void bufferOutput(final int format, final ByteBuffer buffer, final int sampleRate) {
     synchronized(this) {
       if(this.isInitialized() && this.bufferIndex >= 0) {
-        final int bufferId = this.buffers[this.bufferIndex--];
+        final int bufferId = this.freeBuffers[this.bufferIndex--];
         alBufferData(bufferId, format, buffer, sampleRate);
         alSourceQueueBuffers(this.sourceId, bufferId);
       }
@@ -128,7 +139,7 @@ public abstract class AudioSource {
   protected void bufferOutput(final int format, final short[] buffer, final int sampleRate) {
     synchronized(this) {
       if(this.isInitialized() && this.bufferIndex >= 0) {
-        final int bufferId = this.buffers[this.bufferIndex--];
+        final int bufferId = this.freeBuffers[this.bufferIndex--];
         alBufferData(bufferId, format, buffer, sampleRate);
         alSourceQueueBuffers(this.sourceId, bufferId);
       }
@@ -138,7 +149,7 @@ public abstract class AudioSource {
   protected void bufferOutput(final int format, final float[] buffer, final int sampleRate) {
     synchronized(this) {
       if(this.isInitialized() && this.bufferIndex >= 0) {
-        final int bufferId = this.buffers[this.bufferIndex--];
+        final int bufferId = this.freeBuffers[this.bufferIndex--];
         alBufferData(bufferId, format, buffer, sampleRate);
         alSourceQueueBuffers(this.sourceId, bufferId);
       }

@@ -6,7 +6,6 @@ import legend.core.renderer.BufferUsage;
 import legend.core.renderer.Mesh;
 import legend.core.renderer.Translucency;
 import legend.core.renderer.VertexOrder;
-import org.lwjgl.opengl.GL11C;
 
 import javax.annotation.Nullable;
 
@@ -34,7 +33,6 @@ import static org.lwjgl.opengles.GLES20.glGenBuffers;
 import static org.lwjgl.opengles.GLES20.glVertexAttribPointer;
 import static org.lwjgl.opengles.GLES30.glBindVertexArray;
 import static org.lwjgl.opengles.GLES30.glDeleteVertexArrays;
-import static org.lwjgl.opengles.GLES30.glDrawRangeElements;
 import static org.lwjgl.opengles.GLES30.glGenVertexArrays;
 import static org.lwjgl.opengles.GLES32.GL_BUFFER;
 import static org.lwjgl.opengles.GLES32.GL_TRIANGLES_ADJACENCY;
@@ -83,7 +81,7 @@ public class GlesMesh implements Mesh {
     glBindVertexArray(this.vao);
 
     if(RENDERER.api().debugEnabled()) {
-      glObjectLabel(GL11C.GL_VERTEX_ARRAY, this.vao, name);
+      glObjectLabel(GlesApi.GL_VERTEX_ARRAY, this.vao, name);
     }
 
     this.vbo = glGenBuffers();
@@ -136,9 +134,17 @@ public class GlesMesh implements Mesh {
     this.vao = glGenVertexArrays();
     glBindVertexArray(this.vao);
 
+    if(RENDERER.api().debugEnabled()) {
+      glObjectLabel(GlesApi.GL_VERTEX_ARRAY, this.vao, name);
+    }
+
     this.vbo = glGenBuffers();
     glBindBuffer(GL_ARRAY_BUFFER, this.vbo);
     glBufferData(GL_ARRAY_BUFFER, vertexData, this.getUsage(bufferUsage));
+
+    if(RENDERER.api().debugEnabled()) {
+      glObjectLabel(GL_BUFFER, this.vbo, name);
+    }
 
     this.ebo = -1;
 
@@ -226,7 +232,7 @@ public class GlesMesh implements Mesh {
     glBindVertexArray(this.vao);
 
     if(this.useIndices) {
-      glDrawRangeElements(this.mode, start, start + count - 1, count, GL_UNSIGNED_INT, 0L);
+      glDrawElements(this.mode, count, GL_UNSIGNED_INT, (long)start * Integer.BYTES);
     } else {
       glDrawArrays(this.mode, start, count);
     }

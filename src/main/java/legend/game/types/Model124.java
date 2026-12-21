@@ -170,7 +170,9 @@ public class Model124 {
   public void deleteModelParts() {
     if(this.modelParts_00 != null) {
       for(final ModelPart10 part : this.modelParts_00) {
-        part.delete();
+        if(part != null && part.tmd_08 != null) {
+          part.delete();
+        }
       }
     }
   }

@@ -17,10 +17,12 @@ public abstract class Texture {
 
   public static Texture create(final String name, final Consumer<TextureBuilder> callback) {
     final TextureBuilder builder = new TextureBuilder(name);
-    callback.accept(builder);
-    final Texture texture = builder.build();
-    builder.free();
-    return texture;
+    try {
+      callback.accept(builder);
+      return builder.build();
+    } finally {
+      builder.free();
+    }
   }
 
   public static Texture empty(final String name, final int w, final int h) {
@@ -135,6 +137,8 @@ public abstract class Texture {
   }
 
   public static void clearTextureList(final boolean clearPersistent) {
+    final List<Texture> toDelete = new ArrayList<>();
+
     for(int i = texList.size() - 1; i >= 0; i--) {
       final Texture tex = texList.get(i);
 
@@ -149,7 +153,15 @@ public abstract class Texture {
 
         tex.delete();
         texList.remove(i);
+        toDelete.add(tex);
+      } else if(tex.deleted && clearPersistent) {
+        texList.remove(i);
+        toDelete.add(tex);
       }
+    }
+
+    for(final Texture tex : toDelete) {
+      tex.performDelete();
     }
   }
 }
