@@ -245,6 +245,7 @@ public final class Fmv {
 
   private static float volume = 1.0f;
   private static GenericSource source;
+  private static XaAdpcm xaAdpcm;
 
   private static WindowEvents.KeyPressed keyPress;
   private static WindowEvents.ButtonPressed buttonPressed;
@@ -445,6 +446,7 @@ public final class Fmv {
     stopping = false;
     playingHd = false;
     isPlaying = false;
+    xaAdpcm = null;
   }
 
   private static void registerSkipListeners() {
@@ -612,6 +614,7 @@ public final class Fmv {
     RENDERER.api().clearColour(0.0f, 0.0f, 0.0f);
 
     source = AUDIO_THREAD.addSource(new GenericSource(AL_FORMAT_STEREO16, 37800));
+    xaAdpcm = new XaAdpcm();
     volume = CONFIG.getConfig(CoreMod.FMV_VOLUME_CONFIG.get()) * CONFIG.getConfig(CoreMod.MASTER_VOLUME_CONFIG.get());
 
     registerSkipListeners();
@@ -660,7 +663,10 @@ public final class Fmv {
         }
 
         if(sectorType == SectorHeader.TYPE.AUDIO) {
-          final short[] decodedXaAdpcm = XaAdpcm.decode(data, data[19]);
+          if(xaAdpcm == null) {
+            xaAdpcm = new XaAdpcm();
+          }
+          final short[] decodedXaAdpcm = xaAdpcm.decodeSector(data, data[19]);
 
           // Halve the volume and apply configured FMV/master gain safely
           for(int i = 0; i < decodedXaAdpcm.length; i++) {
@@ -998,6 +1004,7 @@ public final class Fmv {
         source = null;
       }
 
+      xaAdpcm = null;
       clearDecodeScratch();
       stopRumble(0);
       rumbleData = null;

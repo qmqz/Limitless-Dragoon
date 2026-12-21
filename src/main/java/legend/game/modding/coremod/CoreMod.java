@@ -15,9 +15,12 @@ import legend.core.platform.input.KeyInputActivation;
 import legend.core.platform.input.ScancodeInputActivation;
 import legend.game.RegisterEngineStateTypesEvent;
 import legend.game.characters.CharacterTemplate;
+import legend.game.combat.Battle;
+import legend.game.combat.effects.AdditionOverlaysEffect44;
 import legend.game.combat.formula.Formula;
 import legend.game.combat.formula.PhysicalDamageFormula;
 import legend.game.combat.postbattleactions.RegisterPostBattleActionsEvent;
+import legend.game.combat.ui.BattleHud;
 import legend.game.inventory.IconSetConfigEntry;
 import legend.game.inventory.Item;
 import legend.game.inventory.ItemGroupSortModeConfigEntry;
@@ -27,18 +30,25 @@ import legend.game.modding.coremod.config.AdditionCounterAmountConfigEntry;
 import legend.game.modding.coremod.config.AdditionModeConfigEntry;
 import legend.game.modding.coremod.config.AdditionOverlayConfigEntry;
 import legend.game.modding.coremod.config.AdditionOverlaySizeConfigEntry;
+import legend.game.modding.coremod.config.AdditionTimingFeedbackConfigEntry;
 import legend.game.modding.coremod.config.AdditionTimingWindowConfigEntry;
 import legend.game.modding.coremod.config.AudioDeviceConfig;
+import legend.game.modding.coremod.config.AutoAdditionPresetConfigEntry;
 import legend.game.modding.coremod.config.AutoSaveAfterBattleConfig;
 import legend.game.modding.coremod.config.AutoTextDelayConfigEntry;
+import legend.game.modding.coremod.config.BattleItemSortConfigEntry;
 import legend.game.modding.coremod.config.BattleTransitionModeConfigEntry;
+import legend.game.modding.coremod.config.CombatTurboConfigEntry;
 import legend.game.modding.coremod.config.ControllerKeybindsConfigEntry;
 import legend.game.modding.coremod.config.CreateCrashSaveConfigEntry;
 import legend.game.modding.coremod.config.DeadzoneConfigEntry;
+import legend.game.modding.coremod.config.DisableBoatRockingConfigEntry;
 import legend.game.modding.coremod.config.DisableMouseInputConfigEntry;
 import legend.game.modding.coremod.config.ElementIconConfig;
 import legend.game.modding.coremod.config.EnabledModsConfigEntry;
 import legend.game.modding.coremod.config.EncounterRateConfigEntry;
+import legend.game.modding.coremod.config.EncounterRateMultiplierConfigEntry;
+import legend.game.modding.coremod.config.EnemyInfoCardConfigEntry;
 import legend.game.modding.coremod.config.EquipEffectsInDragoonConfig;
 import legend.game.modding.coremod.config.EquipmentSizeConfigEntry;
 import legend.game.modding.coremod.config.FmvVolumeConfigEntry;
@@ -66,22 +76,29 @@ import legend.game.modding.coremod.config.SaveAnywhereConfig;
 import legend.game.modding.coremod.config.SecondaryCharacterXpMultiplierConfigEntry;
 import legend.game.modding.coremod.config.SfxVolumeConfigEntry;
 import legend.game.modding.coremod.config.ShowAdvancedOptionsConfigEntry;
+import legend.game.modding.coremod.config.ShowStatusMissConfigEntry;
+import legend.game.modding.coremod.config.SubmapDebugOverlayConfigEntry;
 import legend.game.modding.coremod.config.SwapConfirmCancelConfigEntry;
 import legend.game.modding.coremod.config.TransformationModeConfigEntry;
 import legend.game.modding.coremod.config.UnlockPartyConfig;
+import legend.game.modding.coremod.config.VsyncModeConfigEntry;
 import legend.game.modding.coremod.config.WidescreenModeConfig;
 import legend.game.modding.coremod.shops.EquipmentShopExtension;
 import legend.game.modding.coremod.shops.GoodShopExtension;
 import legend.game.modding.coremod.shops.ItemShopExtension;
+import legend.game.modding.events.config.ConfigLoadedEvent;
 import legend.game.modding.events.gamestate.GameLoadedEvent;
 import legend.game.modding.events.input.RegisterDefaultInputBindingsEvent;
 import legend.game.saves.BoolConfigEntry;
 import legend.game.saves.CampaignNameConfigEntry;
 import legend.game.saves.ConfigCategory;
+import legend.game.saves.ConfigCollection;
 import legend.game.saves.ConfigEntry;
 import legend.game.saves.ConfigRegistryEvent;
 import legend.game.saves.ConfigStorageLocation;
 import legend.game.saves.FloatConfigEntry;
+import legend.game.submap.RetailSubmap;
+import legend.game.submap.SMap;
 import legend.game.textures.Image;
 import legend.game.textures.RegisterAtlasTexturesEvent;
 import org.legendofdragoon.modloader.Mod;
@@ -91,6 +108,7 @@ import org.legendofdragoon.modloader.registries.RegistryDelegate;
 import org.legendofdragoon.modloader.registries.RegistryId;
 
 import static legend.core.GameEngine.REGISTRIES;
+import static legend.core.GameEngine.RENDERER;
 
 /** Core mod that contains engine-level content. Game can not run without it. */
 @Mod(id = CoreMod.MOD_ID, version = "^3.0.0")
@@ -126,6 +144,7 @@ public class CoreMod {
   public static final RegistryDelegate<MonitorConfigEntry> MONITOR_CONFIG = CONFIG_REGISTRAR.register("monitor", MonitorConfigEntry::new);
   public static final RegistryDelegate<ReduceMotionFlashingConfigEntry> REDUCE_MOTION_FLASHING_CONFIG = CONFIG_REGISTRAR.register("reduce_motion_flashing", ReduceMotionFlashingConfigEntry::new);
   public static final RegistryDelegate<FrameSkipConfigEntry> FRAME_SKIP_CONFIG = CONFIG_REGISTRAR.register("frame_skip", FrameSkipConfigEntry::new);
+  public static final RegistryDelegate<VsyncModeConfigEntry> VSYNC_MODE_CONFIG = CONFIG_REGISTRAR.register("vsync_mode", VsyncModeConfigEntry::new);
 
   // =========================================================================
   // Global Config — Audio
@@ -147,6 +166,8 @@ public class CoreMod {
   public static final RegistryDelegate<LanguageConfigEntry> LANGUAGE_CONFIG = CONFIG_REGISTRAR.register("language", LanguageConfigEntry::new);
   public static final RegistryDelegate<CreateCrashSaveConfigEntry> CREATE_CRASH_SAVE_CONFIG = CONFIG_REGISTRAR.register("create_crash_save", CreateCrashSaveConfigEntry::new);
   public static final RegistryDelegate<ShowAdvancedOptionsConfigEntry> SHOW_ADVANCED_OPTIONS_CONFIG = CONFIG_REGISTRAR.register("show_advanced_options", ShowAdvancedOptionsConfigEntry::new);
+  public static final RegistryDelegate<DisableBoatRockingConfigEntry> DISABLE_BOAT_ROCKING_CONFIG = CONFIG_REGISTRAR.register("disable_boat_rocking", DisableBoatRockingConfigEntry::new);
+  public static final RegistryDelegate<SubmapDebugOverlayConfigEntry> SUBMAP_DEBUG_OVERLAY_CONFIG = CONFIG_REGISTRAR.register("submap_debug_overlay", SubmapDebugOverlayConfigEntry::new);
 
   // =========================================================================
   // Global Config — Post-Processing / Shaders
@@ -189,7 +210,10 @@ public class CoreMod {
   public static final RegistryDelegate<InventorySizeConfigEntry> INVENTORY_SIZE_CONFIG = CONFIG_REGISTRAR.register("inventory_size", InventorySizeConfigEntry::new);
   public static final RegistryDelegate<EquipmentSizeConfigEntry> EQUIPMENT_SIZE_CONFIG = CONFIG_REGISTRAR.register("equipment_size", EquipmentSizeConfigEntry::new);
   public static final RegistryDelegate<EncounterRateConfigEntry> ENCOUNTER_RATE_CONFIG = CONFIG_REGISTRAR.register("encounter_rate", EncounterRateConfigEntry::new);
+  public static final RegistryDelegate<EncounterRateMultiplierConfigEntry> ENCOUNTER_RATE_MULTIPLIER_CONFIG = CONFIG_REGISTRAR.register("encounter_rate_multiplier", EncounterRateMultiplierConfigEntry::new);
+  public static final RegistryDelegate<CombatTurboConfigEntry> COMBAT_TURBO_CONFIG = CONFIG_REGISTRAR.register("combat_turbo", CombatTurboConfigEntry::new);
   public static final RegistryDelegate<AdditionModeConfigEntry> ADDITION_MODE_CONFIG = CONFIG_REGISTRAR.register("addition_mode", AdditionModeConfigEntry::new);
+  public static final RegistryDelegate<AutoAdditionPresetConfigEntry> AUTO_ADDITION_PRESET_CONFIG = CONFIG_REGISTRAR.register("auto_addition_preset", AutoAdditionPresetConfigEntry::new);
   public static final RegistryDelegate<BoolConfigEntry> AUTO_DRAGOON_ADDITION_CONFIG = registerBoolConfig("auto_dragoon_addition", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.GAMEPLAY);
   public static final RegistryDelegate<AdditionTimingWindowConfigEntry> ADDITION_TIMING_WINDOW_CONFIG = CONFIG_REGISTRAR.register("addition_timing_window", AdditionTimingWindowConfigEntry::new);
   public static final RegistryDelegate<AdditionCounterAmountConfigEntry> ADDITION_COUNTER_AMOUNT_CONFIG = CONFIG_REGISTRAR.register("addition_counter_amount", AdditionCounterAmountConfigEntry::new);
@@ -212,8 +236,11 @@ public class CoreMod {
   public static final RegistryDelegate<BoolConfigEntry> AUTO_TEXT_CONFIG = registerBoolConfig("auto_text", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
   public static final RegistryDelegate<AutoTextDelayConfigEntry> AUTO_TEXT_DELAY_CONFIG = CONFIG_REGISTRAR.register("auto_text_delay", AutoTextDelayConfigEntry::new);
   public static final RegistryDelegate<BoolConfigEntry> ENEMY_HP_BARS_CONFIG = registerBoolConfig("enemy_hp_bars", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
+  public static final RegistryDelegate<EnemyInfoCardConfigEntry> ENEMY_INFO_CARD_CONFIG = CONFIG_REGISTRAR.register("enemy_info_card", EnemyInfoCardConfigEntry::new);
+  public static final RegistryDelegate<AdditionTimingFeedbackConfigEntry> ADDITION_TIMING_FEEDBACK_CONFIG = CONFIG_REGISTRAR.register("addition_timing_feedback", AdditionTimingFeedbackConfigEntry::new);
+  public static final RegistryDelegate<BattleItemSortConfigEntry> BATTLE_ITEM_SORT_CONFIG = CONFIG_REGISTRAR.register("battle_item_sort", BattleItemSortConfigEntry::new);
   /** Upstream #2634: optionally display floating "Miss" text when status attacks fail to land. */
-  public static final RegistryDelegate<BoolConfigEntry> SHOW_STATUS_MISS_CONFIG = registerBoolConfig("show_status_miss", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
+  public static final RegistryDelegate<BoolConfigEntry> SHOW_STATUS_MISS_CONFIG = CONFIG_REGISTRAR.register("show_status_miss", ShowStatusMissConfigEntry::new);
   public static final RegistryDelegate<BattleTransitionModeConfigEntry> BATTLE_TRANSITION_MODE_CONFIG = CONFIG_REGISTRAR.register("battle_transition_mode", BattleTransitionModeConfigEntry::new);
   public static final RegistryDelegate<PreferredBattleCameraAngleConfigEntry> PREFERRED_BATTLE_CAMERA_ANGLE = CONFIG_REGISTRAR.register("preferred_battle_camera_angle", PreferredBattleCameraAngleConfigEntry::new);
   public static final RegistryDelegate<IconSetConfigEntry> ICON_SET = CONFIG_REGISTRAR.register("icon_set", IconSetConfigEntry::new);
@@ -406,8 +433,53 @@ public class CoreMod {
   }
 
   @EventListener
+  public static void onConfigLoaded(final ConfigLoadedEvent event) {
+    if(event.configCollection == GameEngine.CONFIG) {
+      syncRuntimeConfigs(event.configCollection, event.storageLocation);
+    }
+  }
+
+  @EventListener
   public static void onLoadGameSetInventorySize(final GameLoadedEvent event) {
     event.gameState.items_2e9.setMaxSize(GameEngine.CONFIG.getConfig(INVENTORY_SIZE_CONFIG.get()));
+    syncRuntimeConfigs(GameEngine.CONFIG, ConfigStorageLocation.GLOBAL);
+    syncRuntimeConfigs(GameEngine.CONFIG, ConfigStorageLocation.CAMPAIGN);
+  }
+
+  private static void syncRuntimeConfigs(final ConfigCollection configs, final ConfigStorageLocation storageLocation) {
+    if(storageLocation == ConfigStorageLocation.GLOBAL) {
+      if(DISABLE_BOAT_ROCKING_CONFIG.isValid()) {
+        SMap.setBoatRockingDisabled(Boolean.TRUE.equals(configs.getConfig(DISABLE_BOAT_ROCKING_CONFIG.get())));
+      }
+      if(VSYNC_MODE_CONFIG.isValid() && RENDERER != null) {
+        RENDERER.setVsyncMode(configs.getConfig(VSYNC_MODE_CONFIG.get()));
+      }
+      if(SUBMAP_DEBUG_OVERLAY_CONFIG.isValid()) {
+        RetailSubmap.showDebugOverlay = Boolean.TRUE.equals(configs.getConfig(SUBMAP_DEBUG_OVERLAY_CONFIG.get()));
+      }
+    } else if(storageLocation == ConfigStorageLocation.CAMPAIGN) {
+      if(COMBAT_TURBO_CONFIG.isValid()) {
+        Battle.setCombatTurboMultiplier(configs.getConfig(COMBAT_TURBO_CONFIG.get()));
+      }
+      if(AUTO_ADDITION_PRESET_CONFIG.isValid()) {
+        AdditionOverlaysEffect44.setAutoAdditionPreset(configs.getConfig(AUTO_ADDITION_PRESET_CONFIG.get()));
+      }
+      if(ADDITION_TIMING_FEEDBACK_CONFIG.isValid()) {
+        AdditionOverlaysEffect44.setTimingFeedbackEnabled(Boolean.TRUE.equals(configs.getConfig(ADDITION_TIMING_FEEDBACK_CONFIG.get())));
+      }
+      if(ENEMY_INFO_CARD_CONFIG.isValid()) {
+        BattleHud.setEnemyInfoVisible(Boolean.TRUE.equals(configs.getConfig(ENEMY_INFO_CARD_CONFIG.get())));
+      }
+      if(BATTLE_ITEM_SORT_CONFIG.isValid()) {
+        BattleHud.setBattleItemSortMode(configs.getConfig(BATTLE_ITEM_SORT_CONFIG.get()));
+      }
+      if(ENCOUNTER_RATE_MULTIPLIER_CONFIG.isValid()) {
+        SMap.setEncounterRateMultiplier(configs.getConfig(ENCOUNTER_RATE_MULTIPLIER_CONFIG.get()));
+      }
+      if(SHOW_STATUS_MISS_CONFIG.isValid()) {
+        Battle.setShowStatusMissText(Boolean.TRUE.equals(configs.getConfig(SHOW_STATUS_MISS_CONFIG.get())));
+      }
+    }
   }
 
   @EventListener

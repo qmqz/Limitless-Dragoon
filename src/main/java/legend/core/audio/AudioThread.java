@@ -17,6 +17,7 @@ import org.lwjgl.openal.ALCapabilities;
 import org.lwjgl.openal.ALUtil;
 import org.lwjgl.system.MemoryUtil;
 
+import javax.annotation.Nullable;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.List;
@@ -52,6 +53,11 @@ public final class AudioThread implements Runnable {
   private PitchResolution pitchResolution;
   private EffectsOverTimeGranularity effectsGranularity;
   private Sequencer sequencer;
+  @Nullable
+  private MusicOverrideSource musicOverride;
+  private float lastMusicPlayerVolume = 1.0f;
+  private int lastMainVolumeLeft = 0x80;
+  private int lastMainVolumeRight = 0x80;
   private XaPlayer xaPlayer;
   private FileData pendingXa;
   private final List<AudioSource> sources = new ArrayList<>();
@@ -121,6 +127,7 @@ public final class AudioThread implements Runnable {
     LOGGER.info("Reinitializing audio");
 
     synchronized(this) {
+      final boolean overrideWasPlaying = this.musicOverride != null && this.musicOverride.isPlaying();
       final boolean[] active = new boolean[this.sources.size()];
       for(int i = 0; i < this.sources.size(); i++) {
         active[i] = this.sources.get(i).isActive();
@@ -140,6 +147,18 @@ public final class AudioThread implements Runnable {
           if(active[i]) {
             source.setActive(true);
           }
+        }
+      }
+
+      if(this.musicOverride != null && this.audioDevice != 0) {
+        if(this.musicOverride.open()) {
+          this.musicOverride.setPlayerVolume(this.lastMusicPlayerVolume);
+          this.musicOverride.setMainVolume(this.lastMainVolumeLeft, this.lastMainVolumeRight);
+          if(overrideWasPlaying) {
+            this.musicOverride.start();
+          }
+        } else {
+          this.clearMusicOverride();
         }
       }
 
@@ -200,6 +219,7 @@ public final class AudioThread implements Runnable {
       this.pendingXa = null;
 
       if(!this.running && this.audioDevice != 0) {
+        this.clearMusicOverride();
         this.destroyInternal();
         this.xaPlayer.unloadOpusFile();
         return;
@@ -387,8 +407,36 @@ public final class AudioThread implements Runnable {
     }
   }
 
+  private void clearMusicOverride() {
+    if(this.musicOverride != null) {
+      final MusicOverrideSource previous = this.musicOverride;
+      this.musicOverride = null;
+      previous.close();
+      this.removeSource(previous);
+    }
+  }
+
   public void loadBackgroundMusic(final BackgroundMusic backgroundMusic) {
     synchronized(this) {
+      this.clearMusicOverride();
+
+      if(backgroundMusic != null) {
+        final MusicOverrideSource override = MusicOverrideSource.createForSong(backgroundMusic.getSongId());
+        if(override != null) {
+          if(override.open()) {
+            this.sequencer.stopSequence();
+            this.sequencer.unloadMusic();
+            override.setPlayerVolume(this.lastMusicPlayerVolume);
+            override.setMainVolume(this.lastMainVolumeLeft, this.lastMainVolumeRight);
+            this.musicOverride = this.addSource(override);
+            override.start();
+            return;
+          }
+
+          override.close();
+        }
+      }
+
       if(this.sequencer.isInitialized()) {
         this.sequencer.loadBackgroundMusic(backgroundMusic);
       }
@@ -397,18 +445,27 @@ public final class AudioThread implements Runnable {
 
   public int getSongId() {
     synchronized(this) {
+      if(this.musicOverride != null) {
+        return this.musicOverride.getSongId();
+      }
+
       return this.sequencer.getSongId();
     }
   }
 
   public void unloadMusic() {
     synchronized(this) {
+      this.clearMusicOverride();
       this.sequencer.unloadMusic();
     }
   }
 
   public void setMusicPlayerVolume(final float volume) {
     synchronized(this) {
+      this.lastMusicPlayerVolume = volume;
+      if(this.musicOverride != null) {
+        this.musicOverride.setPlayerVolume(volume);
+      }
       this.sequencer.setPlayerVolume(volume);
     }
   }
@@ -423,6 +480,11 @@ public final class AudioThread implements Runnable {
     LOGGER.info(AUDIO_THREAD_MARKER, "Setting main volume to %.2f, %.2f", left / 256.0f, right / 256.0f);
 
     synchronized(this) {
+      this.lastMainVolumeLeft = left;
+      this.lastMainVolumeRight = right;
+      if(this.musicOverride != null) {
+        this.musicOverride.setMainVolume(left, right);
+      }
       this.sequencer.setMainVolume(left, right);
     }
   }
@@ -459,6 +521,11 @@ public final class AudioThread implements Runnable {
     LOGGER.info(AUDIO_THREAD_MARKER, "Fading in to %.2f for %.2fs", volume / 256.0f, time / 60.0f);
 
     synchronized(this) {
+      if(this.musicOverride != null) {
+        this.musicOverride.fadeIn(time, volume);
+        return;
+      }
+
       if(this.sequencer.isInitialized()) {
         this.sequencer.fadeIn(time, volume);
       }
@@ -469,6 +536,11 @@ public final class AudioThread implements Runnable {
     LOGGER.info(AUDIO_THREAD_MARKER, "Fading out for %.2fs", time / 60.0f);
 
     synchronized(this) {
+      if(this.musicOverride != null) {
+        this.musicOverride.fadeOut(time);
+        return;
+      }
+
       if(this.sequencer.isInitialized()) {
         this.sequencer.fadeOut(time);
       }
@@ -479,6 +551,11 @@ public final class AudioThread implements Runnable {
     LOGGER.info(AUDIO_THREAD_MARKER, "Starting sequence");
 
     synchronized(this) {
+      if(this.musicOverride != null) {
+        this.musicOverride.start();
+        return;
+      }
+
       if(this.sequencer.isInitialized()) {
         this.sequencer.startSequence();
       }
@@ -489,6 +566,11 @@ public final class AudioThread implements Runnable {
     LOGGER.info(AUDIO_THREAD_MARKER, "Stopping sequence");
 
     synchronized(this) {
+      if(this.musicOverride != null) {
+        this.musicOverride.pause();
+        return;
+      }
+
       if(this.sequencer.isInitialized()) {
         this.sequencer.stopSequence();
       }
@@ -517,6 +599,10 @@ public final class AudioThread implements Runnable {
 
   public boolean isMusicPlaying() {
     synchronized(this) {
+      if(this.musicOverride != null) {
+        return this.musicOverride.isActive() && this.musicOverride.isPlaying();
+      }
+
       return this.sequencer.isActive() && this.sequencer.isPlaying();
     }
   }

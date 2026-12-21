@@ -5,6 +5,7 @@ import legend.game.additions.Addition;
 import legend.game.scripting.FlowControl;
 import legend.game.scripting.RunningScript;
 import legend.game.scripting.ScriptFile;
+import legend.game.scripting.ScriptSubfuncRegistry;
 import legend.game.sound.Audio;
 import legend.game.types.BattleReportOverlayList10;
 import org.legendofdragoon.modloader.registries.RegistryDelegate;
@@ -190,6 +191,11 @@ public final class Scus94491BpeSegment_8004 {
   public static Function<RunningScript, FlowControl> getScriptFunction(final int index) {
     if(index < 0) {
       return null;
+    }
+
+    final Function<RunningScript, FlowControl> registered = ScriptSubfuncRegistry.GLOBAL.resolve(index, null);
+    if(registered != null) {
+      return registered;
     }
 
     Function<RunningScript, FlowControl> function = index < scriptSubFunctions_8004e29c.size() ? scriptSubFunctions_8004e29c.get(index) : null;

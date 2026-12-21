@@ -9,10 +9,15 @@ import legend.core.renderer.Obj;
 import legend.core.renderer.QueuedModelStandard;
 import legend.core.tags.Tag;
 import legend.game.EngineState;
+import legend.game.combat.Battle;
+import legend.game.inventory.screens.FontOptions;
+import legend.game.inventory.screens.HorizontalAlign;
+import legend.game.inventory.screens.TextColour;
 import legend.game.modding.coremod.CoreEngineStateTypes;
 import legend.game.types.GameState52c;
 import legend.game.types.GsRVIEW2;
 import legend.game.types.McqHeader;
+import legend.game.ui.UiBox;
 import legend.game.unpacker.FileData;
 import legend.game.unpacker.Loader;
 import legend.lodmod.LodEngineStateTypes;
@@ -30,17 +35,33 @@ import static legend.game.Graphics.resizeDisplay;
 import static legend.game.Graphics.vsyncMode_8007a3b8;
 import static legend.game.Menus.deallocateRenderables;
 import static legend.game.Scus94491BpeSegment.resetSubmapToNewGame;
+import static legend.game.Text.renderText;
+import static legend.game.Text.textZ_800bdf00;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_BACK;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_CONFIRM;
+import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_DOWN;
+import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_UP;
 import static legend.game.sound.Audio.playMenuSound;
 
 public class GameOver extends EngineState<GameOver> {
+  private static final FontOptions SELECTED_OPTION_FONT = new FontOptions()
+    .colour(TextColour.GOLD)
+    .shadowColour(TextColour.BLACK)
+    .horizontalAlign(HorizontalAlign.CENTRE);
+  private static final FontOptions UNSELECTED_OPTION_FONT = new FontOptions()
+    .colour(TextColour.WHITE)
+    .shadowColour(TextColour.BLACK)
+    .horizontalAlign(HorizontalAlign.CENTRE);
+
   /** NOTE: same address as previous var */
   private McqHeader gameOverMcq_800bdc3c;
 
   private int loadingStage;
+  private int selectedOption;
+  private boolean retryRequested;
 
   private Obj background;
+  private UiBox promptBox;
   private final MV transforms = new MV();
 
   public GameOver() {
@@ -84,6 +105,49 @@ public class GameOver extends EngineState<GameOver> {
     RENDERER.queueOrthoModel(this.background, this.transforms, QueuedModelStandard.class);
   }
 
+  private void renderRetryPrompt() {
+    final int boxWidth = 180;
+    final int boxHeight = 36;
+    final int boxX = centreScreenX_1f8003dc - boxWidth / 2;
+    final int boxY = centreScreenY_1f8003de + 56;
+
+    if(this.promptBox == null) {
+      this.promptBox = new UiBox(boxX, boxY, boxWidth, boxHeight);
+      this.promptBox.setZ(132.0f);
+    } else {
+      this.promptBox.setPos(boxX, boxY);
+      this.promptBox.setSize(boxWidth, boxHeight);
+    }
+
+    this.promptBox.render();
+
+    final int prevTextZ = textZ_800bdf00;
+    textZ_800bdf00 = 32;
+    try {
+      final String retryText = this.selectedOption == 0 ? "> Retry Battle" : "Retry Battle";
+      final String titleText = this.selectedOption == 1 ? "> Title Screen" : "Title Screen";
+      renderText(retryText, centreScreenX_1f8003dc, boxY + 6, this.selectedOption == 0 ? SELECTED_OPTION_FONT : UNSELECTED_OPTION_FONT);
+      renderText(titleText, centreScreenX_1f8003dc, boxY + 20, this.selectedOption == 1 ? SELECTED_OPTION_FONT : UNSELECTED_OPTION_FONT);
+    } finally {
+      textZ_800bdf00 = prevTextZ;
+    }
+  }
+
+  private void cleanupBackground() {
+    if(this.background != null) {
+      this.background.delete();
+      this.background = null;
+    }
+
+    this.gameOverMcq_800bdc3c = null;
+  }
+
+  @Override
+  public void destroy() {
+    this.cleanupBackground();
+    this.promptBox = null;
+  }
+
   @Override
   @Method(0x800c75fcL)
   public void tick() {
@@ -111,13 +175,35 @@ public class GameOver extends EngineState<GameOver> {
 
       // Game Over Screen
       case 4 -> {
-        if(PLATFORM.isActionPressed(INPUT_ACTION_MENU_CONFIRM.get()) || PLATFORM.isActionPressed(INPUT_ACTION_MENU_BACK.get())) {
+        final boolean canRetry = Battle.canRetryBattle();
+
+        if(canRetry) {
+          if(PLATFORM.isActionPressed(INPUT_ACTION_MENU_UP.get()) || PLATFORM.isActionPressed(INPUT_ACTION_MENU_DOWN.get())) {
+            this.selectedOption ^= 1;
+            playMenuSound(1);
+          } else if(PLATFORM.isActionPressed(INPUT_ACTION_MENU_CONFIRM.get())) {
+            this.retryRequested = this.selectedOption == 0;
+            playMenuSound(2);
+            this.loadingStage = 5;
+            startFadeEffect(1, 10);
+          } else if(PLATFORM.isActionPressed(INPUT_ACTION_MENU_BACK.get())) {
+            this.selectedOption = 1;
+            this.retryRequested = false;
+            playMenuSound(3);
+            this.loadingStage = 5;
+            startFadeEffect(1, 10);
+          }
+        } else if(PLATFORM.isActionPressed(INPUT_ACTION_MENU_CONFIRM.get()) || PLATFORM.isActionPressed(INPUT_ACTION_MENU_BACK.get())) {
+          this.retryRequested = false;
           playMenuSound(2);
           this.loadingStage = 5;
           startFadeEffect(1, 10);
         }
 
         this.renderGameOver();
+        if(canRetry) {
+          this.renderRetryPrompt();
+        }
       }
 
       case 5 -> {
@@ -127,19 +213,22 @@ public class GameOver extends EngineState<GameOver> {
 
         //LAB_800c7740
         this.renderGameOver();
+        if(Battle.canRetryBattle()) {
+          this.renderRetryPrompt();
+        }
       }
 
       case 6 -> {
+        this.loadingStage = 7;
         deallocateRenderables(0xff);
+        this.cleanupBackground();
+        vsyncMode_8007a3b8 = 2;
 
-        if(this.background != null) {
-          this.background.delete();
-          this.background = null;
+        if(this.retryRequested && Battle.retryBattle()) {
+          return;
         }
 
-        this.gameOverMcq_800bdc3c = null;
         engineStateOnceLoaded_8004dd24 = CoreEngineStateTypes.TITLE.get();
-        vsyncMode_8007a3b8 = 2;
       }
     }
 

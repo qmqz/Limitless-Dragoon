@@ -1,4 +1,4 @@
-# Draft Flatpak manifest for Severed Chains Fork (Upstream #1144)
+# Draft Flatpak manifest for Severed Chains Fork (https://github.com/qmqz/Severed-Chains, Upstream #1144)
 #
 # STATUS: DRAFT — requires offline Gradle dependency vendoring (e.g.
 # flatpak-gradle-generator) or a pinned pre-built release archive with SHA-256,
@@ -37,7 +37,8 @@ modules:
         JAVA_HOME: /usr/lib/sdk/openjdk25/jvm/openjdk-25
         PATH: /usr/lib/sdk/openjdk25/bin:/app/bin:/usr/bin
     sources:
-      # Draft: replace with a pinned git tag/commit or release archive + sha256,
+      # Draft: replace with a pinned git tag/commit or release archive + sha256
+      # from https://github.com/qmqz/Severed-Chains,
       # plus generated offline Gradle dependencies for sandboxed Flatpak builds.
       - type: dir
         path: ..

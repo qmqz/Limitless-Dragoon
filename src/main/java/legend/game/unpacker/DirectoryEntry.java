@@ -6,13 +6,13 @@ import java.util.HashMap;
 
 public record DirectoryEntry(String name, int entryLength, int sector, int length, boolean isDirectory, IsoReader reader, HashMap<String, DirectoryEntry> children) {
   public static DirectoryEntry fromArray(final IsoReader reader, final byte[] data, final int offset) {
-    final int entryLength = data[offset];
+    final int entryLength = data[offset] & 0xff;
     final int sector = MathHelper.getInt(data, offset +  2);
     final int length = MathHelper.getInt(data, offset + 10);
     final int flags = data[offset + 25];
     final boolean isDirectory = (flags & 0x2) != 0;
 
-    final int nameLength = data[offset + 32];
+    final int nameLength = data[offset + 32] & 0xff;
     final String originalName = new String(data, offset + 33, nameLength);
     final String name;
 

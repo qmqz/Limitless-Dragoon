@@ -242,12 +242,25 @@ public abstract class ListMenu {
 
         //LAB_800f4ecc
         if(PLATFORM.isActionHeld(INPUT_ACTION_MENU_UP.get())) {
+          final int count = this.getListCount();
+          if(count <= 0) {
+            break;
+          }
+
           if(this.listIndex_24 != 0) {
             this.menuState_00 = 5;
             this.listIndex_24--;
           } else {
             //LAB_800f4f18
             if(this.listScroll_1e == 0) {
+              if(count > 1 && PLATFORM.isActionPressed(INPUT_ACTION_MENU_UP.get())) {
+                final int wrapped = BattleHud.wrapBattleListIndex(this.listScroll_1e + this.listIndex_24, -1, count);
+                this.listScroll_1e = Math.max(0, wrapped - 6);
+                this.listIndex_24 = wrapped - this.listScroll_1e;
+                this.listOffsetY_20 = (short)(this.y_06 - this.height_12 - 16 - this.listScroll_1e * 14);
+                this.menuState_00 = 5;
+                playMenuSound(1);
+              }
               break;
             }
 
@@ -265,22 +278,34 @@ public abstract class ListMenu {
 
         //LAB_800f4f74
         if(PLATFORM.isActionHeld(INPUT_ACTION_MENU_DOWN.get())) {
-          if(this.listIndex_24 != this.getListCount() - 1) {
-            if(this.listScroll_1e + this.listIndex_24 + 1 < this.getListCount()) {
-              playMenuSound(1);
+          final int count = this.getListCount();
+          if(count <= 0) {
+            break;
+          }
 
-              if(this.listIndex_24 != 6) {
-                this.listIndex_24++;
-                this.menuState_00 = 5;
-              } else {
-                //LAB_800f4ff8
-                this.scrollAmount_80 = -5;
-                this.menuState_00 = 4;
-                this.lastListOffset_7c = this.listOffsetY_20;
-                this.listOffsetY_20 -= 5;
-                this.listScroll_1e++;
-                this.flags_02 |= 0x100;
-              }
+          if(this.listScroll_1e + this.listIndex_24 == count - 1) {
+            if(count > 1 && PLATFORM.isActionPressed(INPUT_ACTION_MENU_DOWN.get())) {
+              final int wrapped = BattleHud.wrapBattleListIndex(this.listScroll_1e + this.listIndex_24, 1, count);
+              this.listScroll_1e = Math.max(0, wrapped - 6);
+              this.listIndex_24 = wrapped - this.listScroll_1e;
+              this.listOffsetY_20 = (short)(this.y_06 - this.height_12 - 16 - this.listScroll_1e * 14);
+              this.menuState_00 = 5;
+              playMenuSound(1);
+            }
+          } else if(this.listScroll_1e + this.listIndex_24 + 1 < count) {
+            playMenuSound(1);
+
+            if(this.listIndex_24 != 6) {
+              this.listIndex_24++;
+              this.menuState_00 = 5;
+            } else {
+              //LAB_800f4ff8
+              this.scrollAmount_80 = -5;
+              this.menuState_00 = 4;
+              this.lastListOffset_7c = this.listOffsetY_20;
+              this.listOffsetY_20 -= 5;
+              this.listScroll_1e++;
+              this.flags_02 |= 0x100;
             }
           }
 
@@ -291,6 +316,10 @@ public abstract class ListMenu {
         this.scrollCounter_90 = 0;
 
         if(PLATFORM.isActionPressed(INPUT_ACTION_MENU_CONFIRM.get())) {
+          if(this.getListCount() <= 0) {
+            break;
+          }
+
           //LAB_800f5078
           this.hud.battleMenu_800c6c34.targetedPlayerSlot_800c6980 = this.player_08.typeBentSlot_276;
           this.onSelection(this.listScroll_1e + this.listIndex_24);

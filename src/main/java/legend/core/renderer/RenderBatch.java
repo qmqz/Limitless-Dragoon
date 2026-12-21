@@ -191,7 +191,14 @@ public class RenderBatch {
   private final Matrix4f temp = new Matrix4f();
 
   private static boolean shouldSnap() {
-    return CONFIG.getConfig(CoreMod.SHADER_ENABLE_CRT_CONFIG.get()) && CONFIG.getConfig(CoreMod.SHADER_PIXELATE_CONFIG.get()) != legend.core.renderer.PixelateMode.NONE;
+    if(!CoreMod.SHADER_ENABLE_CRT_CONFIG.isValid() || !CoreMod.SHADER_PIXELATE_CONFIG.isValid()) {
+      return false;
+    }
+    if(!Boolean.TRUE.equals(CONFIG.getConfig(CoreMod.SHADER_ENABLE_CRT_CONFIG.get()))) {
+      return false;
+    }
+    final PixelateMode pixelateMode = CONFIG.getConfig(CoreMod.SHADER_PIXELATE_CONFIG.get());
+    return pixelateMode != null && pixelateMode != PixelateMode.NONE;
   }
 
   private static Matrix4f setSnappedTranslation(final Matrix4f dest, final float x, final float y, final float z) {

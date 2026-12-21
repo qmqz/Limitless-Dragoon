@@ -88,6 +88,35 @@ public class TurnOrderMod {
   @EventListener
   public void onGameLoaded(final GameLoadedEvent event) {
     this.background = new UiBox();
+    if(RENDERER != null) {
+      RENDERER.setCrtExclusionBoundsProvider(this::getCrtExclusionBounds);
+    }
+  }
+
+  private boolean getCrtExclusionBounds(final float[] outBounds) {
+    if(this.visible && this.background != null && currentEngineState_8004dd04 instanceof final Battle battle && !battle.isBattleDisabled() && SHOW_TURN_ORDER.isValid() && CONFIG.getConfig(SHOW_TURN_ORDER.get())) {
+      final float boxWidth = this.background.getWidth();
+      final float boxHeight = this.background.getHeight();
+      if(boxWidth <= 0.0f || boxHeight <= 0.0f) {
+        return false;
+      }
+
+      final float xOffset = RENDERER.getWidescreenOrthoOffsetX();
+      final float orthoWidth = RENDERER.getNativeWidth() + xOffset * 2.0f;
+      final float orthoHeight = RENDERER.getNativeHeight();
+      if(orthoWidth <= 0.0f || orthoHeight <= 0.0f) {
+        return false;
+      }
+
+      final float boxLeft = 3.5f;
+      final float boxTop = 4.0f;
+      outBounds[0] = boxLeft / orthoWidth;
+      outBounds[1] = (orthoHeight - boxTop - boxHeight) / orthoHeight;
+      outBounds[2] = (boxLeft + boxWidth) / orthoWidth;
+      outBounds[3] = (orthoHeight - boxTop) / orthoHeight;
+      return true;
+    }
+    return false;
   }
 
   @EventListener

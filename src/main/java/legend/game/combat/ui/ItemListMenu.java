@@ -138,6 +138,29 @@ public class ItemListMenu extends ListMenu {
         this.combatItems_800c6988.add(new CombatItem02(stack));
       }
     }
+
+    final List<CombatItem02> sorted = BattleHud.sortBattleItems(
+      this.combatItems_800c6988,
+      BattleHud.getBattleItemSortMode(),
+      entry -> I18n.translate(entry.getStack().getNameTranslationKey()),
+      entry -> itemCategoryKey(entry.getStack()),
+      CombatItem02::getSize
+    );
+    this.combatItems_800c6988.clear();
+    this.combatItems_800c6988.addAll(sorted);
+  }
+
+  private static String itemCategoryKey(final ItemStack stack) {
+    if(stack.canTarget(Item.TargetType.ALLIES)) {
+      return stack.canTarget(Item.TargetType.ALL) ? "ally_all" : "ally_single";
+    }
+    if(stack.canTarget(Item.TargetType.ENEMIES)) {
+      return stack.canTarget(Item.TargetType.ALL) ? "enemy_all" : "enemy_single";
+    }
+    if(stack.canTarget(Item.TargetType.INSTANT)) {
+      return "instant";
+    }
+    return stack.getItem().getClass().getSimpleName();
   }
 
   @Override
@@ -157,10 +180,13 @@ public class ItemListMenu extends ListMenu {
         this.fontOptions.trim(0);
         this.fontOptions.horizontalAlign(HorizontalAlign.CENTRE);
 
-        final ItemStack selected = this.combatItems_800c6988.get(this.listScroll_1e + this.listIndex_24).getStack();
+        final int selectedIndex = this.listScroll_1e + this.listIndex_24;
+        if(selectedIndex >= 0 && selectedIndex < this.combatItems_800c6988.size()) {
+          final ItemStack selected = this.combatItems_800c6988.get(selectedIndex).getStack();
 
-        if(!selected.isEmpty()) {
-          renderText(I18n.translate(selected.getBattleDescriptionTranslationKey()), 160, 157, this.fontOptions);
+          if(!selected.isEmpty()) {
+            renderText(I18n.translate(selected.getBattleDescriptionTranslationKey()), 160, 157, this.fontOptions);
+          }
         }
       }
     }

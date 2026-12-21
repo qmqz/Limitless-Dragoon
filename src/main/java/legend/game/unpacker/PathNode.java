@@ -2,7 +2,6 @@ package legend.game.unpacker;
 
 import javax.annotation.Nullable;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -14,7 +13,7 @@ public class PathNode {
   @Nullable
   public final PathNode parent;
   public final Map<String, PathNode> children = new ConcurrentHashMap<>();
-  public final Set<String> flags = new HashSet<>();
+  public final Set<String> flags = ConcurrentHashMap.newKeySet();
 
   public PathNode(final String fullPath, final String pathSegment, final FileData data, @Nullable final PathNode parent) {
     this.fullPath = fullPath;

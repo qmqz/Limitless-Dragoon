@@ -45,8 +45,8 @@ public class AboutScreen extends VerticalLayoutScreen {
     this.addLink(new I18nText("lod_core.ui.about.fandom"), "https://legendofdragoon.org", true);
     this.addLink(new I18nText("lod_core.ui.about.wiki"), "https://legendofdragoon.org/wiki/Main_Page", true);
     this.addLink(new I18nText("lod_core.ui.about.project"), "https://legendofdragoon.org/projects/severed-chains", true);
-    this.addLink(new I18nText("lod_core.ui.about.github"), "https://github.com/Legend-of-Dragoon-Modding/Severed-Chains", true);
-    this.addLink(new I18nText("lod_core.ui.about.issue"), "https://github.com/Legend-of-Dragoon-Modding/Severed-Chains/issues", true);
+    this.addLink(new I18nText("lod_core.ui.about.github"), "https://github.com/qmqz/Severed-Chains", true);
+    this.addLink(new I18nText("lod_core.ui.about.issue"), "https://github.com/qmqz/Severed-Chains/issues", true);
     this.addLink(new I18nText("lod_core.ui.about.lod_credits"), LOD_CREDITS, false);
     this.addLink(new I18nText("lod_core.ui.about.sc_credits"), SC_CREDITS, false);
 
