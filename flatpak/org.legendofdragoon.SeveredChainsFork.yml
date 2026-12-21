@@ -1,0 +1,94 @@
+# Draft Flatpak manifest for Severed Chains Fork (Upstream #1144)
+#
+# STATUS: DRAFT — requires offline Gradle dependency vendoring (e.g.
+# flatpak-gradle-generator) or a pinned pre-built release archive with SHA-256,
+# desktop entry, icon, and AppStream metadata before Flathub submission.
+app-id: org.legendofdragoon.SeveredChainsFork
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.openjdk25
+command: severed-chains
+
+finish-args:
+  - --share=ipc
+  - --socket=x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=dri
+  # Required for raw SDL/hidraw gamepads and rumble; review narrower rules before Flathub submission.
+  - --device=all
+  # Optional: updater checks and Discord Rich Presence (can be toggled off at runtime).
+  - --share=network
+  - --filesystem=xdg-data/severed-chains:create
+
+modules:
+  - name: openjdk25-runtime
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/jdk25
+      - cp -a /usr/lib/sdk/openjdk25/jvm/openjdk-25/. /app/jdk25/
+
+  - name: severed-chains
+    buildsystem: simple
+    build-options:
+      env:
+        JAVA_HOME: /usr/lib/sdk/openjdk25/jvm/openjdk-25
+        PATH: /usr/lib/sdk/openjdk25/bin:/app/bin:/usr/bin
+    sources:
+      # Draft: replace with a pinned git tag/commit or release archive + sha256,
+      # plus generated offline Gradle dependencies for sandboxed Flatpak builds.
+      - type: dir
+        path: ..
+    build-commands:
+      - |
+        set -e
+        ARCH="$(uname -m)"
+        case "$ARCH" in
+          x86_64) GRADLE_ARCH="x86_64" ;;
+          aarch64) GRADLE_ARCH="aarch64" ;;
+          *) echo "Unsupported architecture: $ARCH" >&2; exit 1 ;;
+        esac
+        ./gradlew --no-daemon build -x test -Pos=linux -Parch="$GRADLE_ARCH" -PversionChannel=flatpak
+        install -d /app/share/severed-chains /app/bin
+        cp -a build/libs/. /app/share/severed-chains/
+        rm -f /app/share/severed-chains/launch.sh /app/share/severed-chains/download-java
+      - |
+        cat <<'EOF' > /app/bin/severed-chains
+        #!/bin/bash
+        set -euo pipefail
+
+        APP_DIR="/app/share/severed-chains"
+        DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/severed-chains"
+        mkdir -p "$DATA_DIR/isos" "$DATA_DIR/mods" "$DATA_DIR/saves" "$DATA_DIR/config" "$DATA_DIR/files"
+
+        # Symlink immutable packaged assets into the writable data directory.
+        for item in gfx lang patches log4j2.xml gamecontrollerdb.txt; do
+          if [[ -e "$APP_DIR/$item" ]]; then
+            ln -sfn "$APP_DIR/$item" "$DATA_DIR/$item"
+          fi
+        done
+
+        # Build runtime classpath from packaged JARs (skipping nested directories).
+        CP=""
+        for jar in "$APP_DIR"/lod-game-*.jar "$APP_DIR"/libs/*.jar; do
+          [[ -e "$jar" ]] || continue
+          if [[ -z "$CP" ]]; then
+            CP="$jar"
+          else
+            CP="$CP:$jar"
+          fi
+        done
+
+        cd "$DATA_DIR"
+        exec /app/jdk25/bin/java \
+          -Xmx2G -ea \
+          -Djoml.fastmath -Djoml.sinLookup -Djoml.useMathFma \
+          --add-opens java.base/java.util=ALL-UNNAMED \
+          --add-exports java.base/jdk.internal.misc=ALL-UNNAMED \
+          --enable-native-access=ALL-UNNAMED \
+          -cp "$CP" \
+          legend.game.Main "$@"
+        EOF
+        chmod +x /app/bin/severed-chains

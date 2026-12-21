@@ -159,7 +159,6 @@ public final class GameEngine {
 
   private static boolean cinematicFinished;
   private static Texture eyeTexture;
-  private static Texture noSlopTexture;
   private static Obj texturedObj;
 
   private static final FontOptions fontOptions = new FontOptions().colour(TextColour.WHITE).noShadow().size(0.75f);
@@ -395,11 +394,6 @@ public final class GameEngine {
       eyeTexture = null;
     }
 
-    if(noSlopTexture != null) {
-      noSlopTexture.delete();
-      noSlopTexture = null;
-    }
-
     if(texturedObj != null) {
       texturedObj.delete();
       texturedObj = null;
@@ -454,7 +448,6 @@ public final class GameEngine {
     UI_TEXTURE.persistent = true;
 
     eyeTexture = Texture.png("Loading eye", Path.of("gfx", "textures", "loading.png"));
-    noSlopTexture = Texture.png("No slop", Path.of("gfx", "textures", "noslop.png"));
 
     texturedObj = new QuadBuilder("Textured Obj")
       .bpp(Bpp.BITS_24)
@@ -554,19 +547,19 @@ public final class GameEngine {
       renderText(I18n.translate("unpacker.loading"), 24.0f, 223.0f, UI_WHITE, (model, shadow) -> model.alpha(loadingFade).translucency(Translucency.HALF_B_PLUS_HALF_F));
     }
 
-    transforms.scaling(16.0f, 16.0f, 1.0f);
-    transforms.transfer.set(301.0f, 221.0f, 29.0f);
-
-    RENDERER.queueOrthoModel(texturedObj, transforms, QueuedModelStandard.class)
-      .translucency(Translucency.HALF_B_PLUS_HALF_F)
-      .texture(noSlopTexture)
-      .useTextureAlpha()
-      .alpha(eyeFade)
-    ;
-
-    final String fuckAi = I18n.translate("unpacker.made_by_humans");
-    final float width = DEFAULT_FONT.textWidth(fuckAi) * FONT.getSize();
-    renderText(fuckAi, 298.0f - width / 2.0f, 224.0f, FONT, (model, shadow) -> model.alpha(eyeFade).translucency(Translucency.HALF_B_PLUS_HALF_F));
+    final String attributionText = I18n.translate("unpacker.made_by_humans");
+    float maxLineWidth = 0.0f;
+    int lineStart = 0;
+    while(true) {
+      maxLineWidth = Math.max(maxLineWidth, DEFAULT_FONT.lineWidth(attributionText, lineStart));
+      final int newlineIndex = attributionText.indexOf('\n', lineStart);
+      if(newlineIndex == -1) {
+        break;
+      }
+      lineStart = newlineIndex + 1;
+    }
+    final float width = maxLineWidth * FONT.getSize();
+    renderText(attributionText, 316.0f - width / 2.0f, 224.0f, FONT, (model, shadow) -> model.alpha(eyeFade).translucency(Translucency.HALF_B_PLUS_HALF_F));
 
     if(!statusText.isBlank() && loadingFade != 0.0f) {
       renderMenuCentredText(DEFAULT_FONT, statusText, 160, 30, 300, fontOptions, (model, shadow) -> model.alpha(loadingFade).translucency(Translucency.HALF_B_PLUS_HALF_F));

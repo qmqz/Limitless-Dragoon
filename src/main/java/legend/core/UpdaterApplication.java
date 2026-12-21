@@ -73,6 +73,8 @@ public class UpdaterApplication extends Application {
   );
 
   private static final DateTimeFormatter TIMESTAMP_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+  private static final long PROGRESS_UPDATE_INTERVAL_NANOS = 100_000_000L;
+  private static final int MAX_TAR_LONG_NAME_SIZE = 0x1_0000;
 
   private static UpdaterController controller;
 
@@ -242,7 +244,6 @@ public class UpdaterApplication extends Application {
 
     stage.setOnCloseRequest(event -> {
       future.cancel(true);
-      LogManager.shutdown();
       Async.shutdown();
 
       try {
@@ -251,6 +252,9 @@ public class UpdaterApplication extends Application {
         }
       } catch(final InterruptedException e) {
         Async.shutdownNow();
+        Thread.currentThread().interrupt();
+      } finally {
+        LogManager.shutdown();
       }
     });
   }
@@ -417,9 +421,12 @@ public class UpdaterApplication extends Application {
         totalSize = response.headers().firstValueAsLong("Content-Length").orElse(-1);
       }
 
+      long downloaded = 0;
+      long lastReportedPct = -1;
+      long lastUpdateNanos = 0L;
+      boolean hasReported = false;
       try(final InputStream in = response.body(); final var out = Files.newOutputStream(destination)) {
         final byte[] buffer = new byte[0x1_0000];
-        long downloaded = 0;
         int bytesRead;
 
         while((bytesRead = in.read(buffer)) != -1) {
@@ -427,13 +434,26 @@ public class UpdaterApplication extends Application {
           downloaded += bytesRead;
 
           if(totalSize > 0) {
-            final long pct = downloaded * 100 / totalSize;
-            setStatus("Downloading... %d%% (%d/%d MB)", pct, downloaded / 0x10_0000, totalSize / 0x10_0000);
+            final long pct = Math.min(100L, downloaded * 100L / totalSize);
+            final long now = System.nanoTime();
+            if(pct != lastReportedPct && (!hasReported || now - lastUpdateNanos >= PROGRESS_UPDATE_INTERVAL_NANOS)) {
+              setStatus("Downloading... %d%% (%d/%d MB)", pct, downloaded / 0x10_0000, totalSize / 0x10_0000);
+              lastReportedPct = pct;
+              lastUpdateNanos = now;
+              hasReported = true;
+            }
           }
 
           if(Thread.interrupted()) {
             throw new InterruptedException("Update cancelled");
           }
+        }
+      }
+
+      if(totalSize > 0) {
+        final long finalPct = Math.min(100L, downloaded * 100L / totalSize);
+        if(finalPct != lastReportedPct) {
+          setStatus("Downloading... %d%% (%d/%d MB)", finalPct, downloaded / 0x10_0000, totalSize / 0x10_0000);
         }
       }
 
@@ -502,10 +522,15 @@ public class UpdaterApplication extends Application {
         // check for gnu long name extension
         String fullName = name;
         if(typeFlag == 'L') {
-          final byte[] nameData = new byte[(int)size];
+          if(size < 0 || size > MAX_TAR_LONG_NAME_SIZE) {
+            throw new IOException("Invalid GNU tar long name size: " + size);
+          }
+
+          final int nameSize = (int)size;
+          final byte[] nameData = new byte[nameSize];
           int nameRead = 0;
-          while(nameRead < size) {
-            final int bytesRead = gis.read(nameData, nameRead, (int)(size - nameRead));
+          while(nameRead < nameSize) {
+            final int bytesRead = gis.read(nameData, nameRead, nameSize - nameRead);
             if(bytesRead == -1) {
               break;
             }

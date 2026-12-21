@@ -5,19 +5,20 @@ set -e
 
 COMPILED="@false@"
 
-if [ "$COMPILED" != "true" ] ; then
+if [ "$COMPILED" != "true" ]; then
   echo "You are trying to run the Severed Chains source code. Please see our installation instructions at https://legendofdragoon.org/projects/severed-chains/"
-  read -p "Press enter to exit"
-  exit 1;
+  read -r -p "Press enter to exit" || true
+  exit 1
 fi
 
-SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
-cd "$SCRIPT_DIR"
+SCRIPT_DIR="$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
+cd -- "$SCRIPT_DIR"
 
 # Load launch configuration
 GPU_PREFERENCE=0
 if [[ -f ./launch.conf ]]; then
   source ./launch.conf
+  GPU_PREFERENCE="${GPU_PREFERENCE//$'\r'/}"
 fi
 
 # Apply GPU preference
@@ -50,19 +51,29 @@ case "$GPU_PREFERENCE" in
     ;;
 esac
 
-if [[ $(pwd) == *":"* ]]; then
+if [[ "$PWD" == *":"* ]]; then
   echo "Java cannot launch with a colon (:) in the path. Please rename the directory or move Severed Chains to a different directory."
-  echo "Current directory: $(pwd)"
-  read -p "Press enter to exit"
-  exit 1;
+  echo "Current directory: $PWD"
+  read -r -p "Press enter to exit" || true
+  exit 1
 fi
 
-JAVA=./jdk25/bin/java
+JAVA="./jdk25/bin/java"
 
-if [[ ! -f $JAVA ]]
-then
-  ./download-java
+if [[ ! -f "$JAVA" ]]; then
+  /bin/bash ./download-java
 fi
 
-__GL_THREADED_OPTIMIZATIONS=0 "$JAVA" -Djoml.fastmath -Djoml.sinLookup -Djoml.useMathFma --add-opens java.base/java.util=ALL-UNNAMED --add-exports java.base/jdk.internal.misc=ALL-UNNAMED --enable-native-access=ALL-UNNAMED -cp "lod-game-@version@.jar:@libs@" legend.game.Main -Xmx2G -ea
-read -p "Press enter to exit"
+if [[ ! -x "$JAVA" ]]; then
+  echo "Java executable not found or not executable: $JAVA"
+  read -r -p "Press enter to exit" || true
+  exit 1
+fi
+
+set +e
+__GL_THREADED_OPTIMIZATIONS=0 "$JAVA" -Xmx2G -ea -Djoml.fastmath -Djoml.sinLookup -Djoml.useMathFma --add-opens java.base/java.util=ALL-UNNAMED --add-exports java.base/jdk.internal.misc=ALL-UNNAMED --enable-native-access=ALL-UNNAMED -cp "lod-game-@version@.jar:@libs@" legend.game.Main "$@"
+EXIT_CODE=$?
+set -e
+
+read -r -p "Press enter to exit" || true
+exit "$EXIT_CODE"

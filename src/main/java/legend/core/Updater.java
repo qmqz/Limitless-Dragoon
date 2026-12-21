@@ -18,11 +18,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 public class Updater {
   private static final Logger LOGGER = LogManager.getFormatterLogger(Updater.class);
 
-  private static final String UPDATE_URL = "https://api.github.com/repos/Legend-of-Dragoon-Modding/Severed-Chains/releases";
+  private static final String UPDATE_REPO_PROPERTY = "severedchains.updateRepo";
+  private static final String UPDATE_REPO_ENV = "SEVERED_CHAINS_UPDATE_REPO";
+  private static final String GITHUB_RELEASES_URL_FORMAT = "https://api.github.com/repos/%s/releases";
+  private static final Pattern UPDATE_REPO_PATTERN = Pattern.compile("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+");
 
   private HttpClient client;
 
@@ -34,22 +38,44 @@ public class Updater {
     }
   }
 
+  private static String resolveUpdateUrl() {
+    final String configured = System.getProperty(UPDATE_REPO_PROPERTY);
+    final String raw = configured != null ? configured : System.getenv(UPDATE_REPO_ENV);
+    if(raw == null) {
+      return null;
+    }
+
+    final String trimmed = raw.trim();
+    if(trimmed.isEmpty()) {
+      return null;
+    }
+
+    if(!UPDATE_REPO_PATTERN.matcher(trimmed).matches()) {
+      LOGGER.warn("Ignoring invalid update repository '%s' (expected 'owner/repo')", trimmed);
+      return null;
+    }
+
+    final int slash = trimmed.indexOf('/');
+    final String owner = trimmed.substring(0, slash);
+    final String repo = trimmed.substring(slash + 1);
+    if(".".equals(owner) || "..".equals(owner) || ".".equals(repo) || "..".equals(repo)) {
+      LOGGER.warn("Ignoring invalid update repository '%s' (expected 'owner/repo')", trimmed);
+      return null;
+    }
+
+    return GITHUB_RELEASES_URL_FORMAT.formatted(trimmed);
+  }
+
   public void check(final Consumer<Release> onComplete) {
     synchronized(this) {
-      if(this.client == null) {
-        try {
-          this.client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build();
-        } catch(final Throwable r) {
-          LOGGER.error("Failed to initialize updater");
-        }
-
-        if(this.client == null) {
-          onComplete.accept(null);
-          return;
-        }
+      if(this.activeCheck != null) {
+        return;
       }
 
-      if(this.activeCheck != null) {
+      final String updateUrl = resolveUpdateUrl();
+      if(updateUrl == null) {
+        LOGGER.info("Update check disabled (no update repository configured)");
+        onComplete.accept(null);
         return;
       }
 
@@ -61,29 +87,52 @@ public class Updater {
         return;
       }
 
+      if(this.client == null) {
+        try {
+          this.client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL).build();
+        } catch(final Throwable r) {
+          LOGGER.error("Failed to initialize updater", r);
+        }
+
+        if(this.client == null) {
+          onComplete.accept(null);
+          return;
+        }
+      }
+
       LOGGER.info("Checking for updates...");
-      this.activeCheck = this.get(UPDATE_URL, response -> this.onCheckComplete(response, onComplete));
+      this.activeCheck = this.get(updateUrl, response -> this.onCheckComplete(response, onComplete));
     }
   }
 
   private void onCheckComplete(final HttpResponse<String> response, final Consumer<Release> onComplete) {
-    final Release release = this.parseReleases(new JSONArray(response.body()))
-      .stream()
-      .filter(r -> (r.tag.startsWith(Version.CHANNEL) || r.tag.startsWith("release")) && r.timestamp.isAfter(Version.TIMESTAMP))
-      .sorted()
-      .findFirst()
-      .orElse(null);
+    Release release = null;
+    boolean parseFailed = false;
+    if(response != null && response.statusCode() >= 200 && response.statusCode() < 300) {
+      try {
+        release = this.parseReleases(new JSONArray(response.body()))
+          .stream()
+          .filter(r -> (r.tag.startsWith(Version.CHANNEL) || r.tag.startsWith("release")) && r.timestamp.isAfter(Version.TIMESTAMP))
+          .sorted()
+          .findFirst()
+          .orElse(null);
+      } catch(final RuntimeException e) {
+        parseFailed = true;
+        LOGGER.warn("Failed to parse update response", e);
+      }
+    }
 
     synchronized(this) {
+      this.activeCheck = null;
       if(release != null) {
         LOGGER.info("Found new release %s", release);
         onComplete.accept(release);
       } else {
-        LOGGER.info("No updates found");
+        if(response != null && !parseFailed) {
+          LOGGER.info("No updates found");
+        }
         onComplete.accept(null);
       }
-
-      this.activeCheck = null;
     }
   }
 
@@ -116,29 +165,23 @@ public class Updater {
     final CompletableFuture<HttpResponse<String>> responseFuture = this.client.sendAsync(request, HttpResponse.BodyHandlers.ofString());
 
     return responseFuture
-      .thenApply(response -> {
-        if(response.statusCode() / 100 != 2) {
-          LOGGER.warn("Request to %s failed: %d", response.uri(), response.statusCode());
+      .handle((response, error) -> {
+        if(error != null) {
+          LOGGER.warn("Failed to check for updates", error);
+          listener.accept(null);
+          return null;
+        }
 
-          synchronized(this) {
-            this.activeCheck = null;
-          }
+        final int statusCode = response.statusCode();
+        if(statusCode < 200 || statusCode >= 300) {
+          LOGGER.warn("Request to %s failed: %d", response.uri(), statusCode);
+          listener.accept(null);
+          return null;
         }
 
         listener.accept(response);
-        return response;
-      })
-      .thenAccept(listener)
-      .exceptionally(t -> {
-        LOGGER.warn("Failed to check for updates", t);
-
-        synchronized(this) {
-          this.activeCheck = null;
-        }
-
         return null;
-      })
-    ;
+      });
   }
 
   public static class Release implements Comparable<Release> {

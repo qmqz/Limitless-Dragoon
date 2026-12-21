@@ -17,6 +17,7 @@ import legend.game.title.Ttle;
 import legend.lodmod.LodEngineStateTypes;
 import legend.lodmod.LodItems;
 import legend.lodmod.LodMod;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.ExecutionException;
@@ -28,6 +29,7 @@ import static legend.game.Scus94491BpeSegment_8006.battleState_8006e398;
 import static legend.game.Scus94491BpeSegment_800b.itemOverflow;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+@Disabled("Interactive manual harness")
 public class ExampleTest {
   @Test
   void test() throws ExecutionException, InterruptedException {

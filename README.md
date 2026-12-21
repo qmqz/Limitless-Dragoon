@@ -4,7 +4,14 @@ Like what you see? Send me a tip! You can also subscribe to our [YouTube channel
 
 # Severed Chains
 
-Legend of Dragoon reverse engineered into high-level code with a modding API. This is not an emulator, but assembly code disassembled and rewritten in Java. AI was not used to create this project.
+> **Fork Notice (AGPL-3.0)**
+>
+> This repository is a modified fork of upstream [`Legend-of-Dragoon-Modding/Severed-Chains`](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains) (base commit `f69e89944`).
+> - **Modified date:** `2026-12-21`
+> - **Summary of fork changes:** Replaces the upstream intro splash badge/attribution with fork attribution, updates documentation for AGPL-3.0 compliance, and establishes an independent fork intended for stability, leak, launcher/build, gameplay, audio, Steam Deck/Input, and asset-pipeline improvements.
+> - **License & corresponding source:** Distributed under the GNU Affero General Public License v3.0 (see [LICENSE](LICENSE)). Original author credits and third-party notices are preserved in [CREDITS](CREDITS), [credits.txt](credits.txt), and existing source file headers. Corresponding source code for any distributed build of this fork must be made available under the terms of AGPL-3.0.
+
+Legend of Dragoon reverse engineered into high-level code with a modding API. This is not an emulator, but assembly code disassembled and rewritten in Java. Upstream Severed Chains was originally written without AI; this fork incorporates AI-assisted modifications (see the fork notice above).
 
 ### Current Progress
 
