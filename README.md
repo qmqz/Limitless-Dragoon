@@ -1,76 +1,66 @@
-Like what you see? Send me a tip! You can also subscribe to our [YouTube channel](https://www.youtube.com/@legend-of-dragoon).
+# Severed Chains — `qmqz` Fork
 
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/W7W4HFVW9)
+An actively maintained, AI-assisted fork of *The Legend of Dragoon* PC port (**Severed Chains**), maintained by **qmqz** with **Google Gemini**.
 
-# Severed Chains
+## Vision
 
-> **Fork Notice (AGPL-3.0)**
->
-> This repository ([`qmqz/Severed-Chains`](https://github.com/qmqz/Severed-Chains)) is a modified fork of upstream [`Legend-of-Dragoon-Modding/Severed-Chains`](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains) (base commit `f69e89944`).
-> - **Modified date:** `2026-12-21`
-> - **Summary of fork changes:** Replaces the upstream intro splash badge/attribution with fork attribution, redirects auto-updates to `qmqz/Severed-Chains`, delivers Waves 1–8 stability, leak, launcher/build, Steam Deck/Input, audio/FMV, 4K asset-pipeline, QoL, translation, and architecture improvements, and updates documentation for AGPL-3.0 compliance (see [RELEASE_NOTES.md](RELEASE_NOTES.md)).
-> - **License & corresponding source:** Distributed under the GNU Affero General Public License v3.0 (see [LICENSE](LICENSE)). Original author credits and third-party notices are preserved in [CREDITS](CREDITS), [credits.txt](credits.txt), and existing source file headers. Corresponding source code for any distributed build of this fork must be made available under the terms of AGPL-3.0.
+Upstream Severed Chains proved that *The Legend of Dragoon* could run natively in Java without an emulator, but left critical memory leaks, Steam Deck/Linux breakage, long-standing gameplay bugs, and modern modding/remastering requests sitting unaddressed.
 
-Legend of Dragoon reverse engineered into high-level code with a modding API. This is not an emulator, but assembly code disassembled and rewritten in Java. Upstream Severed Chains was originally written without AI; this fork incorporates AI-assisted modifications (see the fork notice above).
+This fork takes a practical, player- and modder-first approach:
+- **Fix what's broken** — eliminate native/GPU memory leaks, atomic-save corruption risks, Steam Deck launcher/input bugs, and combat/UI regressions.
+- **Modernize the engine** — clean OpenGL/GLES backends, 4K background layer manifests, compressed DDS/KTX2 textures, async streaming, HD `.mp4/.mkv/.webm` FMVs, and `.opus`/`.ogg` music overrides.
+- **Respect players' time** — built-in combat turbo, battle retry on Game Over, auto-addition presets & timing feedback, enemy info cards, encounter-rate scaling, list wrap-around, and expanded translations.
+- **Embrace modern tooling** — built openly with AI assistance, backed by automated JUnit tests, and licensed under AGPL-3.0.
 
-### Current Progress
+---
 
-- The game is fully playable with no known crashes
-- Many bugs in the original game have been fixed
-- Many new features and options not in the original game
-- A Modding API with many features and more features in development
+## Key Updates & Fixes
 
-### Interested in playing?
+See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 
-Visit our project page for downloads and a setup guide! https://legendofdragoon.org/projects/severed-chains/
+- **Steam Deck, Linux & macOS:** Fixed `-Xmx2G -ea` JVM launcher ordering (`#2913`), added a draft Flatpak manifest (`#1144`), enabled Steam Input virtual keyboard filtering (`#2513`, `#2891`), and added transition diagnostics (`#2697`).
+- **Memory & Stability:** Fixed `stbi_load` native leaks (~33 MB per 4K PNG), GPU/VRAM/OpenAL/SDL handle leaks, `EngineStates` teardown order (`#2942`), `IsoReader` file locking, and thread-safe unpacker structures.
+- **Saves, Configs & UI:** Atomic writes for saves and configs, shop/party-swap/menu/controller-icon fixes (`#2943`, `#2931`, `#295`, `#2854`, `#2839`, `#2916`), wrap-around battle lists (`#2918`), battle item sorting (`#2646`), and **Retry Battle** on Game Over.
+- **Combat & Scripting:** Fixed hit/avoid/elemental/Dragoon Space formulas, addition timing & trainer bugs (`#2940`, `#2922`, `#2923`), `TurnOrderMod` safety + CRT exclusion, dynamic collision geometry, and `ScriptSubfuncRegistry` for collision-free modded script functions.
+- **Audio & FMV:** External `.opus`/`.ogg` BGM overrides (`mods/<mod>/music/<songId>.*`) with automatic PSX `Sequencer` fallback, expanded reverb buffer, per-FMV `XaAdpcm` decoding, and streaming HD FMV overrides (`mods/<mod>/fmv/<name>.{mp4,mkv,webm}`).
+- **Renderer & 4K Remastering:** Deduplicated GL/GLES backend (`GlCommonBase`), dirty-rect VRAM uploads, ranged UBOs, `SubmapLayerManifest` for registered 4K bases/cutouts/alternate states, DDS/KTX2 textures, and async PBO streaming.
+- **Player QoL & Languages:** Persisted settings for combat turbo (`1x–4x`), auto-addition presets, timing feedback (`#2888`), enemy info card, encounter-rate multiplier, boat-rocking toggle, VSync mode, and status miss text (`#2634`), plus **Italian (`it`)** and **Brazilian Portuguese (`pt_BR`)** translations (`#2881`) alongside English (`en`) and Polish (`pl`).
 
-### Controls ###
+---
 
-Controllers and gamepads are fully supported, including rumble. Keyboard controls are also supported, and mouse controls are available in menus. You can see the default controls in the options menu. Controllers and gamepads should be automatically detected.
+## Auto-Updates
 
-**NOTE**: There are known issues with using DS4windows, and possibly other controller emulators. Severed Chains supports 1800+ controllers out of the box so it's very likely you can just plug in your controller, set it up, and play. If you find a controller that isn't in our controller database, please contact us and we'll work with you to get it added. If you do use DS4windows, make sure your controller isn't hidden and close DS4windows.
+Built-in update checks point to [`qmqz/Severed-Chains/releases`](https://github.com/qmqz/Severed-Chains/releases) by default. When a new release is available, an **Update Available** prompt appears on the title screen while preserving your saves, mods, ISOs, and configs.
 
-### Updating
+- Disable update checks: pass `-Dseveredchains.updateRepo=off` (or set `SEVERED_CHAINS_UPDATE_REPO=off`).
+- Point to another fork: pass `-Dseveredchains.updateRepo=owner/repo`.
 
-When a new version is available from [`qmqz/Severed-Chains`](https://github.com/qmqz/Severed-Chains/releases), an "Update Available" button appears on the title screen. Clicking it downloads and applies the update automatically. Set `-Dseveredchains.updateRepo=off` (or `SEVERED_CHAINS_UPDATE_REPO=off`) to disable update checks, or specify another `owner/repo`.
+---
 
-The automatic updater preserves your saves, mods, ISOs, and config. After the update completes, restart the game.
+## Building from Source
 
-### GPU Selection
+**Requirements:** Java 25 and your own legal *The Legend of Dragoon* PS1 disc images (`.bin`/`.cue` or `.iso`).
 
-Severed Chains supports GPU preference settings for systems with multiple graphics cards (laptops with integrated and discrete GPUs).
+```bash
+git clone https://github.com/qmqz/Severed-Chains.git
+cd Severed-Chains
+```
 
-**Linux/Steam Deck**: GPU preference is applied automatically based on your `launch.conf` setting. No additional setup required.
+1. Place your disc images in the `isos/` directory.
+2. Build and run the test suite:
+   ```bash
+   # Windows
+   .\gradlew.bat clean check
 
-**Windows**: GPU preference requires one-time configuration. You have two options:
+   # Linux / macOS
+   ./gradlew clean check
+   ```
+3. Launch using `launch.bat` (Windows), `launch-linux.sh` (Linux), `launch-macos.sh` (macOS), or `launch-steamdeck.sh` (Steam Deck).
 
-1. **Easy Setup (Recommended)**: After running launch.bat Run `gpu-optional-setup.bat` and follow the prompts. This is optional but makes GPU selection automatic.
-   
-2. **Manual Setup**: Add Severed Chains to Windows Graphics Settings:
-   - Open Windows Settings > Display > Graphics
-   - Click "Add desktop app" or "Browse"
-   - Navigate to your Severed Chains folder and select `jdk25\bin\java.exe`
-   - Click "Options" and choose your preferred GPU (Power saving or High performance)
+---
 
-To configure GPU preference in UNIX systems, edit `launch.conf` in your game folder:
-- `GPU_PREFERENCE=0` - Auto (let the system decide)
-- `GPU_PREFERENCE=1` - Discrete GPU (NVIDIA/AMD dedicated graphics)
-- `GPU_PREFERENCE=2` - Integrated GPU (Intel/AMD integrated graphics)
+## License, Attribution & Legal
 
-### Interested in the code?
-
-Visit our discord and drop into the [#modding channel](https://discord.com/channels/307164262063669248/318595603636551701)!
-
-If you are interested in contributing (or just curious), the following steps should get you up and running:
-1. Install a git client and ensure the installation includes command line integration
-2. Clone this repository to your local computer using git
-3. Copy your ISOs or BINs of the LoD disks into the `isos` directory.
-4. Open your local copy of this repository in your IDE (IntelliJ recommended)
-5. Gradle should automatically attempt to configure the project and download all dependencies. If it doesn't, expand the gradle tab and click refresh. This process should succeed; resolve any errors if it does not. (lack of command line git can cause issues here)
-6. Run the project
-
-Note: Java 25 is required.
-
-### Copyright Information
-
-Even though it is not an emulator, Severed Chains can not be played without the user providing the LoD disk images. Assets are extracted from the ROMs at runtime. This codebase does not include any official Legend of Dragoon code or assets.
+- **License:** GNU Affero General Public License v3.0 ([LICENSE](LICENSE)). Corresponding source code for any distributed build must be made available under AGPL-3.0.
+- **Fork Notice (AGPL-3.0):** Modified fork of [`Legend-of-Dragoon-Modding/Severed-Chains`](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains) (base commit `f69e89944`, modified `2026-12-21`). Original author credits and third-party notices are preserved in [CREDITS](CREDITS), [credits.txt](credits.txt), and source file headers.
+- **Assets:** This repository contains no official *Legend of Dragoon* code or copyrighted assets; game data is extracted at runtime from user-supplied disc images.
