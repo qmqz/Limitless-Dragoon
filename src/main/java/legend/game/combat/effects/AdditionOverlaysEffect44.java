@@ -3,7 +3,6 @@ package legend.game.combat.effects;
 import legend.core.MathHelper;
 import legend.core.gte.MV;
 import legend.core.memory.Method;
-import legend.core.platform.input.InputAction;
 import legend.core.platform.input.InputCodepoints;
 import legend.core.renderer.Obj;
 import legend.core.renderer.QuadBuilder;
@@ -34,6 +33,7 @@ import static legend.game.Graphics.centreScreenX_1f8003dc;
 import static legend.game.Graphics.centreScreenY_1f8003de;
 import static legend.game.Scus94491BpeSegment.battlePreloadedEntities_1f8003f4;
 import static legend.game.Text.renderText;
+import static legend.game.Text.textZ_800bdf00;
 import static legend.game.combat.SEffe.additionHitCompletionState_8011a014;
 import static legend.game.combat.SEffe.additionOverlayActive_80119f41;
 import static legend.game.combat.SEffe.renderButtonPressHudElement1;
@@ -72,6 +72,12 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
   // Not needed anymore, just reference hit overlay array at index lastCompletedHit_39
   // public final Pointer<AdditionOverlaysHit20> lastCompletedHitOverlay_3c;
   public AdditionOverlaysHit20[] hitOverlays_40;
+  /** Per-instance hit completion state: 0 = not attempted, 1 = success, -1 = too early, -2 = too late, -3 = wrong button */
+  public final byte[] hitCompletionState;
+
+  private boolean bufferedAttackPress;
+  private boolean bufferedCounterPress;
+  private boolean centerSquareJustTriggered;
 
   public Obj reticleBorderShadow;
   public final MV transforms = new MV();
@@ -105,7 +111,9 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
     final AdditionOverlaysHit20[] hitArray = new AdditionOverlaysHit20[hitCount];
     Arrays.setAll(hitArray, AdditionOverlaysHit20::new);
     this.hitOverlays_40 = hitArray;
-    additionHitCompletionState_8011a014 = new byte[hitCount + 1];
+    this.hitCompletionState = new byte[hitCount + 1];
+    // Mirror onto legacy static array so SEffe.scriptGetHitCompletionState continues to work until SEffe is refactored
+    additionHitCompletionState_8011a014 = this.hitCompletionState;
     int overlayDisplayDelay = this.getHitProperty(s5.typeBentSlot_276, 0, 15, autoCompleteType) & 0xff;
     this.unused_36 = overlayDisplayDelay;
 
@@ -116,7 +124,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
       hitOverlay.shadowColour_08 = (short)0;
       hitOverlay.frameSuccessLowerBound_10 = (short)(overlayDisplayDelay + 2);
       hitOverlay.isCounter_1c = false;
-      additionHitCompletionState_8011a014[hitNum] = 0;
+      this.hitCompletionState[hitNum] = 0;
       int hitProperty = this.getHitProperty(s5.typeBentSlot_276, hitNum, 1, autoCompleteType) & 0xff;
       overlayDisplayDelay += hitProperty; // Display delay for each hit
       hitOverlay.totalHitFrames_0a = (short)hitProperty;
@@ -125,8 +133,24 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
       hitProperty = this.getHitProperty(s5.typeBentSlot_276, hitNum, 3, autoCompleteType) & 0xff;
       hitOverlay.numSuccessFrames_0e = (short)hitProperty;
       final int successFrameTarget = hitOverlay.frameSuccessLowerBound_10 + hitOverlay.frameBeginDisplay_0c;
-      hitOverlay.frameSuccessLowerBound_10 = (short)(successFrameTarget - hitOverlay.numSuccessFrames_0e / 2 + 1);
-      hitOverlay.frameSuccessUpperBound_12 = (short)(successFrameTarget + hitOverlay.numSuccessFrames_0e - hitOverlay.numSuccessFrames_0e / 2);
+      int lowerBound = Math.max(1, successFrameTarget - hitOverlay.numSuccessFrames_0e / 2 + 1);
+      int upperBound = Math.max(lowerBound, successFrameTarget + hitOverlay.numSuccessFrames_0e - hitOverlay.numSuccessFrames_0e / 2);
+      if(hitNum > 0) {
+        final AdditionOverlaysHit20 prevHit = hitArray[hitNum - 1];
+        if(lowerBound <= prevHit.frameSuccessUpperBound_12) {
+          final int overlap = prevHit.frameSuccessUpperBound_12 - lowerBound + 1;
+          final int trimPrev = overlap / 2;
+          final int trimCurr = overlap - trimPrev;
+          prevHit.frameSuccessUpperBound_12 = (short)Math.max(prevHit.frameSuccessLowerBound_10, prevHit.frameSuccessUpperBound_12 - trimPrev);
+          lowerBound = Math.min(upperBound, lowerBound + trimCurr);
+          if(lowerBound <= prevHit.frameSuccessUpperBound_12) {
+            lowerBound = prevHit.frameSuccessUpperBound_12 + 1;
+            upperBound = Math.max(lowerBound, upperBound);
+          }
+        }
+      }
+      hitOverlay.frameSuccessLowerBound_10 = (short)lowerBound;
+      hitOverlay.frameSuccessUpperBound_12 = (short)upperBound;
 
       final AdditionOverlaysBorder0e[] borderArray = hitOverlay.borderArray_18;
 
@@ -147,7 +171,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
 
         borderOverlay.countFramesVisible_0c = 5;
         borderOverlay.sideEffects_0d = 0;
-        borderOverlay.framesUntilRender_0a = (short)(hitOverlay.frameSuccessLowerBound_10 + (hitOverlay.numSuccessFrames_0e - 1) / 2 + val - 17);
+        borderOverlay.framesUntilRender_0a = (short)Math.max(0, hitOverlay.frameSuccessLowerBound_10 + (hitOverlay.numSuccessFrames_0e - 1) / 2 + val - 17);
         borderOverlay.r_04 = (int)(colour.x * 255.0f);
         borderOverlay.g_05 = (int)(colour.y * 255.0f);
         borderOverlay.b_06 = (int)(colour.z * 255.0f);
@@ -162,7 +186,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
         borderOverlay.size_08 = (20 - val * 2) * 1.5f * scale;
         borderOverlay.angleModifier_02 = 0.0f;
         borderOverlay.countFramesVisible_0c = 0x11;
-        borderOverlay.framesUntilRender_0a = hitOverlay.frameSuccessLowerBound_10 - 17;
+        borderOverlay.framesUntilRender_0a = (short)Math.max(0, hitOverlay.frameSuccessLowerBound_10 - 17);
 
         if(val != 0x1L) {
           borderOverlay.r_04 = 0x30;
@@ -187,24 +211,30 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
     for(int hitNum = 0; hitNum < this.count_30; hitNum++) {
       hitArray[hitNum].frameSuccessLowerBound_10 = 0;
       hitArray[hitNum].frameSuccessUpperBound_12 = 0;
-      additionHitCompletionState_8011a014[hitNum] = -1;
+      this.hitCompletionState[hitNum] = -1;
     }
   }
 
   /** Runs callbacks to render correct button icon effects during addition */
   @Method(0x80106050L)
   private void renderAdditionButton(final int frames, final boolean isCounter) {
-    renderText(InputCodepoints.getActionName(isCounter ? INPUT_ACTION_BTTL_COUNTER.get() : INPUT_ACTION_BTTL_ATTACK.get()), centreScreenX_1f8003dc + 124.5f, centreScreenY_1f8003de + 56.0f, UI_WHITE_SHADOWED);
+    final int oldZ = textZ_800bdf00;
+    textZ_800bdf00 = 0;
+    try {
+      renderText(InputCodepoints.getActionName(isCounter ? INPUT_ACTION_BTTL_COUNTER.get() : INPUT_ACTION_BTTL_ATTACK.get()), centreScreenX_1f8003dc + 124.5f, centreScreenY_1f8003de + 38.0f, UI_WHITE_SHADOWED);
+    } finally {
+      textZ_800bdf00 = oldZ;
+    }
 
     if(Math.abs(frames) >= 2) {  // Button up position
       // Arrow
-      renderButtonPressHudElement1(0x24, 119.0f, 43.0f, Translucency.B_PLUS_F, 0x80);
+      renderButtonPressHudElement1(0x24, 119.0f, 25.0f, Translucency.B_PLUS_F, 0x80);
     } else {  // Button down position
       //LAB_80106114
       // Arrow
-      renderButtonPressHudElement1(0x24, 119.0f, 51.0f, Translucency.B_PLUS_F, 0x80);
+      renderButtonPressHudElement1(0x24, 119.0f, 33.0f, Translucency.B_PLUS_F, 0x80);
       // Glow
-      renderButtonPressHudElement1(0x25, 113.5f, 50.0f, Translucency.B_PLUS_F, 0x80);
+      renderButtonPressHudElement1(0x25, 113.5f, 32.0f, Translucency.B_PLUS_F, 0x80);
     }
   }
 
@@ -238,8 +268,8 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
       final float multiplier = CONFIG.getConfig(ADDITION_TIMING_WINDOW_CONFIG.get());
       if(multiplier != 1.0f) {
         final int originalValue = hitPropertyValue;
-        hitPropertyValue = (int)(hitPropertyValue * multiplier);
-        LOGGER.info("Addition timing window: original=%d frames, modified=%d frames (multiplier=%.1f)", originalValue, hitPropertyValue, multiplier);
+        hitPropertyValue = Math.max(1, (int)(hitPropertyValue * multiplier));
+        LOGGER.debug("Addition timing window: original=%d frames, modified=%d frames (multiplier=%.1f)", originalValue, hitPropertyValue, multiplier);
       }
     }
 
@@ -297,7 +327,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
         final float squareSize = targetBorderArray[16].size_08 - targetBorderNum * 8 * scale;
 
         effect.transforms.scaling(squareSize, squareSize, 1.0f);
-        effect.transforms.transfer.set(centreScreenX_1f8003dc, centreScreenY_1f8003de + 30.0f, 120.0f);
+        effect.transforms.transfer.set(centreScreenX_1f8003dc, centreScreenY_1f8003de + 30.0f, 19.5f);
         final QueuedModelStandard model = RENDERER.queueOrthoModel(RENDERER.centredQuadBPlusF, effect.transforms, QueuedModelStandard.class);
 
         if(completionState == 1) {  // Success
@@ -326,7 +356,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
     final float y0 = sin0 * offset / 2.0f;
     final int colour = hitOverlay.shadowColour_08 * 4;
 
-    this.transforms.transfer.set(x0 + centreScreenX_1f8003dc, y0 + centreScreenY_1f8003de + 30.0f, 124.0f);
+    this.transforms.transfer.set(x0 + centreScreenX_1f8003dc, y0 + centreScreenY_1f8003de + 30.0f, 24.0f);
     this.transforms
       .scaling(10.0f, borderSize, 1.0f)
       .rotateLocalZ(angle);
@@ -340,7 +370,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
   @Method(0x80106cccL)
   private void renderAdditionBorders(final int hitNum, final AdditionOverlaysHit20[] hitArray) {
     final AdditionOverlaysBorder0e[] borderArray = hitArray[hitNum].borderArray_18;
-    final byte currentHitCompletionState = additionHitCompletionState_8011a014[hitNum];
+    final byte currentHitCompletionState = this.hitCompletionState[hitNum];
 
     final Vector3f colour = CONFIG.getConfig(ADDITION_GUIDE_COLOUR.get());
     final Vector3f counter = CONFIG.getConfig(ADDITION_COUNTER_ATTACK_GUIDE_COLOUR.get());
@@ -356,7 +386,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
 
         // There can be multiple reticles drawn to the screen at once. We want the current hit to be drawn on top
         // of the next hit, so push the reticles away from the camera by a small margin based on hitNum
-        this.transforms.transfer.set(centreScreenX_1f8003dc, centreScreenY_1f8003de + 30.0f, 120.0f + hitNum * 0.1f);
+        this.transforms.transfer.set(centreScreenX_1f8003dc, centreScreenY_1f8003de + 30.0f, 20.0f + hitNum * 0.1f);
 
         final QueuedModelStandard model;
 
@@ -368,9 +398,22 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
         }
 
         if(hitArray[hitNum].isCounter_1c && borderNum != 16) {
-          final float rFactor = borderOverlay.r_04 / (colour.x * 255.0f);
-          final float gFactor = borderOverlay.g_05 / (colour.y * 255.0f);
-          final float bFactor = borderOverlay.b_06 / (colour.z * 255.0f);
+          final float rBase = colour.x * 255.0f;
+          final float gBase = colour.y * 255.0f;
+          final float bBase = colour.z * 255.0f;
+          float fallbackFactor = 0.0f;
+          if(rBase > 0.0f) {
+            fallbackFactor = Math.max(fallbackFactor, borderOverlay.r_04 / rBase);
+          }
+          if(gBase > 0.0f) {
+            fallbackFactor = Math.max(fallbackFactor, borderOverlay.g_05 / gBase);
+          }
+          if(bBase > 0.0f) {
+            fallbackFactor = Math.max(fallbackFactor, borderOverlay.b_06 / bBase);
+          }
+          final float rFactor = rBase > 0.0f ? borderOverlay.r_04 / rBase : fallbackFactor;
+          final float gFactor = gBase > 0.0f ? borderOverlay.g_05 / gBase : fallbackFactor;
+          final float bFactor = bBase > 0.0f ? borderOverlay.b_06 / bBase : fallbackFactor;
 
           model.colour(counter.x * rFactor, counter.y * gFactor, counter.z * bFactor);
         } else {
@@ -403,7 +446,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
     }
 
     //LAB_801070ec
-    final byte currentHitCompletionState = additionHitCompletionState_8011a014[hitNum];
+    final byte currentHitCompletionState = this.hitCompletionState[hitNum];
     final AdditionOverlaysBorder0e[] borderArray = hitOverlay.borderArray_18;
     int isRendered = 0;
 
@@ -459,7 +502,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
   /** If a hit is failed, flag all subsequent hits as failed as well */
   @Method(0x801071fcL)
   private void propagateFailedAdditionHitFlag(final AdditionOverlaysHit20[] hitArray, int hitNum) {
-    final byte currentHitCompletionState = additionHitCompletionState_8011a014[hitNum];
+    final byte currentHitCompletionState = this.hitCompletionState[hitNum];
     this.additionComplete_32 = 1;
 
     //LAB_80107234
@@ -470,7 +513,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
       hitOverlay.frameSuccessLowerBound_10 = -1;
       hitOverlay.numSuccessFrames_0e = 0;
       hitOverlay.frameBeginDisplay_0c = 0;
-      additionHitCompletionState_8011a014[hitNum] = currentHitCompletionState;
+      this.hitCompletionState[hitNum] = currentHitCompletionState;
     }
     //LAB_80107264
   }
@@ -478,10 +521,21 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
   @Override
   @Method(0x801073d4L)
   public void tick(final ScriptState<EffectManagerData6c<EffectManagerParams.VoidType>> state) {
-    final EffectManagerData6c<EffectManagerParams.VoidType> manager = state.innerStruct_00;
-
     if(this.pauseTickerAndRenderer_31 == 0) {
       final AdditionOverlaysHit20[] hitArray = this.hitOverlays_40;
+      final AdditionCounterAmount counterAmount = CONFIG.getConfig(CoreMod.ADDITION_COUNTER_AMOUNT_CONFIG.get());
+      if(counterAmount == AdditionCounterAmount.NONE) {
+        state.setStor(8, 0);
+        for(int i = 0; i < this.count_30; i++) {
+          hitArray[i].isCounter_1c = false;
+        }
+      }
+
+      if(this.numFramesToRenderCenterSquare_38 > 0 && !this.centerSquareJustTriggered) {
+        this.numFramesToRenderCenterSquare_38--;
+      }
+      this.centerSquareJustTriggered = false;
+
       this.currentFrame_34++;
 
       //LAB_80107440
@@ -489,14 +543,14 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
       int hitFailed = 1;
       for(hitNum = 0; hitNum < this.count_30; hitNum++) {
         // Catch too late failure when no button pressed
-        if(this.currentFrame_34 == hitArray[hitNum].frameSuccessUpperBound_12 + 1) {
-          if(additionHitCompletionState_8011a014[hitNum] == 0) {
-            additionHitCompletionState_8011a014[hitNum] = -2;
+        if(this.currentFrame_34 >= hitArray[hitNum].frameSuccessUpperBound_12 + 1) {
+          if(this.hitCompletionState[hitNum] == 0) {
+            this.hitCompletionState[hitNum] = -2;
             this.propagateFailedAdditionHitFlag(hitArray, hitNum);
 
             //LAB_80107478
           }
-        } else if(additionHitCompletionState_8011a014[hitNum] == 0) {
+        } else if(this.hitCompletionState[hitNum] == 0) {
           hitFailed = 0;
         }
         //LAB_8010748c
@@ -529,81 +583,85 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
         state.deallocateWithChildren();
       } else {
         //LAB_8010756c
-        if(this.currentFrame_34 >= 9) {
-          //LAB_80107598
-          for(hitNum = 0; hitNum < this.count_30; hitNum++) {
-            if(additionHitCompletionState_8011a014[hitNum] == 0) {
-              break;
-            }
+        //LAB_80107598
+        for(hitNum = 0; hitNum < this.count_30; hitNum++) {
+          if(this.hitCompletionState[hitNum] == 0) {
+            break;
+          }
+        }
+
+        //LAB_801075bc
+        if(hitNum < this.count_30) {
+          final AdditionOverlaysHit20 hitOverlay = hitArray[hitNum];
+
+          if(counterAmount == AdditionCounterAmount.NONE) {
+            state.setStor(8, 0);
+            hitOverlay.isCounter_1c = false;
+          } else if(state.getStor(8) != 0) {
+            hitOverlay.isCounter_1c = true;
+            state.setStor(8, 0);
           }
 
-          //LAB_801075bc
-          if(hitNum < this.count_30) {
-            final AdditionOverlaysHit20 hitOverlay = hitArray[hitNum];
-
-            final AdditionCounterAmount counterAmount = CONFIG.getConfig(CoreMod.ADDITION_COUNTER_AMOUNT_CONFIG.get());
-            if(counterAmount != AdditionCounterAmount.NONE) {
-              if(state.getStor(8) != 0) {
-                hitOverlay.isCounter_1c = true;
-                state.setStor(8, 0);
-              }
+          final boolean canProcessInput = this.currentFrame_34 >= 9 || this.currentFrame_34 >= hitOverlay.frameSuccessLowerBound_10;
+          final boolean attackPressedNow = PLATFORM.isActionPressed(INPUT_ACTION_BTTL_ATTACK.get());
+          final boolean counterPressedNow = PLATFORM.isActionPressed(INPUT_ACTION_BTTL_COUNTER.get());
+          if(!canProcessInput) {
+            if(attackPressedNow) {
+              this.bufferedAttackPress = true;
             }
+            if(counterPressedNow) {
+              this.bufferedCounterPress = true;
+            }
+          } else if(this.autoCompleteType_3a < 1 || this.autoCompleteType_3a > 2) {
+            //LAB_8010763c
+            if(this.autoCompleteType_3a != 3) {
+              final boolean attackPressed = attackPressedNow || this.bufferedAttackPress;
+              final boolean counterPressed = counterPressedNow || this.bufferedCounterPress;
+              this.bufferedAttackPress = false;
+              this.bufferedCounterPress = false;
 
-            //LAB_801075e8
-            if(this.autoCompleteType_3a < 1 || this.autoCompleteType_3a > 2) {
-              //LAB_8010763c
-              if(this.autoCompleteType_3a != 3) {
-                final InputAction right;
-                final InputAction wrong;
-                if(!hitOverlay.isCounter_1c) {
-                  right = INPUT_ACTION_BTTL_ATTACK.get();
-                  wrong = INPUT_ACTION_BTTL_COUNTER.get();
-                } else {
-                  right = INPUT_ACTION_BTTL_COUNTER.get();
-                  wrong = INPUT_ACTION_BTTL_ATTACK.get();
+              final boolean pressedRight = hitOverlay.isCounter_1c ? counterPressed : attackPressed;
+              final boolean pressedWrong = hitOverlay.isCounter_1c ? attackPressed : counterPressed;
+
+              //LAB_80107664
+              if(pressedRight || pressedWrong) {
+                this.hitCompletionState[hitNum] = -1;
+
+                if(!pressedRight || pressedWrong) {
+                  //LAB_801076d8
+                  //LAB_801076dc
+                  this.hitCompletionState[hitNum] = -3;
+                } else if(this.currentFrame_34 >= hitOverlay.frameSuccessLowerBound_10 && this.currentFrame_34 <= hitOverlay.frameSuccessUpperBound_12) {
+                  this.hitCompletionState[hitNum] = 1;
+                  hitOverlay.hitSuccessful_01 = true;
                 }
 
-                //LAB_80107664
-                if(PLATFORM.isActionPressed(right) || PLATFORM.isActionPressed(wrong)) {
-                  additionHitCompletionState_8011a014[hitNum] = -1;
-
-                  if(!PLATFORM.isActionPressed(right) || PLATFORM.isActionPressed(wrong)) {
-                    //LAB_801076d8
-                    //LAB_801076dc
-                    additionHitCompletionState_8011a014[hitNum] = -3;
-                  } else if(this.currentFrame_34 >= hitOverlay.frameSuccessLowerBound_10 && this.currentFrame_34 <= hitOverlay.frameSuccessUpperBound_12) {
-                    additionHitCompletionState_8011a014[hitNum] = 1;
-                    hitOverlay.hitSuccessful_01 = true;
-                  }
-
-                  //LAB_801076f0
-                  if(additionHitCompletionState_8011a014[hitNum] < 0) {
-                    this.propagateFailedAdditionHitFlag(hitArray, hitNum);
-                  }
-
-                  //LAB_80107718
-                  //LAB_8010771c
-                  this.numFramesToRenderCenterSquare_38 = 2;
-                  this.lastCompletedHit_39 = hitNum;
+                //LAB_801076f0
+                if(this.hitCompletionState[hitNum] < 0) {
+                  this.propagateFailedAdditionHitFlag(hitArray, hitNum);
                 }
-              }
-            } else {  // Auto-complete
-              if(this.currentFrame_34 >= hitOverlay.frameSuccessLowerBound_10 && this.currentFrame_34 <= hitOverlay.frameSuccessUpperBound_12) {
-                additionHitCompletionState_8011a014[hitNum] = 1;
-                hitOverlay.hitSuccessful_01 = true;
 
+                //LAB_80107718
                 //LAB_8010771c
                 this.numFramesToRenderCenterSquare_38 = 2;
+                this.centerSquareJustTriggered = true;
                 this.lastCompletedHit_39 = hitNum;
               }
+            } else {
+              this.bufferedAttackPress = false;
+              this.bufferedCounterPress = false;
             }
-          }
+          } else {  // Auto-complete
+            this.bufferedAttackPress = false;
+            this.bufferedCounterPress = false;
+            if(this.currentFrame_34 >= hitOverlay.frameSuccessLowerBound_10 && this.currentFrame_34 <= hitOverlay.frameSuccessUpperBound_12) {
+              this.hitCompletionState[hitNum] = 1;
+              hitOverlay.hitSuccessful_01 = true;
 
-          //LAB_80107728
-          if(this.numFramesToRenderCenterSquare_38 != 0) {
-            this.numFramesToRenderCenterSquare_38--;
-            if(CONFIG.getConfig(CoreMod.ADDITION_OVERLAY_CONFIG.get()) != AdditionOverlayMode.OFF) {
-              this.renderAdditionCentreSolidSquare(this, this.hitOverlays_40[this.lastCompletedHit_39], additionHitCompletionState_8011a014[this.lastCompletedHit_39], manager);
+              //LAB_8010771c
+              this.numFramesToRenderCenterSquare_38 = 2;
+              this.centerSquareJustTriggered = true;
+              this.lastCompletedHit_39 = hitNum;
             }
           }
         }
@@ -632,7 +690,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
         //LAB_801072f4
         //LAB_8010730c
         for(hitNum = 0; hitNum < this.count_30; hitNum++) {
-          if(additionHitCompletionState_8011a014[hitNum] == 0) {
+          if(this.hitCompletionState[hitNum] == 0) {
             break;
           }
         }
@@ -644,11 +702,17 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
             this.renderAdditionButton(hitOverlay.frameSuccessLowerBound_10 + (hitOverlay.frameSuccessUpperBound_12 - hitOverlay.frameSuccessLowerBound_10) / 2 - this.currentFrame_34 - 1, hitOverlay.isCounter_1c);
           }
 
-          final byte currentFrame = (byte)this.currentFrame_34;
+          final int currentFrame = this.currentFrame_34;
           if(currentFrame >= hitOverlay.frameSuccessLowerBound_10 && currentFrame <= hitOverlay.frameSuccessUpperBound_12) {
             if(CONFIG.getConfig(CoreMod.ADDITION_OVERLAY_CONFIG.get()) != AdditionOverlayMode.OFF) {
               this.renderAdditionCentreSolidSquare(this, hitOverlay, -2, manager);
             }
+          }
+        }
+
+        if(this.numFramesToRenderCenterSquare_38 > 0 && this.lastCompletedHit_39 >= 0 && this.lastCompletedHit_39 < this.count_30) {
+          if(CONFIG.getConfig(CoreMod.ADDITION_OVERLAY_CONFIG.get()) != AdditionOverlayMode.OFF) {
+            this.renderAdditionCentreSolidSquare(this, hitArray[this.lastCompletedHit_39], this.hitCompletionState[this.lastCompletedHit_39], manager);
           }
         }
       }

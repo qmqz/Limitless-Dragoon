@@ -215,7 +215,7 @@ public final class Models {
       if(tickAnimations) {
         anims.frameIndex_10[animIndex]++;
 
-        if(anims.frameIndex_10[animIndex] == anim.dataStream_04[dataOffset]) {
+        if(anims.frameIndex_10[animIndex] >= anim.dataStream_04[dataOffset]) {
           anims.frameIndex_10[animIndex] = 0;
 
           if(anim.dataStream_04[dataOffset + 1] == -1) {

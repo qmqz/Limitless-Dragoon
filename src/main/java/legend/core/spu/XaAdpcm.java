@@ -1,26 +1,40 @@
 package legend.core.spu;
 
-import it.unimi.dsi.fastutil.shorts.ShortArrayList;
-import it.unimi.dsi.fastutil.shorts.ShortList;
-import legend.core.memory.Ref;
+import legend.core.audio.AdpcmHelper;
 
-import java.util.List;
+import java.util.Arrays;
 
 public final class XaAdpcm {
-  private XaAdpcm() { }
-
   private static final int BYTES_PER_HEADER = 24;
+  private static final int PORTIONS_PER_SECTOR = 18;
+  private static final int BLOCKS_PER_PORTION = 4;
+  private static final int SAMPLES_PER_BLOCK = 28;
+  private static final int STEREO_SAMPLES_PER_CHANNEL = PORTIONS_PER_SECTOR * BLOCKS_PER_PORTION * SAMPLES_PER_BLOCK;
+  private static final int MONO_SAMPLES_PER_SECTOR = STEREO_SAMPLES_PER_CHANNEL * 2;
 
-  private static short oldL;
-  private static short olderL;
-  private static short oldR;
-  private static short olderR;
-  private static int sixStep = 6;
-  private static int resamplePointer;
-  private static final short[][] resampleRingBuffer = { new short[32], new short[32] };
+  private short oldL;
+  private short olderL;
+  private short oldR;
+  private short olderR;
+  private int sixStep = 6;
+  private int resamplePointer;
+  private final short[][] resampleRingBuffer = { new short[32], new short[32] };
 
   private static final int[] positiveXaAdpcmTable = { 0, 60, 115, 98, 122 };
   private static final int[] negativeXaAdpcmTable = { 0, 0, -52, -55, -60 };
+
+  public XaAdpcm() { }
+
+  public void reset() {
+    this.oldL = 0;
+    this.olderL = 0;
+    this.oldR = 0;
+    this.olderR = 0;
+    this.sixStep = 6;
+    this.resamplePointer = 0;
+    Arrays.fill(this.resampleRingBuffer[0], (short)0);
+    Arrays.fill(this.resampleRingBuffer[1], (short)0);
+  }
 
   private static final short[][] zigZagTable = {
     new short[] {
@@ -73,110 +87,106 @@ public final class XaAdpcm {
     }
   };
 
+  /**
+   * Compatibility entry point that decodes a single sector using a fresh decoder instance
+   * so filter state never bleeds across unrelated calls or FMVs.
+   * Stream callers should reuse an {@link XaAdpcm} instance via {@link #decodeSector(byte[], byte)}.
+   */
   public static short[] decode(final byte[] xaadpcm, final byte codingInfo) {
-    final ShortList decoded = new ShortArrayList();
+    return new XaAdpcm().decodeSector(xaadpcm, codingInfo);
+  }
 
-    final ShortList l = new ShortArrayList();
-    final ShortList r = new ShortArrayList();
-
+  public short[] decodeSector(final byte[] xaadpcm, final byte codingInfo) {
     final boolean isStereo = (codingInfo & 0x1) != 0;
-    final boolean is18900hz = (codingInfo >>> 2 & 0x1) != 0;
-    final boolean is8BitPerSample = (codingInfo >>> 4 & 0x1) != 0;
+    // Note: 18900 Hz and 8-bit XA modes are not yet implemented here; LoD FMVs use 37800 Hz 4-bit ADPCM.
 
-    //Console.WriteLine($"decoding XAPCDM {xaadpcm.Length} is18900: {is18900hz} is8Bit: {is8BitPerSample} isStereo: {isStereo}");
+    final short[] decoded = new short[(isStereo ? STEREO_SAMPLES_PER_CHANNEL : MONO_SAMPLES_PER_SECTOR) * 2];
+    int position = BYTES_PER_HEADER; // Skip sync, header and subheader
+    int outIndex = 0;
 
-    int position = BYTES_PER_HEADER; //Skip sync, header and subheader
-    for(int i = 0; i < 18; i++) { //Each sector consists of 12h 128-byte portions (=900h bytes) (the remaining 14h bytes of the sectors 914h-byte data region are 00h filled).
-      for(int blk = 0; blk < 4; blk++) {
-        final Ref<Short> oldLRef = new Ref<>(oldL);
-        final Ref<Short> oldRRef = new Ref<>(oldR);
-        final Ref<Short> olderLRef = new Ref<>(olderL);
-        final Ref<Short> olderRRef = new Ref<>(olderR);
-
-        l.addAll(decodeNibbles(xaadpcm, position, blk, 0, oldLRef, olderLRef));
-
+    for(int i = 0; i < PORTIONS_PER_SECTOR; i++) { // Each sector consists of 12h 128-byte portions (=900h bytes) (the remaining 14h bytes of the sectors 914h-byte data region are 00h filled).
+      for(int blk = 0; blk < BLOCKS_PER_PORTION; blk++) {
         if(isStereo) {
-          r.addAll(decodeNibbles(xaadpcm, position, blk, 1, oldRRef, olderRRef));
+          this.decodeNibbles(xaadpcm, position, blk, 0, decoded, outIndex, true, false);
+          this.decodeNibbles(xaadpcm, position, blk, 1, decoded, outIndex + 1, false, false);
+          outIndex += SAMPLES_PER_BLOCK * 2;
         } else {
-          l.addAll(decodeNibbles(xaadpcm, position, blk, 1, oldLRef, olderLRef));
+          outIndex = this.decodeNibbles(xaadpcm, position, blk, 0, decoded, outIndex, true, true);
+          outIndex = this.decodeNibbles(xaadpcm, position, blk, 1, decoded, outIndex, true, true);
         }
-        //Console.WriteLine("nextblock " + blk);
-
-        oldL = oldLRef.get();
-        oldR = oldRRef.get();
-        olderL = olderLRef.get();
-        olderR = olderRRef.get();
       }
 
-      //Console.WriteLine("next i " + i + "position" + position);
       position += 128;
     }
 
-    if(isStereo) {
-      for(int sample = 0; sample < l.size(); sample++) {
-        decoded.add(l.getShort(sample));
-        decoded.add(r.getShort(sample));
-      }
-    } else {
-      for(int sample = 0; sample < l.size(); sample++) {
-        //duplicating because out output expects 44100 Stereo
-        decoded.add(l.getShort(sample));
-        decoded.add(l.getShort(sample));
-      }
-    }
-
-    return decoded.toShortArray();
+    return decoded;
   }
 
-  private static ShortList resampleTo44100Hz(final List<Short> samples, final boolean is18900hz, final int channel) {
-    final ShortList resamples = new ShortArrayList();
-
-    //todo handle 18900hz
+  @SuppressWarnings("unused")
+  private short[] resampleTo44100Hz(final short[] samples, final boolean is18900hz, final int channel) {
+    // todo handle 18900hz
+    final short[] resamples = new short[(samples.length / 6) * 7];
+    int outIndex = 0;
 
     for(final short sample : samples) {
-      resampleRingBuffer[channel][resamplePointer++ & 0x1F] = sample;
+      this.resampleRingBuffer[channel][this.resamplePointer++ & 0x1F] = sample;
 
-      sixStep--;
-      if(sixStep == 0) {
-        sixStep = 6;
+      this.sixStep--;
+      if(this.sixStep == 0) {
+        this.sixStep = 6;
         for(int table = 0; table < 7; table++) {
-          resamples.add(zigZagInterpolate(resamplePointer, table, channel));
+          resamples[outIndex++] = this.zigZagInterpolate(this.resamplePointer, table, channel);
         }
       }
     }
 
-    return resamples;
+    return outIndex == resamples.length ? resamples : Arrays.copyOf(resamples, outIndex);
   }
 
-  private static short zigZagInterpolate(final int resamplePointer, final int table, final int channel) {
+  private short zigZagInterpolate(final int resamplePointer, final int table, final int channel) {
     int sum = 0;
     for(int i = 0; i < 29; i++) {
-      sum += resampleRingBuffer[channel][resamplePointer - i & 0x1F] * zigZagTable[table][i] / 0x8000;
+      sum += this.resampleRingBuffer[channel][resamplePointer - i & 0x1F] * zigZagTable[table][i] / 0x8000;
     }
 
-    return (short)Math.clamp(sum, -0x8000, 0x7FFF);
+    return AdpcmHelper.clampSample(sum);
   }
 
-  public static ShortList decodeNibbles(final byte[] xaapdcm, final int position, final int blk, final int nibble, final Ref<Short> old, final Ref<Short> older) {
-    final ShortList list = new ShortArrayList();
-
-    final int shift = 12 - (xaapdcm[position + 4 + blk * 2 + nibble] & 0x0F);
-    final int filter = (xaapdcm[position + 4 + blk * 2 + nibble] & 0x30) >> 4;
+  private int decodeNibbles(final byte[] xaadpcm, final int position, final int blk, final int nibble, final short[] out, int outIndex, final boolean leftChannel, final boolean duplicateMono) {
+    final int headerByte = xaadpcm[position + 4 + blk * 2 + nibble];
+    final int shift = AdpcmHelper.decodeShift(headerByte & 0x0F);
+    final int filter = (headerByte & 0x30) >> 4;
 
     final int f0 = positiveXaAdpcmTable[filter];
     final int f1 = negativeXaAdpcmTable[filter];
 
-    for(int i = 0; i < 28; i++) {
-      final int t = signed4bit((byte)(xaapdcm[position + 16 + blk + i * 4] >> nibble * 4 & 0x0F));
-      final int s = (t << shift) + (old.get() * f0 + older.get() * f1 + 32) / 64;
-      final short sample = (short)Math.clamp(s, -0x8000, 0x7FFF);
+    short old = leftChannel ? this.oldL : this.oldR;
+    short older = leftChannel ? this.olderL : this.olderR;
 
-      list.add(sample);
-      older.set(old.get());
-      old.set(sample);
+    for(int i = 0; i < SAMPLES_PER_BLOCK; i++) {
+      final int t = signed4bit((byte)(xaadpcm[position + 16 + blk + i * 4] >> nibble * 4 & 0x0F));
+      final int s = (t << shift) + (old * f0 + older * f1 + 32) / 64;
+      final short sample = AdpcmHelper.clampSample(s);
+
+      out[outIndex] = sample;
+      if(duplicateMono) {
+        out[outIndex + 1] = sample;
+      }
+      outIndex += 2;
+
+      older = old;
+      old = sample;
     }
 
-    return list;
+    if(leftChannel) {
+      this.oldL = old;
+      this.olderL = older;
+    } else {
+      this.oldR = old;
+      this.olderR = older;
+    }
+
+    return outIndex;
   }
 
   public static int signed4bit(final byte value) {

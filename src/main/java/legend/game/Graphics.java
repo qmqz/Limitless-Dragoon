@@ -53,6 +53,26 @@ public final class Graphics {
   /** 60 FPS divisor (e.g. 2 means 30 FPS) */
   public static int vsyncMode_8007a3b8 = 1;
 
+  /** Returns the clamped 60 FPS frame multiplier ({@code 3 - vsyncMode_8007a3b8}, minimum 1). */
+  public static int vsyncFrameScale() {
+    return Math.max(1, 3 - vsyncMode_8007a3b8);
+  }
+
+  /** Returns the clamped floating-point tick step scale ({@code 2.0f / vsyncMode_8007a3b8}). */
+  public static float vsyncStepScale() {
+    return 2.0f / Math.max(1, vsyncMode_8007a3b8);
+  }
+
+  /** Returns the clamped integer tick scale ({@code Math.max(1, Math.round(2.0f / vsyncMode_8007a3b8))}). */
+  public static int vsyncTickScale() {
+    return Math.max(1, Math.round(2.0f / Math.max(1, vsyncMode_8007a3b8)));
+  }
+
+  /** Returns the clamped animation frame scale ({@code Math.max(1, Math.round(4.0f / vsyncMode_8007a3b8))}). */
+  public static int vsyncAnimScale() {
+    return Math.max(1, Math.round(4.0f / Math.max(1, vsyncMode_8007a3b8)));
+  }
+
   // Yes I'm finally grouping these vars up
   public static int clearRed_8007a3a8;
   public static int clearGreen_800bb104;
@@ -120,7 +140,7 @@ public final class Graphics {
 
   @Method(0x80013200L)
   public static void resizeDisplay(final int width, final int height) {
-    if(width != displayWidth_1f8003e0) {
+    if(width != displayWidth_1f8003e0 || height != displayHeight_1f8003e4) {
       final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
       LOGGER.info("Changing resolution to (%d, %d) from %s.%s(%s:%d)", width, height, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
 
@@ -397,7 +417,7 @@ public final class Graphics {
       final float sin = -MathHelper.sin(rads);
       final float cos = MathHelper.cosFromSin(-sin, rads);
 
-      final Matrix3f rot = new Matrix3f();
+      final Matrix3f rot = rotTemp;
       rot.m00 = cos;
       rot.m10 = sin;
       rot.m20 = 0.0f;
@@ -494,12 +514,13 @@ public final class Graphics {
    */
   @Method(0x8003d950L)
   public static void GsMulCoord3(final MV m1, final MV m2) {
-    final Vector3f out = new Vector3f();
-    m2.transfer.mul(m1, out);
+    m2.transfer.mul(m1, mulCoord3Temp);
     m1.mul(m2);
-    m1.transfer.add(out);
+    m1.transfer.add(mulCoord3Temp);
   }
 
+  private static final Matrix3f rotTemp = new Matrix3f();
+  private static final Vector3f mulCoord3Temp = new Vector3f();
   private static final MV cameraTemp = new MV();
   private static final MV cameraLw = new MV();
   private static final MV cameraTransposedLw = new MV();
@@ -600,31 +621,28 @@ public final class Graphics {
     final float normalizedHypotenuse = (float)(horizontalLength * 0x1000 / vectorLength) / 0x1000;
 
     //LAB_8003e230
-    final MV sp0x30 = new MV();
-    FUN_8003cee0(sp0x30, normalizedY, normalizedHypotenuse, 0);
-    worldToScreenMatrix_800c3548.mul(sp0x30);
+    FUN_8003cee0(cameraTemp, normalizedY, normalizedHypotenuse, 0);
+    worldToScreenMatrix_800c3548.mul(cameraTemp);
 
     if(horizontalLength != 0) {
       final float normalizedX = (float)(-deltaX * 0x1000 / horizontalLength) / 0x1000;
       final float normalizedZ = (float)(deltaZ * 0x1000 / horizontalLength) / 0x1000;
 
-      FUN_8003cee0(sp0x30, normalizedX, normalizedZ, 1);
-      worldToScreenMatrix_800c3548.mul(sp0x30);
+      FUN_8003cee0(cameraTemp, normalizedX, normalizedZ, 1);
+      worldToScreenMatrix_800c3548.mul(cameraTemp);
     }
 
     //LAB_8003e474
     worldToScreenMatrix_800c3548.transfer.set(s2.viewpoint_00).negate().mul(worldToScreenMatrix_800c3548);
 
     if(s2.super_1c != null) {
-      final MV lw = new MV();
-      GsGetLw(s2.super_1c, lw);
+      GsGetLw(s2.super_1c, cameraLw);
 
-      final MV transposedLw = new MV();
-      lw.transpose(transposedLw);
-      lw.transfer.mul(transposedLw, transposedLw.transfer);
-      transposedLw.transfer.negate();
-      GsMulCoord2(worldToScreenMatrix_800c3548, transposedLw);
-      worldToScreenMatrix_800c3548.set(transposedLw);
+      cameraLw.transpose(cameraTransposedLw);
+      cameraLw.transfer.mul(cameraTransposedLw, cameraTransposedLw.transfer);
+      cameraTransposedLw.transfer.negate();
+      GsMulCoord2(worldToScreenMatrix_800c3548, cameraTransposedLw);
+      worldToScreenMatrix_800c3548.set(cameraTransposedLw);
     }
 
     inverseWorldToScreenMatrix.set(worldToScreenMatrix_800c3548).setTranslation(worldToScreenMatrix_800c3548.transfer).invert();

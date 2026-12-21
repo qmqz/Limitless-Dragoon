@@ -1,5 +1,6 @@
 package legend.core.spu;
 
+import legend.core.audio.AdpcmHelper;
 import legend.core.audio.GenericSource;
 import legend.game.modding.coremod.CoreMod;
 import legend.game.sound.ReverbConfig;
@@ -134,7 +135,7 @@ public class Spu {
           }
 
           //Handle ADSR Envelope
-          sample = (short)(sample * v.adsrVolume >> 15);
+          sample = AdpcmHelper.clampSample(sample * v.adsrVolume >> 15);
           v.tickAdsr();
 
           //Save sample for possible pitch modulation
@@ -158,15 +159,15 @@ public class Spu {
         sumRight += this.reverbR;
 
         //Clamp sum
-        sumLeft = Math.clamp(sumLeft, -0x8000, 0x7fff) * (short)this.mainVolumeL >> 15;
-        sumRight = Math.clamp(sumRight, -0x8000, 0x7fff) * (short)this.mainVolumeR >> 15;
+        sumLeft = AdpcmHelper.clampSample(sumLeft) * (short)this.mainVolumeL >> 15;
+        sumRight = AdpcmHelper.clampSample(sumRight) * (short)this.mainVolumeR >> 15;
 
         //Add to samples bytes to output list
-        this.spuOutput[dataIndex++] = (short)(sumLeft * this.playerVolume);
-        this.spuOutput[dataIndex++] = (short)(sumRight * this.playerVolume);
+        this.spuOutput[dataIndex++] = AdpcmHelper.clampSample(Math.round(sumLeft * this.playerVolume));
+        this.spuOutput[dataIndex++] = AdpcmHelper.clampSample(Math.round(sumRight * this.playerVolume));
       }
 
-      if(this.source.canBuffer()) {
+      if(this.source != null && this.source.canBuffer()) {
         this.source.bufferOutput(this.spuOutput);
       }
     }
@@ -255,8 +256,8 @@ public class Spu {
     // Saturate address
     this.reverbCurrentAddress = this.reverbCurrentAddress + 1 & (this.reverbWorkArea.length - 1);
 
-    this.reverbL = (short)l;
-    this.reverbR = (short)r;
+    this.reverbL = AdpcmHelper.clampSample(Math.round(l));
+    this.reverbR = AdpcmHelper.clampSample(Math.round(r));
   }
 
   private void writeReverb(final int addr, final float value) {
@@ -269,6 +270,10 @@ public class Spu {
   }
 
   private float loadReverb(final int addr) {
+    if(!this.reverbEnabled) {
+      return 0.0f;
+    }
+
     final int address = this.reverbCurrentAddress + addr & (this.reverbWorkArea.length - 1);
     return this.reverbWorkArea[address];
   }
@@ -366,7 +371,7 @@ public class Spu {
       }
     }
 
-    return (short)interpolated;
+    return AdpcmHelper.clampSample(Math.round((float)interpolated));
   }
 
   public void setMainVolume(final int left, final int right) {

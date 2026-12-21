@@ -71,16 +71,29 @@ public enum OpType {
   CMP(103, "cmp")
   ;
 
-  private static final OpType[] VALUES = OpType.values();
+  private static final OpType[] BY_OPCODE;
 
-  public static OpType byOpcode(final int opcode) {
-    for(final OpType op : VALUES) {
-      if(op.opcode == opcode) {
-        return op;
+  static {
+    int maxOpcode = 0;
+    for(final OpType op : OpType.values()) {
+      if(op.opcode > maxOpcode) {
+        maxOpcode = op.opcode;
       }
     }
 
-    throw new RuntimeException("Invalid opcode %#x".formatted(opcode));
+    BY_OPCODE = new OpType[maxOpcode + 1];
+    for(final OpType op : OpType.values()) {
+      BY_OPCODE[op.opcode] = op;
+    }
+  }
+
+  public static OpType byOpcode(final int opcode) {
+    final OpType op = opcode >= 0 && opcode < BY_OPCODE.length ? BY_OPCODE[opcode] : null;
+    if(op == null) {
+      throw new IllegalArgumentException("Invalid opcode %#x".formatted(opcode));
+    }
+
+    return op;
   }
 
   public final int opcode;

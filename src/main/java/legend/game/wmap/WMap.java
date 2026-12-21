@@ -15,6 +15,8 @@ import legend.core.memory.types.IntRef;
 import legend.core.platform.input.InputAction;
 import legend.core.renderer.BufferUsage;
 import legend.core.renderer.McqBuilder;
+import legend.core.renderer.Mesh;
+import legend.core.renderer.MeshObj;
 import legend.core.renderer.Obj;
 import legend.core.renderer.PolyBuilder;
 import legend.core.renderer.QuadBuilder;
@@ -55,6 +57,7 @@ import legend.game.types.TextboxState;
 import legend.game.types.TmdAnimationFile;
 import legend.game.unpacker.FileData;
 import legend.game.unpacker.Loader;
+import legend.lodmod.LodConfig;
 import legend.lodmod.LodEncounters;
 import legend.lodmod.LodEngineStateTypes;
 import legend.lodmod.LodMod;
@@ -85,6 +88,8 @@ import static legend.core.GameEngine.PLATFORM;
 import static legend.core.GameEngine.REGISTRIES;
 import static legend.core.GameEngine.RENDERER;
 import static legend.core.MathHelper.flEq;
+import static legend.core.MathHelper.makeClut;
+import static legend.core.MathHelper.makeTpage;
 import static legend.game.DrgnFiles.drgnBinIndex_800bc058;
 import static legend.game.DrgnFiles.loadDrgnDir;
 import static legend.game.DrgnFiles.loadDrgnFile;
@@ -309,6 +314,30 @@ public class WMap extends EngineState<WMap> {
   private final Rect4i storedEffectsRect_800c8700 = new Rect4i(576, 256, 128, 256);
 
   private final Vector3f shipWakeCrossVector_800c87d8 = new Vector3f(0.0f, 1.0f, 0.0f);
+  private final Rect4i waterWrapSrcRect = new Rect4i();
+  private final Rect4i waterWrapDestRect = new Rect4i();
+  private final int[] waterWrapRow = new int[16];
+  private final MV wakeTransforms = new MV();
+  private final Vector3f wakeVertex0 = new Vector3f();
+  private final Vector3f wakeVertex1 = new Vector3f();
+  private final Vector3f wakeVertex2 = new Vector3f();
+  private final Vector3f wakeVertex3 = new Vector3f();
+  private final Vector2f wakeSxy0 = new Vector2f();
+  private final Vector2f wakeSxy1 = new Vector2f();
+  private final Vector2f wakeSxy2 = new Vector2f();
+  private final Vector2f wakeSxy3 = new Vector2f();
+  private final FloatRef wakeDeltaScaleFactor = new FloatRef();
+  private final FloatRef wakeColourScaleFactor = new FloatRef();
+  private final Vector3f wakePos0 = new Vector3f();
+  private final Vector3f wakePos1 = new Vector3f();
+  private final Vector3f wakeSpread0 = new Vector3f();
+  private final Vector3f wakeSpread1 = new Vector3f();
+  private final Vector3f wakePlayerPosDelta = new Vector3f();
+  private final Vector3f wakeSpread = new Vector3f();
+  private MeshObj wakeObj;
+  private int wakeVertexCapacity;
+  private int wakeVertexCount;
+  private final float wakeTpage = makeTpage(448, 0, Bpp.BITS_4, Translucency.B_PLUS_F);
 
   private EngineStateType<?> engineStateToTransitionTo;
   private Tag engineStateData;
@@ -420,6 +449,11 @@ public class WMap extends EngineState<WMap> {
   public void init() {
     super.init();
     lastSavableEngineState = this.type;
+  }
+
+  @Override
+  public void destroy() {
+    this.deallocate();
   }
 
   @Override
@@ -808,7 +842,7 @@ public class WMap extends EngineState<WMap> {
           WmapPromptPopup.HighlightMode.SELECTOR,
           new WmapMenuTextHighlight40(
             0.5f,
-            new Vector3f(1.0f, 0.0f, 0.0f),
+            CONFIG.getConfig(LodConfig.UI_SELECTION_COLOUR.get()),
             new Rect4i(198, 54, 84, 16),
             1,
             2,
@@ -948,6 +982,13 @@ public class WMap extends EngineState<WMap> {
 
   @Method(0x800cd278L)
   private void deallocate() {
+    if(this.wakeObj != null) {
+      this.wakeObj.delete();
+      this.wakeObj = null;
+      this.wakeVertexCapacity = 0;
+      this.wakeVertexCount = 0;
+    }
+
     if(this.modelAndAnimData_800c66a8.mapContinentNameObj != null) {
       this.modelAndAnimData_800c66a8.mapContinentNameObj.delete();
       this.modelAndAnimData_800c66a8.mapContinentNameObj = null;
@@ -958,10 +999,15 @@ public class WMap extends EngineState<WMap> {
       this.mcqObj = null;
     }
 
-    this.coolonQueenFuryOverlay.deallocate();
-    this.coolonQueenFuryOverlay = null;
+    if(this.coolonQueenFuryOverlay != null) {
+      this.coolonQueenFuryOverlay.deallocate();
+      this.coolonQueenFuryOverlay = null;
+    }
 
-    this.mapState_800c6798.pathDots.delete();
+    if(this.mapState_800c6798.pathDots != null) {
+      this.mapState_800c6798.pathDots.delete();
+      this.mapState_800c6798.pathDots = null;
+    }
 
     if(this.coolonPromptPopup != null) {
       this.coolonPromptPopup.deallocate();
@@ -970,9 +1016,19 @@ public class WMap extends EngineState<WMap> {
 
     this.deallocateWorldMap();
     this.unloadWmapPlayerModels();
-    this.modelAndAnimData_800c66a8.deleteMapMarkers();
+    if(this.modelAndAnimData_800c66a8.mapArrow != null) {
+      this.modelAndAnimData_800c66a8.mapArrow.delete();
+      this.modelAndAnimData_800c66a8.mapArrow = null;
+    }
+    if(this.modelAndAnimData_800c66a8.coolonPlaceMarker != null) {
+      this.modelAndAnimData_800c66a8.coolonPlaceMarker.delete();
+      this.modelAndAnimData_800c66a8.coolonPlaceMarker = null;
+    }
     this.deallocateAtmosphericEffect();
-    this.modelAndAnimData_800c66a8.zoomOverlay.delete();
+    if(this.modelAndAnimData_800c66a8.zoomOverlay != null) {
+      this.modelAndAnimData_800c66a8.zoomOverlay.delete();
+      this.modelAndAnimData_800c66a8.zoomOverlay = null;
+    }
     this.deallocateSmoke();
     textZ_800bdf00 = 13;
 
@@ -1855,51 +1911,18 @@ public class WMap extends EngineState<WMap> {
     anim.currTick_1c += 1.0f / (3.0f / vsyncMode_8007a3b8);
 
     if(anim.currTick_1c >= 2.0f) {
-      final Rect4i src0 = new Rect4i();
-      final Rect4i src1 = new Rect4i();
-      final Rect4i dest0 = new Rect4i();
-      final Rect4i dest1 = new Rect4i();
-
       //LAB_800d60f8
       anim.currTick_1c = 0.0f;
 
-      //LAB_800d6460
-      //LAB_800d6468
-      src0.set(
-        anim.x_00,
-        anim.y_02 + anim.h_06 - 1,
-        anim.w_04,
-        1
-      );
+      // Scroll bulk rows in-place via copyVramToVram (no scratch VRAM collision, no colour15To24 pass)
+      // and only copy the 1-row wrap slice instead of downloading/uploading the entire 16x64 texture.
+      this.waterWrapSrcRect.set(anim.x_00, anim.y_02 + anim.h_06 - 1, anim.w_04, 1);
+      this.waterWrapDestRect.set(anim.x_00, anim.y_02, anim.w_04, 1);
+      final int[] wrapBuffer = anim.w_04 <= this.waterWrapRow.length ? this.waterWrapRow : new int[anim.w_04];
 
-      src1.set(
-        anim.x_00,
-        anim.y_02,
-        anim.w_04,
-        anim.h_06 - 1
-      );
-
-      dest0.set(
-        anim.x_00,
-        anim.y_02,
-        anim.w_04,
-        1
-      );
-
-      dest1.set(
-        anim.x_00,
-        anim.y_02 + 1,
-        anim.w_04,
-        anim.h_06 - 1
-      );
-
-      //LAB_800d67a8
-      GPU.downloadData15(src0, anim.imageData_0c);
-      GPU.downloadData15(src1, anim.imageData_08);
-      GPU.uploadData15(dest0, anim.imageData_0c);
-      GPU.uploadData15(dest1, anim.imageData_08);
-
-      //LAB_800d6804
+      GPU.downloadData15(this.waterWrapSrcRect, wrapBuffer);
+      GPU.copyVramToVram(anim.x_00, anim.y_02, anim.x_00, anim.y_02 + 1, anim.w_04, anim.h_06 - 1);
+      GPU.uploadData15(this.waterWrapDestRect, wrapBuffer);
     }
   }
 
@@ -2955,8 +2978,14 @@ public class WMap extends EngineState<WMap> {
 
   @Method(0x800dcde8L)
   private void deallocateWorldMap() {
+    if(this.modelAndAnimData_800c66a8.tmdRendering_08 == null || this.modelAndAnimData_800c66a8.tmdRendering_08.dobj2s_00 == null) {
+      return;
+    }
+
     for(int i = 0; i < this.modelAndAnimData_800c66a8.tmdRendering_08.dobj2s_00.length; i++) {
-      this.modelAndAnimData_800c66a8.tmdRendering_08.dobj2s_00[i].tmd_08.delete();
+      if(this.modelAndAnimData_800c66a8.tmdRendering_08.dobj2s_00[i] != null && this.modelAndAnimData_800c66a8.tmdRendering_08.dobj2s_00[i].tmd_08 != null) {
+        this.modelAndAnimData_800c66a8.tmdRendering_08.dobj2s_00[i].tmd_08.delete();
+      }
     }
   }
 
@@ -3139,12 +3168,16 @@ public class WMap extends EngineState<WMap> {
     //LAB_800e05d8
     for(int i = 0; i < 4; i++) {
       //LAB_800e05f4
-      this.modelAndAnimData_800c66a8.models_0c[i].deleteModelParts();
-      this.modelAndAnimData_800c66a8.models_0c[i] = null;
+      if(this.modelAndAnimData_800c66a8.models_0c[i] != null) {
+        this.modelAndAnimData_800c66a8.models_0c[i].deleteModelParts();
+        this.modelAndAnimData_800c66a8.models_0c[i] = null;
+      }
     }
 
-    this.modelAndAnimData_800c66a8.shadowObj.delete();
-    this.modelAndAnimData_800c66a8.shadowObj = null;
+    if(this.modelAndAnimData_800c66a8.shadowObj != null) {
+      this.modelAndAnimData_800c66a8.shadowObj.delete();
+      this.modelAndAnimData_800c66a8.shadowObj = null;
+    }
   }
 
   /** Handles player movement for both travel on paths and teleportation sphere. */
@@ -3302,7 +3335,7 @@ public class WMap extends EngineState<WMap> {
         modelAndAnimData.currAnimIndex_b0 = 3;
 
         if(mag != 0.0f) {
-          this.handleEncounters(mode.worldMapRunModifier * mag);
+          this.handleEncounters(mode.worldMapWalkModifier * mag);
         } else {
           this.handleEncounters(mode.worldMapWalkModifier);
         }
@@ -3358,144 +3391,157 @@ public class WMap extends EngineState<WMap> {
     RENDERER.queueModel(this.modelAndAnimData_800c66a8.shadowObj, this.modelAndAnimData_800c66a8.shadowTransforms, QueuedModelStandard.class);
   }
 
-  @Method(0x800e1ac4L)
-  private void renderQueenFuryWake() {
-    final MV transforms = new MV();
-    final Vector3f vertex0 = new Vector3f();
-    final Vector3f vertex1 = new Vector3f();
-    final Vector3f vertex2 = new Vector3f();
-    final Vector3f vertex3 = new Vector3f();
-
-    final Vector2f sxy0 = new Vector2f();
-    final Vector2f sxy1 = new Vector2f();
-    final Vector2f sxy2 = new Vector2f();
-    final Vector2f sxy3 = new Vector2f();
-
-    final FloatRef deltaScaleFactor = new FloatRef();
-    final FloatRef colourScaleFactor = new FloatRef();
-
-    final Vector3f pos0 = new Vector3f();
-    final Vector3f pos1 = new Vector3f();
-    final Vector3f spread0 = new Vector3f();
-    final Vector3f spread1 = new Vector3f();
-
-    final WMapModelAndAnimData258 modelAndAnimData = this.modelAndAnimData_800c66a8;
-
-    final Vector3f playerPosDelta = new Vector3f(modelAndAnimData.prevPlayerPos_84).sub(modelAndAnimData.currPlayerPos_94);
-    final Vector3f wakeSpread = new Vector3f();
-    if(playerPosDelta.x == 0.0f && playerPosDelta.y == 0.0f && playerPosDelta.z == 0.0f) {
-      wakeSpread.set(0.0f);
-    } else {
-      wakeSpread.set(playerPosDelta).normalize().cross(this.shipWakeCrossVector_800c87d8);
+  private void ensureQueenFuryWakeCapacity(final int requiredVertices) {
+    if(this.wakeObj != null && this.wakeVertexCapacity >= requiredVertices) {
+      return;
     }
 
-    this.updateQueenFuryWakePositionAndSpread(wakeSpread, modelAndAnimData.currPlayerPos_94);
+    if(this.wakeObj != null) {
+      this.wakeObj.delete();
+      this.wakeObj = null;
+    }
+
+    this.wakeVertexCapacity = requiredVertices;
+    final float[] vertices = new float[this.wakeVertexCapacity * TmdObjLoader.VERTEX_SIZE];
+    final Mesh mesh = RENDERER.api().makeMesh("Queen Fury wake", VertexOrder.TRIANGLES, vertices, this.wakeVertexCapacity, true, true, Translucency.B_PLUS_F, BufferUsage.STREAMING);
+
+    mesh.attribute(0, 0L, TmdObjLoader.POS_SIZE, TmdObjLoader.VERTEX_SIZE);
+    int attrIndex = 1;
+    int attrOffset = TmdObjLoader.POS_SIZE;
+    mesh.attribute(attrIndex++, attrOffset, TmdObjLoader.NORM_SIZE, TmdObjLoader.VERTEX_SIZE);
+    attrOffset += TmdObjLoader.NORM_SIZE;
+    mesh.attribute(attrIndex++, attrOffset, TmdObjLoader.UV_SIZE, TmdObjLoader.VERTEX_SIZE);
+    attrOffset += TmdObjLoader.UV_SIZE;
+    mesh.attribute(attrIndex++, attrOffset, TmdObjLoader.TPAGE_SIZE, TmdObjLoader.VERTEX_SIZE);
+    attrOffset += TmdObjLoader.TPAGE_SIZE;
+    mesh.attribute(attrIndex++, attrOffset, TmdObjLoader.CLUT_SIZE, TmdObjLoader.VERTEX_SIZE);
+    attrOffset += TmdObjLoader.CLUT_SIZE;
+    mesh.attribute(attrIndex++, attrOffset, TmdObjLoader.COLOUR_SIZE, TmdObjLoader.VERTEX_SIZE);
+    attrOffset += TmdObjLoader.COLOUR_SIZE;
+    mesh.attribute(attrIndex, attrOffset, TmdObjLoader.FLAGS_SIZE, TmdObjLoader.VERTEX_SIZE);
+
+    this.wakeObj = new MeshObj("Queen Fury wake", new Mesh[] { mesh }, true);
+  }
+
+  private void writeQueenFuryWakeVertex(final float[] verts, final float x, final float y, final float z, final float u, final float v, final float clut, final float r, final float g, final float b) {
+    int i = this.wakeVertexCount * TmdObjLoader.VERTEX_SIZE;
+    verts[i++] = x;
+    verts[i++] = y;
+    verts[i++] = z;
+    verts[i++] = 0.0f;
+    verts[i++] = 0.0f;
+    verts[i++] = 0.0f;
+    verts[i++] = 0.0f;
+    verts[i++] = u;
+    verts[i++] = v;
+    verts[i++] = this.wakeTpage;
+    verts[i++] = clut;
+    verts[i++] = r;
+    verts[i++] = g;
+    verts[i++] = b;
+    verts[i++] = 0.0f;
+    verts[i  ] = TmdObjLoader.TEXTURED_FLAG | TmdObjLoader.COLOURED_FLAG | TmdObjLoader.TRANSLUCENT_FLAG;
+    this.wakeVertexCount++;
+  }
+
+  @Method(0x800e1ac4L)
+  private void renderQueenFuryWake() {
+    final WMapModelAndAnimData258 modelAndAnimData = this.modelAndAnimData_800c66a8;
+
+    this.wakePlayerPosDelta.set(modelAndAnimData.prevPlayerPos_84).sub(modelAndAnimData.currPlayerPos_94);
+    if(this.wakePlayerPosDelta.x == 0.0f && this.wakePlayerPosDelta.y == 0.0f && this.wakePlayerPosDelta.z == 0.0f) {
+      this.wakeSpread.set(0.0f);
+    } else {
+      this.wakeSpread.set(this.wakePlayerPosDelta).normalize().cross(this.shipWakeCrossVector_800c87d8);
+    }
+
+    this.updateQueenFuryWakePositionAndSpread(this.wakeSpread, modelAndAnimData.currPlayerPos_94);
 
     final GsCOORDINATE2 coord2 = modelAndAnimData.tmdRendering_08.coord2s_04[0];
     this.rotateCoord2(modelAndAnimData.tmdRendering_08.rotations_08[0], coord2);
 
-    final PolyBuilder builder = new PolyBuilder("Queen Fury wake", VertexOrder.TRIANGLES)
-      .bufferUsage(BufferUsage.STREAMING)
-      .bpp(Bpp.BITS_4)
-      .translucency(Translucency.B_PLUS_F);
+    final int segmentPairs = modelAndAnimData.wakeSegmentCount - 1;
+    if(segmentPairs > 0) {
+      this.ensureQueenFuryWakeCapacity(segmentPairs * 12);
+      this.wakeVertexCount = 0;
 
-    //LAB_800e1ccc
-    for(int i = 0; i < modelAndAnimData.wakeSegmentCount - 1; i++) {
-      //LAB_800e1ce8
-      this.getQueenFuryWakeMetrics(i, spread0, pos0, colourScaleFactor, deltaScaleFactor);
-      spread0.mul(deltaScaleFactor.get());
-      vertex0.set(pos0).add(spread0);
-      vertex1.set(pos0);
+      final float[] verts = this.wakeObj.meshes[0].vertices();
+      final float clut = makeClut(1008, waterClutYs_800ef348[(int)modelAndAnimData.clutYIndex_28]);
 
-      float baseColour = 1.0f - colourScaleFactor.get() / modelAndAnimData.wakeSegmentCount;
-      final float r0 = baseColour * 96 / 255.0f;
-      final float g0 = baseColour * 96 / 255.0f;
-      final float b0 = baseColour * 96 / 255.0f;
-      final float r1 = 0;
-      final float g1 = baseColour / 8.0f;
-      final float b1 = baseColour * 96 / 255.0f;
+      //LAB_800e1ccc
+      for(int i = 0; i < segmentPairs; i++) {
+        //LAB_800e1ce8
+        this.getQueenFuryWakeMetrics(i, this.wakeSpread0, this.wakePos0, this.wakeColourScaleFactor, this.wakeDeltaScaleFactor);
+        this.wakeSpread0.mul(this.wakeDeltaScaleFactor.get());
+        this.wakeVertex0.set(this.wakePos0).add(this.wakeSpread0);
+        this.wakeVertex1.set(this.wakePos0);
 
-      this.getQueenFuryWakeMetrics(i + 1, spread1, pos1, colourScaleFactor, deltaScaleFactor);
-      spread1.mul(deltaScaleFactor.get());
-      vertex2.set(pos1).add(spread1);
-      vertex3.set(pos1);
+        float baseColour = 1.0f - this.wakeColourScaleFactor.get() / modelAndAnimData.wakeSegmentCount;
+        final float r0 = baseColour * 96 / 255.0f;
+        final float g0 = baseColour * 96 / 255.0f;
+        final float b0 = baseColour * 96 / 255.0f;
+        final float r1 = 0;
+        final float g1 = baseColour / 8.0f;
+        final float b1 = baseColour * 96 / 255.0f;
 
-      baseColour = 1.0f - colourScaleFactor.get() / modelAndAnimData.wakeSegmentCount;
-      final float r2 = baseColour * 96 / 255.0f;
-      final float g2 = baseColour * 96 / 255.0f;
-      final float b2 = baseColour * 96 / 255.0f;
-      final float r3 = 0;
-      final float g3 = baseColour / 8.0f;
-      final float b3 = baseColour * 96 / 255.0f;
+        this.getQueenFuryWakeMetrics(i + 1, this.wakeSpread1, this.wakePos1, this.wakeColourScaleFactor, this.wakeDeltaScaleFactor);
+        this.wakeSpread1.mul(this.wakeDeltaScaleFactor.get());
+        this.wakeVertex2.set(this.wakePos1).add(this.wakeSpread1);
+        this.wakeVertex3.set(this.wakePos1);
 
-      Transformations.toScreenspace(vertex0, coord2, sxy0);
-      Transformations.toScreenspace(vertex1, coord2, sxy1);
-      Transformations.toScreenspace(vertex2, coord2, sxy2);
-      float z = Transformations.toScreenspace(vertex3, coord2, sxy3) / 4.0f;
+        baseColour = 1.0f - this.wakeColourScaleFactor.get() / modelAndAnimData.wakeSegmentCount;
+        final float r2 = baseColour * 96 / 255.0f;
+        final float g2 = baseColour * 96 / 255.0f;
+        final float b2 = baseColour * 96 / 255.0f;
+        final float r3 = 0;
+        final float g3 = baseColour / 8.0f;
+        final float b3 = baseColour * 96 / 255.0f;
 
-      // ship starboard wake
-      if(z >= 3 && z < orderingTableSize_1f8003c8) {
-        builder
-          .addVertex(sxy0.x, sxy0.y, z * 4.0f)
-          .clut(1008, waterClutYs_800ef348[(int)modelAndAnimData.clutYIndex_28])
-          .vramPos(448, 0)
-          .uv(0, 0)
-          .rgb(r0, g0, b0)
-          .addVertex(sxy1.x, sxy1.y, z * 4.0f)
-          .uv(64, 0)
-          .rgb(r1, g1, b1)
-          .addVertex(sxy2.x, sxy2.y, z * 4.0f)
-          .uv(0, 64)
-          .rgb(r2, g2, b2)
-          .addVertex(sxy1.x, sxy1.y, z * 4.0f)
-          .uv(64, 0)
-          .rgb(r1, g1, b1)
-          .addVertex(sxy2.x, sxy2.y, z * 4.0f)
-          .uv(0, 64)
-          .rgb(r2, g2, b2)
-          .addVertex(sxy3.x, sxy3.y, z * 4.0f)
-          .uv(64, 64)
-          .rgb(r3, g3, b3);
+        Transformations.toScreenspace(this.wakeVertex0, coord2, this.wakeSxy0);
+        Transformations.toScreenspace(this.wakeVertex1, coord2, this.wakeSxy1);
+        Transformations.toScreenspace(this.wakeVertex2, coord2, this.wakeSxy2);
+        float z = Transformations.toScreenspace(this.wakeVertex3, coord2, this.wakeSxy3) / 4.0f;
+
+        // ship starboard wake
+        if(z >= 3 && z < orderingTableSize_1f8003c8) {
+          final float vz = z * 4.0f;
+          this.writeQueenFuryWakeVertex(verts, this.wakeSxy0.x, this.wakeSxy0.y, vz, 0, 0, clut, r0, g0, b0);
+          this.writeQueenFuryWakeVertex(verts, this.wakeSxy1.x, this.wakeSxy1.y, vz, 64, 0, clut, r1, g1, b1);
+          this.writeQueenFuryWakeVertex(verts, this.wakeSxy2.x, this.wakeSxy2.y, vz, 0, 64, clut, r2, g2, b2);
+          this.writeQueenFuryWakeVertex(verts, this.wakeSxy1.x, this.wakeSxy1.y, vz, 64, 0, clut, r1, g1, b1);
+          this.writeQueenFuryWakeVertex(verts, this.wakeSxy2.x, this.wakeSxy2.y, vz, 0, 64, clut, r2, g2, b2);
+          this.writeQueenFuryWakeVertex(verts, this.wakeSxy3.x, this.wakeSxy3.y, vz, 64, 64, clut, r3, g3, b3);
+        }
+
+        //LAB_800e2440
+        this.wakeVertex0.set(this.wakePos0).sub(this.wakeSpread0);
+        this.wakeVertex2.set(this.wakePos1).sub(this.wakeSpread1);
+
+        Transformations.toScreenspace(this.wakeVertex0, coord2, this.wakeSxy0);
+        Transformations.toScreenspace(this.wakeVertex1, coord2, this.wakeSxy1);
+        Transformations.toScreenspace(this.wakeVertex2, coord2, this.wakeSxy2);
+        z = Transformations.toScreenspace(this.wakeVertex3, coord2, this.wakeSxy3) / 4.0f;
+
+        // ship port wake
+        if(z >= 3 && z < orderingTableSize_1f8003c8) {
+          final float vz = z * 4.0f;
+          this.writeQueenFuryWakeVertex(verts, this.wakeSxy0.x, this.wakeSxy0.y, vz, 0, 0, clut, r0, g0, b0);
+          this.writeQueenFuryWakeVertex(verts, this.wakeSxy1.x, this.wakeSxy1.y, vz, 64, 0, clut, r1, g1, b1);
+          this.writeQueenFuryWakeVertex(verts, this.wakeSxy2.x, this.wakeSxy2.y, vz, 0, 64, clut, r2, g2, b2);
+          this.writeQueenFuryWakeVertex(verts, this.wakeSxy1.x, this.wakeSxy1.y, vz, 64, 0, clut, r1, g1, b1);
+          this.writeQueenFuryWakeVertex(verts, this.wakeSxy2.x, this.wakeSxy2.y, vz, 0, 64, clut, r2, g2, b2);
+          this.writeQueenFuryWakeVertex(verts, this.wakeSxy3.x, this.wakeSxy3.y, vz, 64, 64, clut, r3, g3, b3);
+        }
       }
 
-      //LAB_800e2440
-      vertex0.set(pos0).sub(spread0);
-      vertex2.set(pos1).sub(spread1);
-
-      Transformations.toScreenspace(vertex0, coord2, sxy0);
-      Transformations.toScreenspace(vertex1, coord2, sxy1);
-      Transformations.toScreenspace(vertex2, coord2, sxy2);
-      z = Transformations.toScreenspace(vertex3, coord2, sxy3) / 4.0f;
-
-      // ship port wake
-      if(z >= 3 && z < orderingTableSize_1f8003c8) {
-        builder
-          .addVertex(sxy0.x, sxy0.y, z * 4.0f)
-          .uv(0, 0)
-          .rgb(r0, g0, b0)
-          .addVertex(sxy1.x, sxy1.y, z * 4.0f)
-          .uv(64, 0)
-          .rgb(r1, g1, b1)
-          .addVertex(sxy2.x, sxy2.y, z * 4.0f)
-          .uv(0, 64)
-          .rgb(r2, g2, b2)
-          .addVertex(sxy1.x, sxy1.y, z * 4.0f)
-          .uv(64, 0)
-          .rgb(r1, g1, b1)
-          .addVertex(sxy2.x, sxy2.y, z * 4.0f)
-          .uv(0, 64)
-          .rgb(r2, g2, b2)
-          .addVertex(sxy3.x, sxy3.y, z * 4.0f)
-          .uv(64, 64)
-          .rgb(r3, g3, b3);
+      if(this.wakeVertexCount > 0) {
+        this.wakeObj.meshes[0].update();
+        this.wakeTransforms.identity();
+        this.wakeTransforms.transfer.set(centreScreenX_1f8003dc, centreScreenY_1f8003de, 400.0f);
+        RENDERER.queueOrthoModel(this.wakeObj, this.wakeTransforms, QueuedModelStandard.class)
+          .vertices(0, this.wakeVertexCount);
       }
     }
-
-    final Obj obj = builder.build();
-    obj.delete();
-
-    transforms.transfer.set(centreScreenX_1f8003dc, centreScreenY_1f8003de, 400.0f);
-    RENDERER.queueOrthoModel(obj, transforms, QueuedModelStandard.class);
 
     //LAB_800e2770
     //LAB_800e2774
@@ -4142,7 +4188,7 @@ public class WMap extends EngineState<WMap> {
             WmapPromptPopup.HighlightMode.SELECTOR,
             new WmapMenuTextHighlight40(
               0.5f,
-              new Vector3f(1.0f, 0.0f, 0.0f),
+              CONFIG.getConfig(LodConfig.UI_SELECTION_COLOUR.get()),
               new Rect4i(176, 150, 128, 24),
               1,
               2,
@@ -6151,13 +6197,21 @@ public class WMap extends EngineState<WMap> {
 
   @Method(0x800eede4L)
   private void deallocateSmoke() {
-    for(final WmapSmokeInstance60 smoke : this.smokeInstances_800c86f8) {
-      if(smoke.objs[0] != null) {
-        smoke.objs[0].delete();
-      }
+    if(this.smokeInstances_800c86f8 == null) {
+      return;
+    }
 
-      if(smoke.objs[1] != null) {
-        smoke.objs[1].delete();
+    for(final WmapSmokeInstance60 smoke : this.smokeInstances_800c86f8) {
+      if(smoke != null) {
+        if(smoke.objs[0] != null) {
+          smoke.objs[0].delete();
+          smoke.objs[0] = null;
+        }
+
+        if(smoke.objs[1] != null) {
+          smoke.objs[1].delete();
+          smoke.objs[1] = null;
+        }
       }
     }
 

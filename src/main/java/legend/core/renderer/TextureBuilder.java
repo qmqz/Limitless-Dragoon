@@ -23,6 +23,8 @@ public class TextureBuilder {
 
   @Nullable
   private Buffer buffer;
+  @Nullable
+  private CompressedTextureLoader.CompressedTexture compressed;
   private int w;
   private int h;
 
@@ -32,6 +34,8 @@ public class TextureBuilder {
 
   private boolean minFilter;
   private boolean magFilter;
+  private boolean generateMipmaps;
+  private float maxAnisotropy = 1.0f;
 
   private boolean wrapS = true;
   private boolean wrapT = true;
@@ -85,8 +89,42 @@ public class TextureBuilder {
   }
 
   public void data(final Buffer data, final int w, final int h) {
+    this.compressed = null;
     this.buffer = data;
     this.size(w, h);
+  }
+
+  public void dds(final Path path) {
+    this.compressed(CompressedTextureLoader.loadDds(path));
+  }
+
+  public void dds(final ByteBuffer data) {
+    this.compressed(CompressedTextureLoader.parseDds(data));
+  }
+
+  public void ktx2(final Path path) {
+    this.compressed(CompressedTextureLoader.loadKtx2(path));
+  }
+
+  public void ktx2(final ByteBuffer data) {
+    this.compressed(CompressedTextureLoader.parseKtx2(data));
+  }
+
+  public void compressed(final Path path) {
+    this.compressed(CompressedTextureLoader.load(path));
+  }
+
+  public void compressed(final ByteBuffer data) {
+    this.compressed(CompressedTextureLoader.parse(data));
+  }
+
+  public void compressed(final CompressedTextureLoader.CompressedTexture compressed) {
+    if(!RENDERER.api().supportsCompressedFormat(compressed.format)) {
+      throw new UnsupportedOperationException("GPU does not support compressed texture format " + compressed.format + " for texture " + this.name);
+    }
+    this.buffer = null;
+    this.compressed = compressed;
+    this.size(compressed.width, compressed.height);
   }
 
   public void internalFormat(final TextureInternalFormat format) {
@@ -109,6 +147,14 @@ public class TextureBuilder {
     this.magFilter = magFilter;
   }
 
+  public void generateMipmaps(final boolean generateMipmaps) {
+    this.generateMipmaps = generateMipmaps;
+  }
+
+  public void maxAnisotropy(final float maxAnisotropy) {
+    this.maxAnisotropy = maxAnisotropy;
+  }
+
   public void wrapS(final boolean wrapS) {
     this.wrapS = wrapS;
   }
@@ -118,6 +164,9 @@ public class TextureBuilder {
   }
 
   Texture build() {
-    return RENDERER.api().makeTexture(this.buffer, this.name, this.w, this.h, this.internalFormat, this.dataFormat, this.dataType, this.minFilter, this.magFilter, this.wrapS, this.wrapT);
+    if(this.compressed != null) {
+      return RENDERER.api().makeCompressedTexture(this.compressed, this.name, this.minFilter, this.magFilter, this.wrapS, this.wrapT, this.maxAnisotropy);
+    }
+    return RENDERER.api().makeTexture(this.buffer, this.name, this.w, this.h, this.internalFormat, this.dataFormat, this.dataType, this.minFilter, this.magFilter, this.wrapS, this.wrapT, this.generateMipmaps, this.maxAnisotropy);
   }
 }

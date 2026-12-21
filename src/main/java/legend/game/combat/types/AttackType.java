@@ -5,8 +5,8 @@ import legend.game.combat.bent.BattleEntity27c;
 import java.util.function.ToIntFunction;
 
 public enum AttackType {
-  PHYSICAL(bent -> bent.tempAttackHit_bc, bent -> bent.tempAttackAvoid_c0, bent -> bent.spell_94.flags_01, 0x4),
-  DRAGOON_MAGIC_STATUS_ITEMS(bent -> bent.tempMagicHit_be, bent -> bent.tempMagicAvoid_c2, bent -> bent.spell_94.flags_01, 0x4),
+  PHYSICAL(bent -> bent.tempAttackHit_bc, bent -> bent.tempAttackAvoid_c0, bent -> bent.spell_94 != null ? bent.spell_94.flags_01 : 0, 0x4),
+  DRAGOON_MAGIC_STATUS_ITEMS(bent -> bent.tempMagicHit_be, bent -> bent.tempMagicAvoid_c2, bent -> bent.spell_94 != null ? bent.spell_94.flags_01 : 0, 0x4),
   ITEM_MAGIC(bent -> bent.tempMagicHit_be, bent -> bent.tempMagicAvoid_c2, bent -> 0, 0xe0),
   ;
 

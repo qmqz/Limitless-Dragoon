@@ -83,13 +83,22 @@ public class MonsterBattleEntity extends BattleEntity27c {
   }
 
   @Override
+  public int applyElementalResistanceAndImmunity(final int damage, final Element element) {
+    if(this.monsterElementalImmunity_74.contains(element)) {
+      return 0;
+    }
+
+    return super.applyElementalResistanceAndImmunity(damage, element);
+  }
+
+  @Override
   @Method(0x800f2d48L)
   public int calculatePhysicalDamage(final BattleEntity27c target) {
     final int atk = this.stats.getStat(LodMod.ATTACK_STAT.get()).get() + this.spell_94.multi_04;
 
     //LAB_800f2e28
     //LAB_800f2e88
-    return atk * atk * 5 / target.getEffectiveDefence();
+    return atk * atk * 5 / Math.max(1, target.getEffectiveDefence());
   }
 
   /**
@@ -105,7 +114,7 @@ public class MonsterBattleEntity extends BattleEntity27c {
 
     //LAB_800f87d0
     //LAB_800f8844
-    return matk * matk * 5 / target.getEffectiveMagicDefence();
+    return matk * matk * 5 / Math.max(1, target.getEffectiveMagicDefence());
   }
 
   @Override
@@ -114,7 +123,7 @@ public class MonsterBattleEntity extends BattleEntity27c {
 
     if(!state.hasAnyFlag(FLAG_NO_SCRIPT | FLAG_HIDE | FLAG_1) && CONFIG.getConfig(CoreMod.ENEMY_HP_BARS_CONFIG.get())) {
       final VitalsStat stat = bent.stats.getStat(LodMod.HP_STAT.get());
-      final float hp = (float)stat.getCurrent() / stat.getMax();
+      final float hp = (float)stat.getCurrent() / Math.max(1, stat.getMax());
 
       if(hp != 0.0f) {
         final float r;

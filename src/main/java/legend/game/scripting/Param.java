@@ -132,6 +132,10 @@ public abstract class Param {
   }
 
   public Param mod(final int amount) {
+    if(amount == 0) {
+      return this.isFloat() ? this.set(0.0f) : this.set(0);
+    }
+
     if(this.isFloat()) {
       return this.set(this.getFloat() % amount);
     }
@@ -140,6 +144,10 @@ public abstract class Param {
   }
 
   public Param mod(final float amount) {
+    if(amount == 0.0f) {
+      return this.set(0.0f);
+    }
+
     return this.set(this.getFloat() % amount);
   }
 

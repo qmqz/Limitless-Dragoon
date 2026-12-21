@@ -2,6 +2,7 @@ package legend.core.renderer.opengles;
 
 import legend.core.renderer.FrameBuffer;
 import legend.core.renderer.FrameBufferAttachment;
+import legend.core.renderer.GlCommonBase;
 
 import static legend.core.GameEngine.RENDERER;
 import static org.lwjgl.opengles.GLES20.GL_COLOR_ATTACHMENT0;
@@ -47,11 +48,7 @@ public class GlesFrameBuffer implements FrameBuffer {
       }
 
       if(colourAttachmentIndex > 1) {
-        final int[] drawBuffers = new int[colourAttachmentIndex];
-        for(int i = 0; i < colourAttachmentIndex; i++) {
-          drawBuffers[i] = GL_COLOR_ATTACHMENT0 + i;
-        }
-        glDrawBuffers(drawBuffers);
+        glDrawBuffers(GlCommonBase.buildDrawBuffers(colourAttachmentIndex, GL_COLOR_ATTACHMENT0));
       }
 
       final int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);

@@ -6,11 +6,13 @@ import legend.core.memory.Method;
 import legend.core.renderer.Obj;
 import legend.core.renderer.QuadBuilder;
 import legend.core.renderer.QueuedModelStandard;
+import legend.core.renderer.Texture;
 import legend.core.renderer.Translucency;
 import legend.core.renderer.WidescreenMode;
 import legend.game.Scus94491BpeSegment_800b;
 import legend.game.characters.CharacterData2c;
 import legend.game.combat.encounters.Encounter;
+import legend.game.combat.types.BattleStateEf4;
 import legend.game.combat.types.StageDeffThing08;
 import legend.game.combat.ui.BattleDissolveDarkeningMetrics10;
 import legend.game.types.BattleReportOverlay0e;
@@ -34,7 +36,6 @@ import static legend.game.Scus94491BpeSegment.battleUiParts;
 import static legend.game.Scus94491BpeSegment.rand;
 import static legend.game.Scus94491BpeSegment.simpleRand;
 import static legend.game.Scus94491BpeSegment_8004.battleReportOverlayLists_8004f658;
-import static legend.game.Scus94491BpeSegment_800b.battleFlags_800bc960;
 import static legend.game.Scus94491BpeSegment_800b.battleStage_800bb0f4;
 import static legend.game.Scus94491BpeSegment_800b.encounterId_800bb0f8;
 import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
@@ -79,7 +80,7 @@ public final class SBtld {
       final BattleReportOverlayList10 current = it.next();
       current.ticksRemaining_03--;
 
-      if(current.ticksRemaining_03 == 0) {
+      if(current.ticksRemaining_03 <= 0) {
         it.remove();
         continue;
       }
@@ -92,9 +93,12 @@ public final class SBtld {
         overlay.negaticks_08++;
 
         if(overlay.negaticks_08 >= 0) {
+          final boolean reduceMotion = CONFIG.getConfig(REDUCE_MOTION_FLASHING_CONFIG.get());
           if(overlay.state_0d == 0) {
             //LAB_80019040
-            overlay._09--;
+            if(overlay._09 > 0) {
+              overlay._09--;
+            }
 
             if(overlay.widthScale_04 != 0) {
               overlay.widthScale_04 -= 0x492;
@@ -102,41 +106,48 @@ public final class SBtld {
             }
 
             //LAB_80019094
-            if(overlay._09 == 0) {
+            if(overlay._09 <= 0) {
               overlay.negaticks_08 = 0;
 
-              if(!CONFIG.getConfig(REDUCE_MOTION_FLASHING_CONFIG.get())) {
+              if(!reduceMotion) {
                 overlay.state_0d++;
+              } else {
+                // Skip flashing state 1 without leaving state 0 stuck decrementing _09 negative
+                overlay._09 = (byte)(simpleRand() % 10 + 2);
+                overlay.state_0d = 2;
               }
             }
           } else if(overlay.state_0d == 1) {
-            //LAB_800190d4
-            overlay.clut_0c = cluts[overlay.flash_0d];
-            overlay.flash_0d ^= 0x1;
-
-            if(overlay.negaticks_08 == 10) {
+            if(reduceMotion) {
               overlay._09 = (byte)(simpleRand() % 10 + 2);
+              overlay.state_0d = 2;
+            } else {
+              //LAB_800190d4
+              overlay.clut_0c = cluts[overlay.flash_0d];
+              overlay.flash_0d ^= 0x1;
 
-              if(!CONFIG.getConfig(REDUCE_MOTION_FLASHING_CONFIG.get())) {
+              if(overlay.negaticks_08 >= 10) {
+                overlay._09 = (byte)(simpleRand() % 10 + 2);
                 overlay.state_0d++;
               }
             }
             //LAB_80019028
           } else if(overlay.state_0d == 2) {
             //LAB_80019164
-            overlay._09--;
+            if(overlay._09 > 0) {
+              overlay._09--;
+            }
 
-            if(overlay._09 == 0) {
+            if(overlay._09 <= 0) {
               //LAB_80019180
               overlay._09 = 8;
-
-              if(!CONFIG.getConfig(REDUCE_MOTION_FLASHING_CONFIG.get())) {
-                overlay.state_0d++;
-              }
+              overlay.state_0d++;
             }
           } else if(overlay.state_0d == 3) {
             //LAB_800191b8
-            overlay._09--;
+            if(overlay._09 > 0) {
+              overlay._09--;
+            }
 
             if((overlay._09 & 0x1) != 0) {
               overlay.y_02++;
@@ -145,7 +156,7 @@ public final class SBtld {
             //LAB_800191e4
             overlay.heightScale_06 -= 0x200;
 
-            if(overlay._09 == 0) {
+            if(overlay._09 <= 0) {
               overlay.negaticks_08 = -100;
             }
           }
@@ -206,12 +217,13 @@ public final class SBtld {
 
     final BattleTransitionMode mode = CONFIG.getConfig(BATTLE_TRANSITION_MODE_CONFIG.get());
     final int speedDivisor = mode == BattleTransitionMode.NORMAL ? 1 : 2;
+    final int safeVsync = Math.max(1, vsyncMode_8007a3b8);
 
     //LAB_8001b480
-    if((battleFlags_800bc960 & 0x2) != 0) { // Combat controller script is loaded
+    if((BattleStateEf4.getBattleFlags() & 0x2) != 0) { // Combat controller script is loaded
       if(battleStartDelayTicks_8004f6ec == 0) {
         battleStartDelayTicks_8004f6ec = 1;
-        setBattleDissolveDarkeningMetrics(true, 300 / vsyncMode_8007a3b8 / speedDivisor);
+        setBattleDissolveDarkeningMetrics(true, Math.max(1, 300 / safeVsync / speedDivisor));
         startFadeEffect(1, 1);
       }
     }
@@ -219,9 +231,10 @@ public final class SBtld {
     //LAB_8001b4c0
     if(battleStartDelayTicks_8004f6ec != 0) {
       //LAB_8001b4d4
-      if(battleStartDelayTicks_8004f6ec >= 150 / vsyncMode_8007a3b8 / speedDivisor || mode == BattleTransitionMode.INSTANT) {
+      if(battleStartDelayTicks_8004f6ec >= 150 / safeVsync / speedDivisor || mode == BattleTransitionMode.INSTANT) {
         _8004f6e4 = -1;
-        battleFlags_800bc960 |= 0x1;
+        deleteDissolveSquare();
+        BattleStateEf4.orBattleFlags(0x1);
       }
 
       //LAB_8001b518
@@ -239,6 +252,10 @@ public final class SBtld {
 
   @Method(0x8001b54cL)
   public static void renderCombatDissolveEffect() {
+    if(dissolveDisplayWidth <= 0.0f) {
+      dissolveDisplayWidth = Math.max(1.0f, RENDERER.getNativeWidth());
+    }
+
     if(dissolveSquare == null) {
       dissolveSquare = new QuadBuilder("Dissolve Square")
         .bpp(Bpp.BITS_24)
@@ -251,25 +268,31 @@ public final class SBtld {
       dissolveSquare.persistent = true;
     }
 
-    battleDissolveTicks += vsyncMode_8007a3b8;
+    final Texture lastFrame = RENDERER.getLastFrame();
+    if(lastFrame == null) {
+      return;
+    }
+
+    final int safeDisplayHeight = Math.max(1, displayHeight_1f8003e4);
+    battleDissolveTicks += Math.max(1, vsyncMode_8007a3b8);
 
     if(!CONFIG.getConfig(REDUCE_MOTION_FLASHING_CONFIG.get()) && ((battleDissolveTicks & 0x1) == 0 || CONFIG.getConfig(BATTLE_TRANSITION_MODE_CONFIG.get()) == BattleTransitionMode.FAST)) {
       final float width;
       final float offset;
 
       // Make sure effect fills the whole screen
-      if(CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get()) == WidescreenMode.WIDESCREEN) {
-        width = Math.round(RENDERER.getLastFrame().width / ((float)RENDERER.getLastFrame().height / RENDERER.getNativeHeight())) + 1 & ~1;
+      if(CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get()) == WidescreenMode.WIDESCREEN && lastFrame.height > 0 && RENDERER.getNativeHeight() > 0) {
+        width = Math.round(lastFrame.width / ((float)lastFrame.height / RENDERER.getNativeHeight())) + 1 & ~1;
         offset = width - RENDERER.getNativeWidth();
       } else {
         width = dissolveDisplayWidth;
         offset = 0.0f;
       }
 
-      final int numberOfBlocksY = displayHeight_1f8003e4 / 8;
-      final int blockHeight = 100 / numberOfBlocksY;
+      final int numberOfBlocksY = Math.max(1, safeDisplayHeight / 8);
+      final int blockHeight = Math.max(1, 100 / numberOfBlocksY);
 
-      if(blockHeight == dissolveIterationsPerformed_800bd714) {
+      if(dissolveIterationsPerformed_800bd714 >= blockHeight) {
         dissolveIterationsPerformed_800bd714 = 0;
         dissolveRowCount_800bd710++;
 
@@ -284,7 +307,7 @@ public final class SBtld {
       //LAB_8001b620
       for(int row = 0; row < dissolveRowCount_800bd710; row++) {
         int offsetX = 0;
-        final int v = displayHeight_1f8003e4 - dissolveRowCount_800bd710 * 8 + row * 8;
+        final int v = safeDisplayHeight - dissolveRowCount_800bd710 * 8 + row * 8;
 
         //LAB_8001b664
         for(int col = 0; col < width / 32 * 4; col++) {
@@ -305,8 +328,8 @@ public final class SBtld {
           //LAB_8001b868
           dissolveTransforms.transfer.set(left - offset / 2.0f, top, 24.0f);
           RENDERER.queueOrthoModel(dissolveSquare, dissolveTransforms, QueuedModelStandard.class)
-            .uvOffset((float)u / dissolveDisplayWidth, (displayHeight_1f8003e4 - v) / (float)displayHeight_1f8003e4)
-            .texture(RENDERER.getLastFrame())
+            .uvOffset((float)u / dissolveDisplayWidth, (safeDisplayHeight - v) / (float)safeDisplayHeight)
+            .texture(lastFrame)
             .monochrome(dissolveDarkening_800bd700.brightnessAccumulator_08);
 
           offsetX += 8;
@@ -327,12 +350,17 @@ public final class SBtld {
   /** The game doesn't continue rendering when battles are loading, this basically continues rendering the last frame that was rendered, but slightly darker each time */
   @Method(0x8001bbccL)
   public static void renderBattleStartingScreenDarkening() {
+    final Texture lastFrame = RENDERER.getLastFrame();
+    if(lastFrame == null) {
+      return;
+    }
+
     final float width;
     final float offset;
 
     // Make sure effect fills the whole screen
-    if(CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get()) == WidescreenMode.WIDESCREEN) {
-      width = Math.round(RENDERER.getLastFrame().width / ((float)RENDERER.getLastFrame().height / RENDERER.getNativeHeight())) + 1 & ~1;
+    if(CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get()) == WidescreenMode.WIDESCREEN && lastFrame.height > 0 && RENDERER.getNativeHeight() > 0) {
+      width = Math.round(lastFrame.width / ((float)lastFrame.height / RENDERER.getNativeHeight())) + 1 & ~1;
       offset = width - RENDERER.getNativeWidth();
     } else {
       width = dissolveDisplayWidth;
@@ -342,8 +370,15 @@ public final class SBtld {
     darkeningTransforms.transfer.set(-offset / 2.0f, 0.0f, 25.0f);
     darkeningTransforms.scaling(width, displayHeight_1f8003e4, 1.0f);
     RENDERER.queueOrthoModel(RENDERER.renderBufferQuad, darkeningTransforms, QueuedModelStandard.class)
-      .texture(RENDERER.getLastFrame())
+      .texture(lastFrame)
       .monochrome(dissolveDarkening_800bd700.brightnessAccumulator_08);
+  }
+
+  public static void deleteDissolveSquare() {
+    if(dissolveSquare != null) {
+      dissolveSquare.delete();
+      dissolveSquare = null;
+    }
   }
 
   @Method(0x8001c4ecL)
@@ -362,20 +397,18 @@ public final class SBtld {
     clearGreen_800bb104 = 0;
     clearBlue_800babc0 = 0;
     _8004f6e4 = 1;
-    dissolveDisplayWidth = RENDERER.getNativeWidth();
+    dissolveDisplayWidth = Math.max(1.0f, RENDERER.getNativeWidth());
 
-    if(dissolveSquare != null) {
-      dissolveSquare.delete();
-      dissolveSquare = null;
-    }
+    deleteDissolveSquare();
   }
 
   @Method(0x8001c594L)
   public static void setBattleDissolveDarkeningMetrics(final boolean active, final int frames) {
+    final int safeFrames = Math.max(1, frames);
     dissolveDarkening_800bd700.active_00 = active;
-    dissolveDarkening_800bd700.framesRemaining_04 = frames;
+    dissolveDarkening_800bd700.framesRemaining_04 = safeFrames;
     dissolveDarkening_800bd700.brightnessAccumulator_08 = 1.0f;
-    dissolveDarkening_800bd700.brightnessStep_0c = 0.1f / frames;
+    dissolveDarkening_800bd700.brightnessStep_0c = 0.1f / safeFrames;
   }
 
   @Method(0x8001c5bcL)
@@ -384,7 +417,7 @@ public final class SBtld {
       dissolveDarkening_800bd700.framesRemaining_04--;
       dissolveDarkening_800bd700.brightnessAccumulator_08 -= dissolveDarkening_800bd700.brightnessStep_0c;
 
-      if(dissolveDarkening_800bd700.framesRemaining_04 == 0) {
+      if(dissolveDarkening_800bd700.framesRemaining_04 <= 0) {
         dissolveDarkening_800bd700.active_00 = false;
       }
     }

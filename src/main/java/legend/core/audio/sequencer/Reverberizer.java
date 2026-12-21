@@ -1,8 +1,12 @@
 package legend.core.audio.sequencer;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import static legend.core.audio.Constants.SAMPLE_RATE_RATIO;
 
 final class Reverberizer {
+  private static final Logger LOGGER = LogManager.getFormatterLogger(Reverberizer.class);
   private static final Config[] configs = {
     new Config(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
     new Config(125, 91, 28032, 21688, -16688, 0, 0, -17792, 22528, 21248, 1238, 819, 1008, 551, 884, 495, 820, 437, 0, 0, 0, 0, 0, 0, 0, 0, 436, 310, 184, 92, -32768, -32768),
@@ -17,10 +21,8 @@ final class Reverberizer {
   };
 
   private Config config = configs[0];
-  /** Configs 5, 7, 8 and 9 require larger work area, but they shouldn't be used and 0x8000 is much better at fitting into the L2 cache,
-   *  compared to 0x2_0000 needed to support all reverbs
-   */
-  private final float[] reverbWorkArea = new float[0x8000];
+  /** Sized to 0x2_0000 (power of two) so all reverb configs (0..9, max offset ~71,323) fit without wraparound. */
+  private final float[] reverbWorkArea = new float[0x2_0000];
   private int reverbCurrentAddress;
 
   private float outputLeft;
@@ -90,6 +92,11 @@ final class Reverberizer {
   }
 
   void setConfig(final int config) {
+    if(config < 0 || config >= configs.length) {
+      LOGGER.warn("Ignoring invalid reverb config %d (valid range: 0..%d)", config, configs.length - 1);
+      return;
+    }
+
     this.config = configs[config];
   }
 

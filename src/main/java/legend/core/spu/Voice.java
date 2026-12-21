@@ -1,6 +1,9 @@
 package legend.core.spu;
 
+import legend.core.audio.AdpcmHelper;
 import legend.game.unpacker.FileData;
+
+import java.util.Arrays;
 
 public class Voice {
   private static final int[] positiveXaAdpcmTable = {0, 60, 115, 98, 122};
@@ -45,6 +48,11 @@ public class Voice {
     this.hasSamples = false;
     this.old = 0;
     this.older = 0;
+    this.lastBlockSample26 = 0;
+    this.lastBlockSample27 = 0;
+    this.lastBlockSample28 = 0;
+    this.latest = 0;
+    Arrays.fill(this.decodedSamples, (short)0);
     this.currentAddress = this.startAddress;
     this.adsrCounter = 0;
     this.adsrVolume = 0;
@@ -75,7 +83,7 @@ public class Voice {
       System.arraycopy(SILENT, 0, this.spuAdpcm, 0, SILENT.length);
     }
 
-    final int shift = 12 - (this.spuAdpcm[0] & 0x0f);
+    final int shift = AdpcmHelper.decodeShift(this.spuAdpcm[0] & 0x0f);
     int filter = (this.spuAdpcm[0] & 0x70) >> 4; //filter on SPU adpcm is 0-4 vs XA which is 0-3
     if(filter > 4) {
       filter = 4; //Crash Bandicoot sets this to 7 at the end of the first level and overflows the filter
@@ -92,7 +100,7 @@ public class Voice {
 
       final int t = signed4bit((byte)(this.spuAdpcm[position] >> nibble * 4 & 0x0f));
       final int s = (t << shift) + (this.old * f0 + this.older * f1 + 32) / 64;
-      final short sample = (short)Math.clamp(s, -0x8000, 0x7fff);
+      final short sample = AdpcmHelper.clampSample(s);
 
       this.decodedSamples[i] = sample;
 
@@ -207,7 +215,7 @@ public class Voice {
     }
 
     this.adsrVolume = Math.clamp(this.adsrVolume + envelopeStep, 0, 0x7fff);
-    this.adsrCounter = envelopeCycles;
+    this.adsrCounter = envelopeCycles - 1;
 
     final boolean nextPhase = isDecreasing ? this.adsrVolume <= adsrTarget : this.adsrVolume >= adsrTarget;
     if(nextPhase && this.adsrPhase != Phase.Sustain) {

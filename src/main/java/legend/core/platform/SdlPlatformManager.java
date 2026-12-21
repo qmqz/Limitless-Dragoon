@@ -52,6 +52,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -95,8 +96,11 @@ import static org.lwjgl.sdl.SDLEvents.SDL_EVENT_WINDOW_RESIZED;
 import static org.lwjgl.sdl.SDLEvents.SDL_GetWindowFromEvent;
 import static org.lwjgl.sdl.SDLEvents.SDL_PollEvent;
 import static org.lwjgl.sdl.SDLGamepad.SDL_AddGamepadMappingsFromFile;
+import static org.lwjgl.sdl.SDLGamepad.SDL_GetGamepadNameForID;
+import static org.lwjgl.sdl.SDLGamepad.SDL_GetGamepadProductForID;
 import static org.lwjgl.sdl.SDLGamepad.SDL_GetGamepadStringForAxis;
 import static org.lwjgl.sdl.SDLGamepad.SDL_GetGamepadStringForButton;
+import static org.lwjgl.sdl.SDLGamepad.SDL_GetGamepadVendorForID;
 import static org.lwjgl.sdl.SDLGamepad.SDL_GetGamepads;
 import static org.lwjgl.sdl.SDLGamepad.SDL_OpenGamepad;
 import static org.lwjgl.sdl.SDLHints.SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS;
@@ -107,6 +111,7 @@ import static org.lwjgl.sdl.SDLInit.SDL_INIT_VIDEO;
 import static org.lwjgl.sdl.SDLInit.SDL_Init;
 import static org.lwjgl.sdl.SDLInit.SDL_Quit;
 import static org.lwjgl.sdl.SDLKeyboard.SDL_GetKeyName;
+import static org.lwjgl.sdl.SDLKeyboard.SDL_GetKeyboardNameForID;
 import static org.lwjgl.sdl.SDLKeyboard.SDL_GetScancodeName;
 import static org.lwjgl.sdl.SDLMisc.SDL_OpenURL;
 import static org.lwjgl.sdl.SDLMouse.SDL_BUTTON_LEFT;
@@ -121,6 +126,8 @@ public class SdlPlatformManager extends PlatformManager {
   private static final Marker ACTIONS_MARKER = MarkerManager.getMarker("ACTIONS");
 
   private static final Object INPUT_LOCK = new Object();
+  private static final int VALVE_VENDOR_ID = 0x28DE;
+  private static final long STEAM_VIRTUAL_KEY_TEXT_WINDOW_NANOS = 50_000_000L;
 
   private final Long2ObjectMap<SdlWindow> windows = new Long2ObjectOpenHashMap<>();
   private SdlWindow lastActiveWindow;
@@ -196,7 +203,9 @@ public class SdlPlatformManager extends PlatformManager {
 
   @Override
   public boolean hasGamepad() {
-    return !this.gamepads.isEmpty();
+    synchronized(INPUT_LOCK) {
+      return !this.gamepads.isEmpty();
+    }
   }
 
   @Override
@@ -247,6 +256,13 @@ public class SdlPlatformManager extends PlatformManager {
       for(int i = 0; i < ids.limit(); i++) {
         try {
           final int id = ids.get(i);
+          final int vendorId = SDL_GetGamepadVendorForID(id) & 0xffff;
+          final int productId = SDL_GetGamepadProductForID(id) & 0xffff;
+          final String deviceName = SDL_GetGamepadNameForID(id);
+          if(shouldIgnoreSteamInputDevice(id, vendorId, productId, deviceName, false)) {
+            LOGGER.info(INPUT_MARKER, "Ignoring Steam Input virtual keyboard device %d (%#06x:%#06x %s)", id, vendorId, productId, deviceName);
+            continue;
+          }
           final SdlGamepadDevice gamepad = new SdlGamepadDevice(id, SDL_OpenGamepad(id));
           gamepads.add(gamepad);
           LOGGER.info("Found gamepad %s", gamepad.name);
@@ -276,6 +292,9 @@ public class SdlPlatformManager extends PlatformManager {
   @Override
   protected void removeWindows(final Collection<Window> windows) {
     this.windows.values().removeAll(windows);
+    if(this.lastActiveWindow != null && windows.contains(this.lastActiveWindow)) {
+      this.lastActiveWindow = null;
+    }
   }
 
   private SdlWindow getWindow(final SDL_Event event) {
@@ -292,36 +311,93 @@ public class SdlPlatformManager extends PlatformManager {
     this.clearActionStates = true;
   }
 
-  // These are used to disable keyboard input while controller buttons are held. This is a dumb
-  // workaround for dumb Steam's Steam Input repeating all controller input as keyboard input.
+  // These are used to disable keyboard input while controller buttons are held or when Steam Input
+  // emits virtual keyboard events, without disabling real controllers launched through Steam.
   private final IntSet ignoredKeys = new IntOpenHashSet();
   private final LongSet axesHeld = new LongOpenHashSet();
   private int buttonsHeld;
+  private long lastIgnoredKeyNanos;
   //
+
+  /**
+   * Returns true if the given SDL device represents a Steam Input virtual/synthetic keyboard
+   * that should be ignored in {@code VIRTUAL_KEYBOARD_ID} mode. Real gamepads (including Xbox,
+   * PlayStation, Switch, Steam Deck, and Valve's Steam Virtual Gamepad {@code 0x28DE:0x11FF})
+   * and physical keyboards return false.
+   */
+  public static boolean shouldIgnoreSteamInputDevice(final int deviceId, final int vendorId, final int productId, final String deviceName, final boolean isKeyboard) {
+    final String normalizedName = deviceName == null ? "" : deviceName.toLowerCase(Locale.ROOT);
+
+    if(!isKeyboard) {
+      return false;
+    }
+
+    if(deviceId == 0 || (vendorId & 0xffff) == VALVE_VENDOR_ID) {
+      return true;
+    }
+
+    if(normalizedName.contains("virtual keyboard")
+      || normalizedName.contains("on-screen keyboard")
+      || normalizedName.contains("steam virtual")
+      || normalizedName.contains("steam input")
+      || normalizedName.contains("xtest")) {
+      return true;
+    }
+
+    return normalizedName.contains("steam")
+      && (normalizedName.contains("keyboard") || normalizedName.contains("controller") || normalizedName.contains("gamepad"));
+  }
+
+  private static boolean isVirtualKeyboardMode(final IgnoreSteamInputMode mode) {
+    // Compare by name until IgnoreSteamInputMode.VIRTUAL_KEYBOARD_ID is uncommented.
+    return mode != null && "VIRTUAL_KEYBOARD_ID".equals(mode.name());
+  }
+
+  private static float scaleDeadzone(final int rawValue, final float inner, final float outer) {
+    final float magnitude = Math.abs(rawValue) / (float)0x7fff;
+    final float range = Math.abs(outer - inner);
+    if(range == 0.0f) {
+      return magnitude >= inner ? 1.0f : 0.0f;
+    }
+
+    return Math.min(1.0f, (magnitude - inner) / range);
+  }
 
   @Override
   protected void tickInput() {
     synchronized(INPUT_LOCK) {
       while(SDL_PollEvent(this.event)) {
         switch(this.event.type()) {
-          case SDL_EVENT_WINDOW_CLOSE_REQUESTED -> this.getWindow(this.event).close();
+          case SDL_EVENT_WINDOW_CLOSE_REQUESTED -> {
+            final SdlWindow window = this.getWindow(this.event);
+            if(window != null) {
+              window.close();
+            }
+          }
+
           case SDL_EVENT_WINDOW_FOCUS_GAINED -> {
             final SdlWindow window = this.getWindow(this.event);
-            this.lastActiveWindow = window;
-            window.hasFocus = true;
-            window.events().onFocus(true);
+            if(window != null) {
+              this.lastActiveWindow = window;
+              window.hasFocus = true;
+              window.events().onFocus(true);
+            }
           }
 
           case SDL_EVENT_WINDOW_FOCUS_LOST -> {
             final SdlWindow window = this.getWindow(this.event);
-            window.hasFocus = false;
-            window.events().onFocus(false);
+            if(window != null) {
+              window.hasFocus = false;
+              window.events().onFocus(false);
+            }
           }
 
           case SDL_EVENT_WINDOW_RESIZED -> {
             final SdlWindow window = this.getWindow(this.event);
-            window.updateSize();
-            window.events().onResize(window.getWidth(), window.getHeight());
+            if(window != null) {
+              window.updateSize();
+              window.events().onResize(window.getWidth(), window.getHeight());
+            }
           }
 
           case SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP -> {
@@ -337,12 +413,22 @@ public class SdlPlatformManager extends PlatformManager {
 
             final IgnoreSteamInputMode ignoreSteamInputMode = CONFIG.getConfig(IGNORE_STEAM_INPUT_MODE_CONFIG.get());
 
-/*TODO          if(ignoreSteamInputMode == IgnoreSteamInputMode.VIRTUAL_KEYBOARD_ID) {
-            if(key.which() == 0) {
-              break;
-            }
-          } else */
-            if(ignoreSteamInputMode == IgnoreSteamInputMode.IGNORE_WHEN_GAMEPAD_USED) {
+            if(isVirtualKeyboardMode(ignoreSteamInputMode)) {
+              final int keyboardId = key.which();
+              final String keyboardName = keyboardId != 0 ? SDL_GetKeyboardNameForID(keyboardId) : null;
+              if(shouldIgnoreSteamInputDevice(keyboardId, 0, 0, keyboardName, true)) {
+                if(this.event.type() == SDL_EVENT_KEY_DOWN) {
+                  this.lastIgnoredKeyNanos = System.nanoTime();
+                  if(LOGGER.isInfoEnabled(ACTIONS_MARKER)) {
+                    LOGGER.info(ACTIONS_MARKER, "Ignoring Steam Input virtual keyboard event %s (id=%d, name=%s)", SDL_GetKeyName(key.key()), keyboardId, keyboardName);
+                  }
+                }
+                break;
+              }
+              if(this.event.type() == SDL_EVENT_KEY_DOWN) {
+                this.lastIgnoredKeyNanos = 0;
+              }
+            } else if(ignoreSteamInputMode == IgnoreSteamInputMode.IGNORE_WHEN_GAMEPAD_USED) {
               // Ignore keys if gamepad buttons are held. Workaround for Steam Input.
               if(this.buttonsHeld != 0 || !this.axesHeld.isEmpty()) {
                 if(this.event.type() == SDL_EVENT_KEY_DOWN) {
@@ -455,16 +541,31 @@ public class SdlPlatformManager extends PlatformManager {
           }
 
           case SDL_EVENT_TEXT_INPUT -> {
-            // Text event doesn't tell us which device it came from so we have to ignore input the less good way
-            // Ignore keys if gamepad buttons are held. Workaround for Steam Input.
-            if(this.buttonsHeld != 0 || !this.axesHeld.isEmpty()) {
-              break;
+            final IgnoreSteamInputMode ignoreSteamInputMode = CONFIG.getConfig(IGNORE_STEAM_INPUT_MODE_CONFIG.get());
+            if(isVirtualKeyboardMode(ignoreSteamInputMode)) {
+              if(this.lastIgnoredKeyNanos != 0 && System.nanoTime() - this.lastIgnoredKeyNanos < STEAM_VIRTUAL_KEY_TEXT_WINDOW_NANOS) {
+                break;
+              }
+            } else if(ignoreSteamInputMode == IgnoreSteamInputMode.IGNORE_WHEN_GAMEPAD_USED) {
+              // Text event doesn't tell us which device it came from so we have to ignore input the less good way
+              // Ignore keys if gamepad buttons are held. Workaround for Steam Input.
+              if(this.buttonsHeld != 0 || !this.axesHeld.isEmpty()) {
+                break;
+              }
             }
 
             final SDL_TextInputEvent text = this.event.text();
             final SdlWindow window = this.getWindow(this.event);
-            this.setWindowInputClass(window, InputClass.KEYBOARD);
+            if(window == null) {
+              break;
+            }
+
             final String string = text.textString();
+            if(string == null) {
+              break;
+            }
+
+            this.setWindowInputClass(window, InputClass.KEYBOARD);
 
             LOGGER.info(INPUT_MARKER, "Text %s", string);
 
@@ -493,9 +594,9 @@ public class SdlPlatformManager extends PlatformManager {
               this.setWindowInputClass(window, InputClass.KEYBOARD);
 
               if(mouse.down()) {
-                this.getWindow(this.event).events().onMousePress(mouse.button(), window.mods);
+                window.events().onMousePress(mouse.button(), window.mods);
               } else {
-                this.getWindow(this.event).events().onMouseRelease(mouse.button(), window.mods);
+                window.events().onMouseRelease(mouse.button(), window.mods);
               }
             }
           }
@@ -512,10 +613,18 @@ public class SdlPlatformManager extends PlatformManager {
 
           case SDL_EVENT_GAMEPAD_ADDED -> {
             final SDL_GamepadDeviceEvent device = this.event.gdevice();
+            final int id = device.which();
+            final int vendorId = SDL_GetGamepadVendorForID(id) & 0xffff;
+            final int productId = SDL_GetGamepadProductForID(id) & 0xffff;
+            final String deviceName = SDL_GetGamepadNameForID(id);
+            if(shouldIgnoreSteamInputDevice(id, vendorId, productId, deviceName, false)) {
+              LOGGER.info(INPUT_MARKER, "Ignoring Steam Input virtual keyboard device %d (%#06x:%#06x %s)", id, vendorId, productId, deviceName);
+              break;
+            }
 
             try {
-              final SdlGamepadDevice gamepad = new SdlGamepadDevice(device.which(), SDL_OpenGamepad(device.which()));
-              final SdlGamepadDevice previous = this.gamepads.put(device.which(), gamepad);
+              final SdlGamepadDevice gamepad = new SdlGamepadDevice(id, SDL_OpenGamepad(id));
+              final SdlGamepadDevice previous = this.gamepads.put(id, gamepad);
               if(previous != null && previous != gamepad) {
                 if(this.lastGamepad == previous) {
                   this.lastGamepad = null;
@@ -554,9 +663,8 @@ public class SdlPlatformManager extends PlatformManager {
           }
 
           case SDL_EVENT_GAMEPAD_REMAPPED -> {
-            //TODO wtf is this
             final SDL_GamepadDeviceEvent device = this.event.gdevice();
-            System.out.println(device.which());
+            LOGGER.debug(INPUT_MARKER, "Gamepad %d remapped", device.which());
           }
 
           case SDL_EVENT_GAMEPAD_AXIS_MOTION -> {
@@ -579,8 +687,8 @@ public class SdlPlatformManager extends PlatformManager {
                 this.setWindowInputClass(this.lastActiveWindow, InputClass.GAMEPAD);
                 this.lastGamepad = this.gamepads.get(axis.which());
                 this.axesHeld.add(gamepadAxis);
-                final float menuValue = Math.min(1.0f, (Math.abs(axis.value()) / (float)0x7fff - menuInnerDeadzone) / (Math.abs(menuOuterDeadzone - menuInnerDeadzone)));
-                final float movementValue = Math.min(1.0f, (Math.abs(axis.value()) / (float)0x7fff - movementInnerDeadzone) / (Math.abs(movementOuterDeadzone - movementInnerDeadzone)));
+                final float menuValue = scaleDeadzone(axis.value(), menuInnerDeadzone, menuOuterDeadzone);
+                final float movementValue = scaleDeadzone(axis.value(), movementInnerDeadzone, movementOuterDeadzone);
                 this.lastActiveWindow.events().onAxis(getInputFromAxisCode(axis.axis()), InputAxisDirection.getDirection(axis.value()), menuValue, movementValue);
               } else {
                 this.axesHeld.remove(gamepadAxis);
@@ -606,7 +714,7 @@ public class SdlPlatformManager extends PlatformManager {
                       outer = menuOuterDeadzone;
                     }
 
-                    final float deadzoneValue = Math.min(1.0f, (Math.abs(axis.value()) / (float)0x7fff - inner) / (Math.abs(outer - inner)));
+                    final float deadzoneValue = scaleDeadzone(axis.value(), inner, outer);
                     if(deadzoneValue > 0.0f) {
                       value = deadzoneValue * Math.signum(axis.value());
                     }
@@ -689,10 +797,13 @@ public class SdlPlatformManager extends PlatformManager {
           }
         }
       } else {
-        this.pressed.clear();
-        this.ignoredKeys.clear();
-        this.axesHeld.clear();
-        this.buttonsHeld = 0;
+        synchronized(INPUT_LOCK) {
+          this.pressed.clear();
+          this.ignoredKeys.clear();
+          this.axesHeld.clear();
+          this.buttonsHeld = 0;
+          this.lastIgnoredKeyNanos = 0;
+        }
 
         for(final var entry : this.actionStates.entrySet()) {
           final InputAction action = entry.getKey();
@@ -712,7 +823,7 @@ public class SdlPlatformManager extends PlatformManager {
 
     if(this.rumbleLerpStart != 0) {
       final long time = System.nanoTime() - this.rumbleLerpStart;
-      final float ratio = java.lang.Math.clamp(time / (float)this.rumbleLerpDuration, 0.0f, 1.0f);
+      final float ratio = this.rumbleLerpDuration <= 0 ? 1.0f : java.lang.Math.clamp(time / (float)this.rumbleLerpDuration, 0.0f, 1.0f);
       final float big = Math.lerp(this.rumbleBigStartingIntensity, this.rumbleBigEndingIntensity, ratio);
       final float small = Math.lerp(this.rumbleSmallStartingIntensity, this.rumbleSmallEndingIntensity, ratio);
       this.rumble(big, small, 0);
@@ -731,13 +842,19 @@ public class SdlPlatformManager extends PlatformManager {
 
   public void triggerBindingPress(final InputBinding<?> binding) {
     this.pressed.add(binding.action);
-    this.lastActiveWindow.events().onInputActionPressed(binding.action, false);
+    final SdlWindow window = this.lastActiveWindow;
+    if(window != null) {
+      window.events().onInputActionPressed(binding.action, false);
+    }
     this.getInputActionState(binding.action).press();
     EVENTS.postEvent(new InputPressedEvent(binding.action, false));
   }
 
   public void triggerBindingRelease(final InputBinding<?> binding) {
-    this.lastActiveWindow.events().onInputActionReleased(binding.action);
+    final SdlWindow window = this.lastActiveWindow;
+    if(window != null) {
+      window.events().onInputActionReleased(binding.action);
+    }
     this.getInputActionState(binding.action).release();
     EVENTS.postEvent(new InputReleasedEvent(binding.action));
   }
@@ -786,7 +903,7 @@ public class SdlPlatformManager extends PlatformManager {
     this.rumbleBigEndingIntensity = bigIntensity;
     this.rumbleSmallEndingIntensity = smallIntensity;
     this.rumbleLerpStart = System.nanoTime();
-    this.rumbleLerpDuration = ms * 1_000_000L;
+    this.rumbleLerpDuration = java.lang.Math.max(0, ms) * 1_000_000L;
   }
 
   @Override
@@ -873,7 +990,9 @@ public class SdlPlatformManager extends PlatformManager {
 
   @Override
   public boolean isActionPressed(final InputAction action) {
-    return this.pressed.contains(action);
+    synchronized(INPUT_LOCK) {
+      return this.pressed.contains(action);
+    }
   }
 
   @Override

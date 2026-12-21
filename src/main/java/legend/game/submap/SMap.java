@@ -137,7 +137,11 @@ import static legend.game.Graphics.centreScreenY_1f8003de;
 import static legend.game.Graphics.orderingTableBits_1f8003c0;
 import static legend.game.Graphics.resizeDisplay;
 import static legend.game.Graphics.tmdGp0Tpage_1f8003ec;
+import static legend.game.Graphics.vsyncAnimScale;
+import static legend.game.Graphics.vsyncFrameScale;
 import static legend.game.Graphics.vsyncMode_8007a3b8;
+import static legend.game.Graphics.vsyncStepScale;
+import static legend.game.Graphics.vsyncTickScale;
 import static legend.game.Graphics.worldToScreenMatrix_800c3548;
 import static legend.game.Menus.initMenu;
 import static legend.game.Menus.whichMenu_800bdc38;
@@ -281,6 +285,17 @@ public class SMap extends EngineState<SMap> {
   private final MV screenToWorldMatrix_800cbd40 = new MV();
 
   private final CollisionGeometry collisionGeometry_800cbe08 = new CollisionGeometry(this);
+
+  private static Tim cachedShadowTim;
+  private MV[] envSobjMatrices = new MV[0];
+
+  private static void uploadShadowTim() {
+    if(cachedShadowTim == null) {
+      cachedShadowTim = new Tim(Loader.loadFileSync("shadow.tim"));
+    }
+
+    cachedShadowTim.uploadToGpu();
+  }
 
   private SnowEffect snow_800d4bd8;
 
@@ -1416,7 +1431,7 @@ public class SMap extends EngineState<SMap> {
           // Collision returns Y value as destination rather than delta, so convert it to a delta
           worldspaceDeltaMovement.y -= playerModel.coord2_14.coord.transfer.y;
 
-          player.interpMovementTicksTotal = 2 / vsyncMode_8007a3b8;
+          player.interpMovementTicksTotal = vsyncTickScale();
           player.interpMovementTicks = 0;
           player.interpMovementStart.set(playerModel.coord2_14.coord.transfer);
           player.interpMovementStart.add(worldspaceDeltaMovement, player.interpMovementDest);
@@ -1525,7 +1540,7 @@ public class SMap extends EngineState<SMap> {
 
     sobj.finishInterpolatedMovement();
     sobj.movementDestination_138.set(script.params_20[1].getFloat(), script.params_20[2].getFloat(), script.params_20[3].getFloat());
-    sobj.movementTicks_144 = script.params_20[4].get() * (3 - vsyncMode_8007a3b8);
+    sobj.movementTicks_144 = script.params_20[4].get() * vsyncFrameScale();
 
     sobj.movementType_170 = 1;
 
@@ -1563,17 +1578,18 @@ public class SMap extends EngineState<SMap> {
 
     sobj.finishInterpolatedMovement();
     sobj.movementDestination_138.set(script.params_20[1].getFloat(), script.params_20[2].getFloat(), script.params_20[3].getFloat());
-    sobj.movementTicks_144 = movementTicks * (3 - vsyncMode_8007a3b8);
+    sobj.movementTicks_144 = movementTicks * vsyncFrameScale();
 
     sobj.movementStep_148.x = (sobj.movementDestination_138.x - model.coord2_14.coord.transfer.x) / sobj.movementTicks_144;
     sobj.movementStep_148.z = (sobj.movementDestination_138.z - model.coord2_14.coord.transfer.z) / sobj.movementTicks_144;
 
     //LAB_800dea34
     final float deltaY = sobj.movementDestination_138.y - model.coord2_14.coord.transfer.y;
-    sobj.movementStepY_134 = (deltaY * 2 - movementTicks * 7 * (movementTicks - 1)) / (movementTicks * 2) / (3 - vsyncMode_8007a3b8);
+    sobj.movementStepY_134 = (deltaY * 2 - movementTicks * 7 * (movementTicks - 1)) / (movementTicks * 2) / vsyncFrameScale();
     sobj.movementType_170 = 2;
     sobj.ignoreCollision_172 = 1;
-    sobj.movementStepAccelerationY_18c = 7 / (4.0f / (vsyncMode_8007a3b8 * vsyncMode_8007a3b8));
+    final float stepScale = vsyncStepScale();
+    sobj.movementStepAccelerationY_18c = 7 / (stepScale * stepScale);
     this.sobjs_800c6880[sobj.sobjIndex_130].setTempTicker(this::tickSobjArcMovement);
     return FlowControl.CONTINUE;
   }
@@ -1591,8 +1607,9 @@ public class SMap extends EngineState<SMap> {
 
     sobj.finishInterpolatedMovement();
     sobj.movementDestination_138.set(script.params_20[1].getFloat(), script.params_20[2].getFloat(), script.params_20[3].getFloat());
-    sobj.movementTicks_144 = script.params_20[4].get() * (3 - vsyncMode_8007a3b8);
-    sobj.movementStepAccelerationY_18c = (script.params_20[5].getFloat() + 5) / (4.0f / (vsyncMode_8007a3b8 * vsyncMode_8007a3b8));
+    sobj.movementTicks_144 = script.params_20[4].get() * vsyncFrameScale();
+    final float stepScale = vsyncStepScale();
+    sobj.movementStepAccelerationY_18c = (script.params_20[5].getFloat() + 5) / (stepScale * stepScale);
     sobj.movementStep_148.x = (sobj.movementDestination_138.x - sobj.model_00.coord2_14.coord.transfer.x) / sobj.movementTicks_144;
     sobj.movementStep_148.z = (sobj.movementDestination_138.z - sobj.model_00.coord2_14.coord.transfer.z) / sobj.movementTicks_144;
 
@@ -1757,10 +1774,10 @@ public class SMap extends EngineState<SMap> {
     sobj.finishInterpolatedMovement();
 
     // Don't apply interpolation if the last movement was more than one script engine tick ago, or if movement is more than 256 units away
-    if(sobj.lastMovementTick != this.smapTicks_800c6ae0 - 2 / vsyncMode_8007a3b8 || model.coord2_14.coord.transfer.distanceSquared(x, y, z) > 65536.0f) {
+    if(sobj.lastMovementTick != this.smapTicks_800c6ae0 - vsyncTickScale() || model.coord2_14.coord.transfer.distanceSquared(x, y, z) > 65536.0f) {
       model.coord2_14.coord.transfer.set(x, y, z);
     } else {
-      sobj.interpMovementTicksTotal = 2 / vsyncMode_8007a3b8;
+      sobj.interpMovementTicksTotal = vsyncTickScale();
       sobj.interpMovementTicks = 0;
       sobj.interpMovementStart.set(model.coord2_14.coord.transfer);
       sobj.interpMovementDest.set(x, y, z);
@@ -1810,10 +1827,10 @@ public class SMap extends EngineState<SMap> {
     if(!flEq(model.coord2_14.transforms.rotate.x, x)) {
       sobj.finishInterpolatedRotationX();
 
-      if((this.smapTicks_800c6ae0 - sobj.lastRotationTickX) >= 2 / vsyncMode_8007a3b8) {
+      if((this.smapTicks_800c6ae0 - sobj.lastRotationTickX) >= vsyncTickScale()) {
         model.coord2_14.transforms.rotate.x = x;
       } else {
-        sobj.interpRotationTicksTotalX = 2 / vsyncMode_8007a3b8;
+        sobj.interpRotationTicksTotalX = vsyncTickScale();
         sobj.interpRotationTicksX = 0;
         sobj.interpRotationStartX = model.coord2_14.transforms.rotate.x;
         sobj.interpRotationDestX = x;
@@ -1827,10 +1844,10 @@ public class SMap extends EngineState<SMap> {
       // GH#2895, broken in retail
       this.collisionGeometry_800cbe08.playerRotationWasUpdated_800d1a8c = 0;
 
-      if((this.smapTicks_800c6ae0 - sobj.lastRotationTickY) >= 2 / vsyncMode_8007a3b8) {
+      if((this.smapTicks_800c6ae0 - sobj.lastRotationTickY) >= vsyncTickScale()) {
         model.coord2_14.transforms.rotate.y = y;
       } else {
-        sobj.interpRotationTicksTotalY = 2 / vsyncMode_8007a3b8;
+        sobj.interpRotationTicksTotalY = vsyncTickScale();
         sobj.interpRotationTicksY = 0;
         sobj.interpRotationStartY = model.coord2_14.transforms.rotate.y;
         sobj.interpRotationDestY = y;
@@ -1842,10 +1859,10 @@ public class SMap extends EngineState<SMap> {
     if(!flEq(model.coord2_14.transforms.rotate.z, z)) {
       sobj.finishInterpolatedRotationZ();
 
-      if((this.smapTicks_800c6ae0 - sobj.lastRotationTickZ) >= 2 / vsyncMode_8007a3b8) {
+      if((this.smapTicks_800c6ae0 - sobj.lastRotationTickZ) >= vsyncTickScale()) {
         model.coord2_14.transforms.rotate.z = z;
       } else {
-        sobj.interpRotationTicksTotalZ = 2 / vsyncMode_8007a3b8;
+        sobj.interpRotationTicksTotalZ = vsyncTickScale();
         sobj.interpRotationTicksZ = 0;
         sobj.interpRotationStartZ = model.coord2_14.transforms.rotate.z;
         sobj.interpRotationDestZ = z;
@@ -2015,7 +2032,7 @@ public class SMap extends EngineState<SMap> {
   @ScriptParam(direction = ScriptParam.Direction.IN, type = ScriptParam.Type.INT, name = "z", description = "The new camera Z position")
   @Method(0x800df6a4L)
   private FlowControl scriptSetCameraPos(final RunningScript<?> script) {
-    this.setCameraPos(3 - vsyncMode_8007a3b8, new Vector3f().set(script.params_20[0].get(), script.params_20[1].get(), script.params_20[2].get())); // Retail bugfix - these were all 0
+    this.setCameraPos(vsyncFrameScale(), new Vector3f().set(script.params_20[0].get(), script.params_20[1].get(), script.params_20[2].get())); // Retail bugfix - these were all 0
 
     //LAB_800df744
     for(int i = 0; i < this.submap.objects.size(); i++) {
@@ -2042,7 +2059,7 @@ public class SMap extends EngineState<SMap> {
   private FlowControl scriptRotateSobj(final RunningScript<?> script) {
     final SubmapObject210 sobj = SCRIPTS.getObject(script.params_20[0].get(), SubmapObject210.class);
 
-    final int frames = script.params_20[4].get() * (3 - vsyncMode_8007a3b8);
+    final int frames = script.params_20[4].get() * vsyncFrameScale();
     sobj.rotationFrames_188 = frames;
 
     // Added this to fix a /0 error in the retail code
@@ -2081,11 +2098,11 @@ public class SMap extends EngineState<SMap> {
     sobj.finishInterpolatedRotationY();
     sobj.finishInterpolatedRotationZ();
     sobj.rotationAmount_17c.set(
-      MathHelper.psxDegToRad(script.params_20[1].get()) / (2.0f / vsyncMode_8007a3b8),
-      MathHelper.psxDegToRad(script.params_20[2].get()) / (2.0f / vsyncMode_8007a3b8),
-      MathHelper.psxDegToRad(script.params_20[3].get()) / (2.0f / vsyncMode_8007a3b8)
+      MathHelper.psxDegToRad(script.params_20[1].get()) / vsyncStepScale(),
+      MathHelper.psxDegToRad(script.params_20[2].get()) / vsyncStepScale(),
+      MathHelper.psxDegToRad(script.params_20[3].get()) / vsyncStepScale()
     );
-    sobj.rotationFrames_188 = script.params_20[4].get() * (3 - vsyncMode_8007a3b8);
+    sobj.rotationFrames_188 = script.params_20[4].get() * vsyncFrameScale();
     return FlowControl.CONTINUE;
   }
 
@@ -2393,10 +2410,10 @@ public class SMap extends EngineState<SMap> {
       if(!flEq(model.coord2_14.transforms.rotate.y, destAngle)) {
         sobj.finishInterpolatedRotationY();
 
-        if((this.smapTicks_800c6ae0 - sobj.lastRotationTickY) >= 2 / vsyncMode_8007a3b8 || Math.abs(model.coord2_14.transforms.rotate.y - destAngle) > MathHelper.PI / 6.0f) {
+        if((this.smapTicks_800c6ae0 - sobj.lastRotationTickY) >= vsyncTickScale() || Math.abs(model.coord2_14.transforms.rotate.y - destAngle) > MathHelper.PI / 6.0f) {
           model.coord2_14.transforms.rotate.y = destAngle;
         } else {
-          sobj.interpRotationTicksTotalY = 2 / vsyncMode_8007a3b8;
+          sobj.interpRotationTicksTotalY = vsyncTickScale();
           sobj.interpRotationTicksY = 0;
           sobj.interpRotationStartY = model.coord2_14.transforms.rotate.y;
           sobj.interpRotationDestY = destAngle;
@@ -2797,7 +2814,7 @@ public class SMap extends EngineState<SMap> {
   @Method(0x800e0b34L)
   private FlowControl scriptSwapShadowTexture(final RunningScript<?> script) {
     if(script.params_20[0].get() == 0) {
-      new Tim(Loader.loadFileSync("shadow.tim")).uploadToGpu();
+      uploadShadowTim();
     }
 
     //LAB_800e0b68
@@ -3005,7 +3022,7 @@ public class SMap extends EngineState<SMap> {
       applyModelRotationAndScale(model);
 
       if(!sobj.disableAnimation_12a) {
-        animateModel(model, 4 / vsyncMode_8007a3b8);
+        animateModel(model, vsyncAnimScale());
 
         if(sobj.animationFinishedFrames_12c != 0 && (sobj.flags_190 & 0x2000_0000) != 0) {
           sobj.animIndex_132 = 0;
@@ -3016,7 +3033,7 @@ public class SMap extends EngineState<SMap> {
     }
 
     if(model.remainingFrames_9e == 0) {
-      sobj.animationFinishedFrames_12c = 3 - vsyncMode_8007a3b8;
+      sobj.animationFinishedFrames_12c = vsyncFrameScale();
 
       if((sobj.flags_190 & 0x4000_0000) != 0) {
         sobj.disableAnimation_12a = true;
@@ -3174,7 +3191,7 @@ public class SMap extends EngineState<SMap> {
   private void executeSubmapMediaLoadingStage(final int collisionPrimitiveIndexForInitialPlayerPosition) {
     switch(this.mediaLoadingStage_800c68e4) {
       case LOAD_SHADOW_AND_RESET_LIGHTING_0 -> {
-        new Tim(Loader.loadFileSync("shadow.tim")).uploadToGpu();
+        uploadShadowTim();
 
         //LAB_800e1440
         this.GsF_LIGHT_0_800c66d8.direction_00.set(0.0f, 1.0f, 0.0f);
@@ -3307,11 +3324,17 @@ public class SMap extends EngineState<SMap> {
           state.innerStruct_00.cameraAttached_178 = i == 0; // Player
 
           //LAB_800e1ce4
-          final SobjPos14 pos = sobjPositions_800bd818[i];
-          model.coord2_14.coord.transfer.set(pos.pos_00);
-          model.coord2_14.transforms.rotate.set(pos.rot_0c);
+          if(i < sobjPositions_800bd818.length) {
+            final SobjPos14 pos = sobjPositions_800bd818[i];
+            model.coord2_14.coord.transfer.set(pos.pos_00);
+            model.coord2_14.transforms.rotate.set(pos.rot_0c);
+          } else {
+            LOGGER.warn("sobj index %d exceeds sobjPositions_800bd818 length (%d)", i, sobjPositions_800bd818.length);
+            model.coord2_14.coord.transfer.zero();
+            model.coord2_14.transforms.rotate.zero();
+          }
 
-          state.innerStruct_00.movementStepAccelerationY_18c = 7 / (2.0f / vsyncMode_8007a3b8);
+          state.innerStruct_00.movementStepAccelerationY_18c = 7 / vsyncStepScale();
 
           if(i == 0) {
             state.innerStruct_00.flags_190 = 0x1;
@@ -3364,19 +3387,20 @@ public class SMap extends EngineState<SMap> {
 
       if((sobj.flags_190 & 0x1) != 0) { // Is player
         final Vector3f sp0x18 = new Vector3f();
-        sp0x18.set(sobj.movementStep_148).mul(2.0f / vsyncMode_8007a3b8);
+        sp0x18.set(sobj.movementStep_148).mul(vsyncStepScale());
         this.transformToWorldspace(movement, sp0x18);
       } else {
         //LAB_800e2134
-        movement.set(sobj.movementStep_148).mul(2.0f / vsyncMode_8007a3b8);
+        movement.set(sobj.movementStep_148).mul(vsyncStepScale());
       }
 
       //LAB_800e2140
       final int collidedPrimitiveIndex = this.collisionGeometry_800cbe08.checkCollision(sobj.sobjIndex_12e != 0, model.coord2_14, movement, false);
       if(collidedPrimitiveIndex >= 0 && this.isWalkable(collidedPrimitiveIndex)) {
-        model.coord2_14.coord.transfer.x += movement.x / (2.0f / vsyncMode_8007a3b8);
+        final float stepScale = vsyncStepScale();
+        model.coord2_14.coord.transfer.x += movement.x / stepScale;
         model.coord2_14.coord.transfer.y = movement.y;
-        model.coord2_14.coord.transfer.z += movement.z / (2.0f / vsyncMode_8007a3b8);
+        model.coord2_14.coord.transfer.z += movement.z / stepScale;
       }
 
       //LAB_800e21bc
@@ -3424,21 +3448,32 @@ public class SMap extends EngineState<SMap> {
 
     //LAB_800e229c
     if(this.submap != null) {
-      for(int i = 0; i < this.submap.objects.size(); i++) {
-        final SobjPos14 pos = sobjPositions_800bd818[i];
+      final int count = Math.min(this.submap.objects.size(), this.sobjs_800c6880.length);
+      for(int i = 0; i < count; i++) {
+        final SobjPos14 pos = i < sobjPositions_800bd818.length ? sobjPositions_800bd818[i] : null;
 
         final ScriptState<SubmapObject210> sobjState = this.sobjs_800c6880[i];
         if(sobjState != null) {
-          final SubmapObject210 sobj = sobjState.innerStruct_00;
-          final Model124 model = sobj.model_00;
-          pos.pos_00.set(model.coord2_14.coord.transfer);
-          pos.rot_0c.set(model.coord2_14.transforms.rotate);
+          if(pos != null) {
+            final SubmapObject210 sobj = sobjState.innerStruct_00;
+            final Model124 model = sobj.model_00;
+            pos.pos_00.set(model.coord2_14.coord.transfer);
+            pos.rot_0c.set(model.coord2_14.transforms.rotate);
+          }
           sobjState.deallocateWithChildren();
           this.sobjs_800c6880[i] = null;
-        } else {
+        } else if(pos != null) {
           //LAB_800e231c
           pos.pos_00.zero();
           pos.rot_0c.zero();
+        }
+      }
+
+      for(int i = count; i < this.sobjs_800c6880.length; i++) {
+        final ScriptState<SubmapObject210> sobjState = this.sobjs_800c6880[i];
+        if(sobjState != null) {
+          sobjState.deallocateWithChildren();
+          this.sobjs_800c6880[i] = null;
         }
       }
     } else {
@@ -3466,7 +3501,7 @@ public class SMap extends EngineState<SMap> {
 
     this.submapEffectsState_800f9eac = -1;
     this.reloadSubmapEffects();
-    new Tim(Loader.loadFileSync("shadow.tim")).uploadToGpu();
+    uploadShadowTim();
     this.mapIndicator.destroy();
   }
 
@@ -3653,7 +3688,7 @@ public class SMap extends EngineState<SMap> {
     //LAB_800e4a4c
     final EncounterRateMode mode = CONFIG.getConfig(CoreMod.ENCOUNTER_RATE_CONFIG.get());
 
-    final float dist = mode.modifyDistance(this.prevPlayerPos_800c6ab0.x - mat.transfer.x + (this.prevPlayerPos_800c6ab0.z - mat.transfer.z)) * (2 / vsyncMode_8007a3b8);
+    final float dist = mode.modifyDistance(Math.abs(this.prevPlayerPos_800c6ab0.x - mat.transfer.x) + Math.abs(this.prevPlayerPos_800c6ab0.z - mat.transfer.z)) * vsyncStepScale();
 
     if(dist < 9.0f) {
       //LAB_800e4a98
@@ -3669,7 +3704,7 @@ public class SMap extends EngineState<SMap> {
 
   @Method(0x800e4b20L)
   private boolean canEncounter() {
-    if(this.smapTicks_800c6ae0 < 15 * (3 - vsyncMode_8007a3b8) || Loader.getLoadingFileCount() != 0 || gameState_800babc8.indicatorsDisabled_4e3) {
+    if(this.smapTicks_800c6ae0 < 15 * vsyncFrameScale() || Loader.getLoadingFileCount() != 0 || gameState_800babc8.indicatorsDisabled_4e3) {
       return false;
     }
 
@@ -3768,7 +3803,7 @@ public class SMap extends EngineState<SMap> {
     this.smapTicks_800c6ae0++;
 
     if(gameState_800babc8.indicatorsDisabled_4e3) {
-      this.ticksUntilEncountersAreEnabled_800c6ae4 = -30 * (3 - vsyncMode_8007a3b8);
+      this.ticksUntilEncountersAreEnabled_800c6ae4 = -30 * vsyncFrameScale();
     }
 
     //LAB_800e5184
@@ -3783,17 +3818,19 @@ public class SMap extends EngineState<SMap> {
   @Method(0x800e519cL)
   private void renderEnvironment() {
     //LAB_800e51e8
-    final MV[] matrices = new MV[this.submap.objects.size()];
-    for(int i = 0; i < this.submap.objects.size(); i++) {
-      if(!this.isScriptLoaded(i)) {
-        return;
-      }
+    final int objectCount = this.submap.objects.size();
+    if(this.envSobjMatrices.length != objectCount) {
+      this.envSobjMatrices = new MV[objectCount];
+    }
 
-      matrices[i] = this.sobjs_800c6880[i].innerStruct_00.model_00.coord2_14.coord;
+    for(int i = 0; i < objectCount; i++) {
+      this.envSobjMatrices[i] = this.isScriptLoaded(i)
+        ? this.sobjs_800c6880[i].innerStruct_00.model_00.coord2_14.coord
+        : null;
     }
 
     //LAB_800e5234
-    this.submap.drawEnv(matrices);
+    this.submap.drawEnv(this.envSobjMatrices);
     this.renderCollisionDebug();
   }
 
@@ -3938,7 +3975,7 @@ public class SMap extends EngineState<SMap> {
 
   @Method(0x800e5518L)
   private boolean isScriptLoaded(final int index) {
-    return this.sobjs_800c6880[index] != null;
+    return index >= 0 && index < this.sobjs_800c6880.length && this.sobjs_800c6880[index] != null;
   }
 
   public void mapTransition(final SubmapLoader<?> submapLoader) {
@@ -3965,7 +4002,7 @@ public class SMap extends EngineState<SMap> {
       return;
     }
 
-    if(this.smapTicks_800c6ae0 < 3 * (3 - vsyncMode_8007a3b8)) {
+    if(this.smapTicks_800c6ae0 < 3 * vsyncFrameScale()) {
       return;
     }
 
@@ -3975,7 +4012,7 @@ public class SMap extends EngineState<SMap> {
 
     LOGGER.info("Transitioning to cut %d scene %d", newCut, newScene);
 
-    if(this.smapTicks_800c6ae0 > 15 * (3 - vsyncMode_8007a3b8)) {
+    if(this.smapTicks_800c6ae0 > 15 * vsyncFrameScale()) {
       this.returnedToSameSubmapAfterBattle_800cb448 = false;
     }
 
@@ -4464,7 +4501,9 @@ public class SMap extends EngineState<SMap> {
 
     //LAB_800e686c
     if(script.params_20[0].get() == 3) {
-      ((RetailSubmap)this.submap).setEnvForegroundPosition(1024, 1024, script.params_20[1].get()); // Hide foreground object
+      if(this.submap instanceof final RetailSubmap retailSubmap) {
+        retailSubmap.setEnvForegroundPosition(1024, 1024, script.params_20[1].get()); // Hide foreground object
+      }
     }
 
     //LAB_800e688c
@@ -4493,11 +4532,11 @@ public class SMap extends EngineState<SMap> {
 
     if(mode == 1 || mode == 2) {
       //LAB_800e695c
-      this.setGeomOffsetIfNotSet(3 - vsyncMode_8007a3b8, x, y);
+      this.setGeomOffsetIfNotSet(vsyncFrameScale(), x, y);
     }
 
     if(mode != 1) {
-      this.setScreenOffsetIfNotSet(3 - vsyncMode_8007a3b8, x, y);
+      this.setScreenOffsetIfNotSet(vsyncFrameScale(), x, y);
     }
 
     //LAB_800e6988
@@ -4542,7 +4581,9 @@ public class SMap extends EngineState<SMap> {
   @ScriptParam(direction = ScriptParam.Direction.IN, type = ScriptParam.Type.INT, name = "overlayIndex", description = "The overlay index")
   @Method(0x800e6a64L)
   private FlowControl scriptSetEnvForegroundPosition(final RunningScript<?> script) {
-    ((RetailSubmap)this.submap).setEnvForegroundPosition(script.params_20[0].get(), script.params_20[1].get(), script.params_20[2].get());
+    if(this.submap instanceof final RetailSubmap retailSubmap) {
+      retailSubmap.setEnvForegroundPosition(script.params_20[0].get(), script.params_20[1].get(), script.params_20[2].get());
+    }
     return FlowControl.CONTINUE;
   }
 
@@ -4553,7 +4594,11 @@ public class SMap extends EngineState<SMap> {
   @ScriptParam(direction = ScriptParam.Direction.OUT, type = ScriptParam.Type.INT, name = "out", description = "The overlay's Z position")
   @Method(0x800e6aa0L)
   private FlowControl scriptSetEnvironmentOverlayDepthModeAndZ(final RunningScript<?> script) {
-    script.params_20[3].set(((RetailSubmap)this.submap).setEnvironmentOverlayDepthModeAndZ(script.params_20[0].get(), script.params_20[1].get(), script.params_20[2].get()));
+    if(this.submap instanceof final RetailSubmap retailSubmap) {
+      script.params_20[3].set(retailSubmap.setEnvironmentOverlayDepthModeAndZ(script.params_20[0].get(), script.params_20[1].get(), script.params_20[2].get()));
+    } else {
+      script.params_20[3].set(-1);
+    }
     return FlowControl.CONTINUE;
   }
 
@@ -4618,7 +4663,9 @@ public class SMap extends EngineState<SMap> {
   @ScriptParam(direction = ScriptParam.Direction.IN, type = ScriptParam.Type.INT, name = "Y", description = "The camera Y offset")
   @Method(0x800e6cacL)
   private FlowControl FUN_800e6cac(final RunningScript<?> script) {
-    ((RetailSubmap)this.submap).FUN_800e80e4(script.params_20[0].get(), script.params_20[1].get());
+    if(this.submap instanceof final RetailSubmap retailSubmap) {
+      retailSubmap.FUN_800e80e4(script.params_20[0].get(), script.params_20[1].get());
+    }
     return FlowControl.CONTINUE;
   }
 
@@ -4776,14 +4823,14 @@ public class SMap extends EngineState<SMap> {
   @Method(0x800ee20cL)
   private void handleSnow() {
     if(this.submapEffectsState_800f9eac == -1) {
-      if(this.snowState_800f9e60 != 0) {
+      if(this.snowState_800f9e60 != 0 && this.snow_800d4bd8 != null) {
         this.snow_800d4bd8.deallocate();
         this.snow_800d4bd8 = null;
       }
 
       //LAB_800ee348
       this.snowState_800f9e60 = 0;
-    } else {
+    } else if(this.snow_800d4bd8 != null) {
       this.snow_800d4bd8.render();
     }
     //LAB_800ee354
@@ -5286,7 +5333,7 @@ public class SMap extends EngineState<SMap> {
     this.savePoint_800d5598[0].rotation_28 = 0.0f;
     this.savePoint_800d5598[0].colour_34 = 0.3125f;
     this.savePoint_800d5598[1].rotation_28 = 0.0f;
-    this.savePoint_800d5598[1].fadeAmount_2c = 0.0077f / (3 - vsyncMode_8007a3b8);
+    this.savePoint_800d5598[1].fadeAmount_2c = 0.0077f / vsyncFrameScale();
     this.savePoint_800d5598[1].colour_34 = 0.0f;
     this.savePoint_800d5598[1].fadeState_38 = 0;
 
@@ -5297,7 +5344,7 @@ public class SMap extends EngineState<SMap> {
       final SavePointRenderData44 struct2 = this.savePoint_800d5630[i * 4 + 2];
       final SavePointRenderData44 struct3 = this.savePoint_800d5630[i * 4 + 3];
       struct0.colour_34 = 0.5f;
-      struct0.fadeAmount_2c = 0.0078f / (3 - vsyncMode_8007a3b8);
+      struct0.fadeAmount_2c = 0.0078f / vsyncFrameScale();
       struct0.fadeState_38 = 0;
       struct0.rotation_28 = MathHelper.psxDegToRad(this._800d6c58[i]);
       struct1.colour_34 = 0.375f;
@@ -5318,7 +5365,7 @@ public class SMap extends EngineState<SMap> {
     model.coord2_14.coord.transfer.set(this.savePointPos_800d5622);
 
     applyModelRotationAndScale(model);
-    animateModel(model, 4 / vsyncMode_8007a3b8);
+    animateModel(model, vsyncAnimScale());
     this.renderSmapModel(model, null);
 
     GPU.queueVramCopy(new GpuCommandCopyVramToVram(984, 288 + this._800f9ea0, 992, 288, 8, 64 - this._800f9ea0));
@@ -5430,7 +5477,7 @@ public class SMap extends EngineState<SMap> {
         }
       }
 
-      struct0.rotation_28 += MathHelper.psxDegToRad(this.savePointFloatiesRotations_800d6c88[fp]) / (3 - vsyncMode_8007a3b8);
+      struct0.rotation_28 += MathHelper.psxDegToRad(this.savePointFloatiesRotations_800d6c88[fp]) / vsyncFrameScale();
       struct0.rotation_28 %= MathHelper.TWO_PI;
     }
   }
@@ -5479,7 +5526,7 @@ public class SMap extends EngineState<SMap> {
     this.triangleIndicators_800c69fc.playerY_0c = this.triangleIndicatorScreenspace.y;
 
     if(CONFIG.getConfig(CoreMod.INDICATOR_MODE_CONFIG.get()) == IndicatorMode.MOMENTARY) {
-      if(this.momentaryIndicatorTicks_800f9e9c < 33 * (2 / vsyncMode_8007a3b8)) {
+      if(this.momentaryIndicatorTicks_800f9e9c < 33 * vsyncTickScale()) {
         this.renderTriangleIndicators();
         this.momentaryIndicatorTicks_800f9e9c++;
       }
@@ -5525,7 +5572,7 @@ public class SMap extends EngineState<SMap> {
 
       //LAB_800f365c
       if((s1._00 & 0x1) == 0 && !CONFIG.getConfig(REDUCE_MOTION_FLASHING_CONFIG.get())) {
-        if(((this.smapTicks_800c6ae0 % (3 - vsyncMode_8007a3b8) == 0))) {
+        if(((this.smapTicks_800c6ae0 % vsyncFrameScale() == 0))) {
           s1.time_08--;
         }
 
@@ -5683,7 +5730,7 @@ public class SMap extends EngineState<SMap> {
     if(this.unloadSubmapParticles_800c6870) {
       this.smokePlumeEffect_800d5fd8.deallocate();
 
-      if(this.snowState_800f9e60 == 1 || this.snowState_800f9e60 == 2) {
+      if(this.snow_800d4bd8 != null && (this.snowState_800f9e60 == 1 || this.snowState_800f9e60 == 2)) {
         this.handleSnow();
       }
 
@@ -5691,7 +5738,7 @@ public class SMap extends EngineState<SMap> {
     } else {
       this.smokePlumeEffect_800d5fd8.tickAndRenderSmokePlumeEffect(this.screenOffset_800cb568.x, this.screenOffset_800cb568.y);
 
-      if(this.snowState_800f9e60 == 1) {
+      if(this.snow_800d4bd8 != null && this.snowState_800f9e60 == 1) {
         this.handleSnow();
       }
 

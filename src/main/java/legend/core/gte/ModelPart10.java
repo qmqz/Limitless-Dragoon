@@ -17,6 +17,8 @@ public class ModelPart10 {
   }
 
   public void delete() {
-    this.tmd_08.delete();
+    if(this.tmd_08 != null) {
+      this.tmd_08.delete();
+    }
   }
 }

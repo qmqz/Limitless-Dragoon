@@ -109,6 +109,7 @@ public final class Scus94491BpeSegment {
   private Scus94491BpeSegment() { }
 
   private static final Logger LOGGER = LogManager.getFormatterLogger(Scus94491BpeSegment.class);
+  private static final String DEBUG_CHEATS_PROPERTY = "severedchains.debugCheats";
 
   public static BattlePreloadedEntities_18cb0 battlePreloadedEntities_1f8003f4;
 
@@ -146,9 +147,11 @@ public final class Scus94491BpeSegment {
     }
 
     final int frames = Math.max(1, vsyncMode_8007a3b8);
-    final int hz = 60 / frames * Config.getGameSpeedMultiplier();
-    RENDERER.window().setFpsLimit(hz);
-    PLATFORM.setInputTickRate(hz);
+    final int hz = Math.max(1, 60 / frames) * Math.max(1, Config.getGameSpeedMultiplier());
+    if(RENDERER.window().getFpsLimit() != hz) {
+      RENDERER.window().setFpsLimit(hz);
+      PLATFORM.setInputTickRate(hz);
+    }
 
     loadQueuedOverlay();
 
@@ -190,7 +193,7 @@ public final class Scus94491BpeSegment {
 
   public static void bindRendererEvents() {
     RENDERER.events().onKeyPress((window, key, scancode, mods, repeat) -> {
-      if(mods.contains(InputMod.CTRL) && !repeat && key == InputKey.W && currentEngineState_8004dd04 instanceof final Battle battle) {
+      if(Boolean.getBoolean(DEBUG_CHEATS_PROPERTY) && mods.contains(InputMod.CTRL) && !repeat && key == InputKey.W && currentEngineState_8004dd04 instanceof final Battle battle) {
         battle.allMonstersDead();
       }
     });
@@ -301,6 +304,25 @@ public final class Scus94491BpeSegment {
     return FlowControl.CONTINUE;
   }
 
+  public static boolean readGlobalFlag1Value(final Flags scriptFlags1, final Flags wmapFlags, final int value) {
+    if(value == -1) {
+      return false;
+    }
+
+    final int shift = value & 0x1f;
+    final int index = value >>> 5;
+    if(index < 8 && index < scriptFlags1.count()) {
+      return scriptFlags1.get(index, shift);
+    }
+
+    if(index >= 8 && index < 16 && index - 8 < wmapFlags.count()) {
+      return wmapFlags.get(index - 8, shift);
+    }
+
+    LOGGER.warn("Attempted to read out-of-bounds global flag1 %d (word index %d)", value, index);
+    return false;
+  }
+
   @ScriptDescription("Reads a bit in the flags 1 array at GameState#scriptFlags1_13c")
   @ScriptParam(direction = ScriptParam.Direction.IN, type = ScriptParam.Type.FLAG, name = "flag", description = "Which flag to read")
   @ScriptParam(direction = ScriptParam.Direction.OUT, type = ScriptParam.Type.BOOL, name = "value", description = "True the flag was set, false if unset")
@@ -314,11 +336,18 @@ public final class Scus94491BpeSegment {
       return FlowControl.CONTINUE;
     }
 
-    GlobalFlagIndexRef.set(value);
-    READ_GLOBAL_FLAGS1_EVENT.flagValue = gameState_800babc8.scriptFlags1_13c.get(value);
-
-    EVENTS.postEvent(READ_GLOBAL_FLAGS1_EVENT);
-    script.params_20[1].set(READ_GLOBAL_FLAGS1_EVENT.flagValue ? 1 : 0);
+    final int index = value >>> 5;
+    if(index < 8) {
+      GlobalFlagIndexRef.set(value);
+      READ_GLOBAL_FLAGS1_EVENT.flagValue = readGlobalFlag1Value(gameState_800babc8.scriptFlags1_13c, gameState_800babc8.wmapFlags_15c, value);
+      EVENTS.postEvent(READ_GLOBAL_FLAGS1_EVENT);
+      script.params_20[1].set(READ_GLOBAL_FLAGS1_EVENT.flagValue ? 1 : 0);
+    } else if(index < 16) {
+      script.params_20[1].set(readGlobalFlag1Value(gameState_800babc8.scriptFlags1_13c, gameState_800babc8.wmapFlags_15c, value) ? 1 : 0);
+    } else {
+      LOGGER.warn("Attempted to read out-of-bounds global flag1 %d (word index %d)", value, index);
+      script.params_20[1].set(0);
+    }
 
     return FlowControl.CONTINUE;
   }
@@ -440,21 +469,29 @@ public final class Scus94491BpeSegment {
   @ScriptParam(direction = ScriptParam.Direction.OUT, type = ScriptParam.Type.INT, name = "itemGiven", description = "The item ID if an item was given (0xff = unable to give, 0 = gave gold)")
   @Method(0x800244c4L)
   public static FlowControl scriptGiveChestContents(final RunningScript<?> script) {
-    final int a0 = switch(script.params_20[0].get()) {
+    final int itemId = script.params_20[0].get() & 0xff;
+    final int a0 = switch(itemId) {
       case 0xfb -> addGold(20);
       case 0xfc -> addGold(50);
       case 0xfd -> addGold(100);
       case 0xfe -> addGold(200);
       case 0xff -> 0xff;
       default -> {
-        final int itemId = script.params_20[0].get();
-
         if(itemId < 0xc0) {
+          if(itemId >= LodMod.EQUIPMENT_IDS.length || LodMod.EQUIPMENT_IDS[itemId].isEmpty()) {
+            LOGGER.warn("Invalid chest equipment ID %#x", itemId);
+            yield 0xff;
+          }
           final RegistryDelegate<Equipment> equip = REGISTRIES.equipment.getEntry(LodMod.id(LodMod.EQUIPMENT_IDS[itemId]));
           lastChestContents = equip;
           yield giveEquipment(equip.get()) ? 0 : 0xff;
         }
-        final RegistryDelegate<Item> item = REGISTRIES.items.getEntry(LodMod.id(LodMod.ITEM_IDS[itemId - 192]));
+        final int itemIndex = itemId - 192;
+        if(itemIndex >= LodMod.ITEM_IDS.length || LodMod.ITEM_IDS[itemIndex].isEmpty()) {
+          LOGGER.warn("Invalid chest item ID %#x", itemId);
+          yield 0xff;
+        }
+        final RegistryDelegate<Item> item = REGISTRIES.items.getEntry(LodMod.id(LodMod.ITEM_IDS[itemIndex]));
         lastChestContents = item;
         yield gameState_800babc8.items_2e9.give(item.get()).isEmpty() ? 0 : 0xff;
       }
@@ -524,14 +561,21 @@ public final class Scus94491BpeSegment {
     rects[3] = new Rect4i(0, 0, 0, 0);
 
     final int[] indexOffsets = {0, 20, 22, 24, 26};
+    final int fileCount = Math.min(files.size(), indexOffsets.length);
+    if(files.size() > indexOffsets.length) {
+      LOGGER.warn("Expected at most %d basic UI texture files, got %d", indexOffsets.length, files.size());
+    }
 
     //LAB_80024e88
-    for(int i = 0; i < files.size(); i++) {
+    for(int i = 0; i < fileCount; i++) {
       final FileData data = files.get(i);
 
-      if(data.size() != 0) {
+      if(data != null && data.size() != 0) {
         final Tim tim = new Tim(data);
         final int rectIndex = indexOffsets[i];
+        if(rectIndex < 0 || rectIndex + 1 >= rects.length) {
+          continue;
+        }
 
         if(i == 0 || i > 2) {
           GPU.uploadData15(rects[rectIndex], tim.getImageData());
@@ -540,7 +584,7 @@ public final class Scus94491BpeSegment {
         //LAB_80024efc
         if(i == 3) {
           //LAB_80024f2c
-          GPU.uploadData15(rects[indexOffsets[i] + 1], tim.getClutData());
+          GPU.uploadData15(rects[rectIndex + 1], tim.getClutData());
         } else if(i < 4) {
           //LAB_80024fac
           for(int s0 = 0; s0 < 4; s0++) {

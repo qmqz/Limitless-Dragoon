@@ -14,6 +14,7 @@ import legend.core.gte.Transforms;
 import legend.core.memory.Method;
 import legend.core.memory.types.FloatRef;
 import legend.core.platform.input.InputAction;
+import legend.core.platform.input.InputCodepoints;
 import legend.core.renderer.McqBuilder;
 import legend.core.renderer.QueuedModelBattleTmd;
 import legend.core.renderer.QueuedModelStandard;
@@ -102,6 +103,9 @@ import legend.game.inventory.EquipmentAttackType;
 import legend.game.inventory.ItemStack;
 import legend.game.inventory.SpellStats0c;
 import legend.game.inventory.WhichMenu;
+import legend.game.inventory.screens.FontOptions;
+import legend.game.inventory.screens.HorizontalAlign;
+import legend.game.inventory.screens.TextColour;
 import legend.game.modding.coremod.CoreMod;
 import legend.game.modding.coremod.CorePostBattleActions;
 import legend.game.modding.events.battle.BattleEndedEvent;
@@ -145,6 +149,7 @@ import legend.game.ui.UiBox;
 import legend.game.unpacker.FileData;
 import legend.game.unpacker.Loader;
 import legend.game.unpacker.Unpacker;
+import legend.lodmod.LodBattleActions;
 import legend.lodmod.LodEncounters;
 import legend.lodmod.LodEngineStateTypes;
 import legend.lodmod.LodPostBattleActions;
@@ -197,6 +202,7 @@ import static legend.game.Graphics.GetTPage;
 import static legend.game.Graphics.GsGetLw;
 import static legend.game.Graphics.GsInitCoordinate2;
 import static legend.game.Graphics.GsSetFlatLight;
+import static legend.game.Graphics.centreScreenX_1f8003dc;
 import static legend.game.Graphics.centreScreenY_1f8003de;
 import static legend.game.Graphics.clearBlue_800babc0;
 import static legend.game.Graphics.clearGreen_800bb104;
@@ -246,7 +252,9 @@ import static legend.game.Scus94491BpeSegment_800b.spGained_800bc950;
 import static legend.game.Scus94491BpeSegment_800b.stage_800bda0c;
 import static legend.game.Scus94491BpeSegment_800b.tickCount_800bb0fc;
 import static legend.game.Scus94491BpeSegment_800b.totalXpFromCombat_800bc95c;
+import static legend.game.Text.renderText;
 import static legend.game.Text.scriptDeallocateAllTextboxes;
+import static legend.game.Text.textZ_800bdf00;
 import static legend.game.combat.Monsters.enemyRewards_80112868;
 import static legend.game.combat.Monsters.monsterNames_80112068;
 import static legend.game.combat.Monsters.monsterStats_8010ba98;
@@ -326,6 +334,31 @@ public class Battle extends EngineState<Battle> {
   private static final Marker CAMERA = MarkerManager.getMarker("CAMERA");
   private static final Marker DEFF = MarkerManager.getMarker("DEFF");
   private static final Marker BATTLE = MarkerManager.getMarker("BATTLE");
+  private static final FontOptions BUTTON_PROMPT_FONT = new FontOptions().colour(TextColour.WHITE).shadowColour(TextColour.BLACK).horizontalAlign(HorizontalAlign.CENTRE);
+  private static final Object BATTLE_FLAGS_LOCK = new Object();
+  private static Tim shadowTim;
+
+  private volatile boolean battleCancelled;
+
+  private static void setBattleFlag(final int flag) {
+    synchronized(BATTLE_FLAGS_LOCK) {
+      battleFlags_800bc960 |= flag;
+    }
+  }
+
+  private static void resetBattleFlags() {
+    synchronized(BATTLE_FLAGS_LOCK) {
+      battleFlags_800bc960 = 0;
+    }
+  }
+
+  private static synchronized Tim getShadowTim() {
+    if(shadowTim == null) {
+      shadowTim = new Tim(Loader.loadFileSync("shadow.tim"));
+    }
+
+    return shadowTim;
+  }
 
   public static final Vector3f ZERO = new Vector3f();
 
@@ -622,6 +655,7 @@ public class Battle extends EngineState<Battle> {
 
   @Override
   public void destroy() {
+    this.battleCancelled = true;
     super.destroy();
     if(battlePreloadedEntities_1f8003f4 != null) {
       this.deleteBattleStageModel();
@@ -1307,12 +1341,12 @@ public class Battle extends EngineState<Battle> {
   private void checkIfCharacterAndMonsterModelsAreLoadedAndCacheLivingBents() {
     if((battleFlags_800bc960 & 0x400) != 0) { // Encounter asset files have been requested
       if((battleFlags_800bc960 & 0x8) == 0 && battleState_8006e398.areCharacterModelsLoaded()) {
-        battleFlags_800bc960 |= 0x8;
+        setBattleFlag(0x8);
       }
 
       //LAB_80018790
       if((battleFlags_800bc960 & 0x4) == 0 && battleState_8006e398.areMonsterModelsLoaded()) {
-        battleFlags_800bc960 |= 0x4;
+        setBattleFlag(0x4);
       }
     }
 
@@ -1537,7 +1571,11 @@ public class Battle extends EngineState<Battle> {
 
     final Path path;
     final String soundName;
-    if(type != 0) {
+    if(type != 0 || !bent.isDragoon()) {
+      if(type == 0) {
+        LOGGER.warn(BATTLE, "Requested dragoon attack sounds for non-dragoon %s; falling back to regular attack sounds", bent);
+      }
+
       path = bent.character.getAttackSoundsPath(bent);
       soundName = bent + " attack sounds";
     } else {
@@ -1662,6 +1700,10 @@ public class Battle extends EngineState<Battle> {
 
   @Method(0x8001d51cL)
   private void monsterSoundLoaded(final List<FileData> files, final MonsterBattleEntity bent) {
+    if(this.battleCancelled || battleState_8006e398 == null) {
+      return;
+    }
+
     //LAB_8001d698
     final int file3Size = files.get(3).size();
 
@@ -1964,7 +2006,8 @@ public class Battle extends EngineState<Battle> {
   public void initBattle() {
     LOGGER.info(BATTLE, "Battle starting");
 
-    new Tim(Loader.loadFileSync("shadow.tim")).uploadToGpu();
+    this.battleCancelled = false;
+    getShadowTim().uploadToGpu();
 
     this.FUN_800c8624();
 
@@ -1972,7 +2015,7 @@ public class Battle extends EngineState<Battle> {
     goldGainedFromCombat_800bc920 = 0;
 
     totalXpFromCombat_800bc95c = 0;
-    battleFlags_800bc960 = 0;
+    resetBattleFlags();
     postBattleAction_800bc974 = null;
     itemsDroppedByEnemies_800bc928.clear();
     itemOverflow.clear();
@@ -2040,7 +2083,7 @@ public class Battle extends EngineState<Battle> {
       resizeDisplay(320, 240);
       setDepthResolution(12);
       vsyncMode_8007a3b8 = 3;
-      battleFlags_800bc960 |= 0x40;
+      setBattleFlag(0x40);
       setProjectionPlaneDistance(320);
       this.camera_800c67f0.resetCameraMovement();
       this.encounterIntroFinishedTick = tickCount_800bb0fc + encounter.introWaitTicks;
@@ -2062,7 +2105,7 @@ public class Battle extends EngineState<Battle> {
       startFadeEffect(2, 30);
     }
 
-    battleFlags_800bc960 |= 0x20;
+    setBattleFlag(0x20);
     battleState_8006e398.battlePhase_eec = 0;
 
     this.clearCombatants();
@@ -2238,7 +2281,7 @@ public class Battle extends EngineState<Battle> {
     //LAB_800fc104
     this.loadPartyTims();
     this.loadPartyTmdAndAnims();
-    battleFlags_800bc960 |= 0x400;
+    setBattleFlag(0x400);
 
     this.loadingStage++;
   }
@@ -2246,6 +2289,10 @@ public class Battle extends EngineState<Battle> {
   /** Pulled from S_ITEM */
   @Method(0x800fc210L)
   public void loadCharTmdAndAnims(final List<FileData> files, final int charSlot) {
+    if(this.battleCancelled || battleState_8006e398 == null || charSlot < 0 || charSlot >= battleState_8006e398.getPlayerCount()) {
+      return;
+    }
+
     //LAB_800fc260
     final BattleEntity27c data = battleState_8006e398.playerBents_e40.get(charSlot).innerStruct_00;
 
@@ -2253,7 +2300,7 @@ public class Battle extends EngineState<Battle> {
     this.combatantTmdAndAnimLoadedCallback(files, data.combatant_144, false);
 
     //LAB_800fc34c
-    battleFlags_800bc960 |= 0x4;
+    setBattleFlag(0x4);
   }
 
   /** Pulled from S_ITEM */
@@ -2291,6 +2338,10 @@ public class Battle extends EngineState<Battle> {
   /** Pulled from S_ITEM */
   @Method(0x800fc548L)
   public void loadCharacterTim(final FileData file, final int charSlot) {
+    if(this.battleCancelled || battleState_8006e398 == null || charSlot < 0 || charSlot >= battleState_8006e398.getPlayerCount()) {
+      return;
+    }
+
     final BattleEntity27c bent = battleState_8006e398.playerBents_e40.get(charSlot).innerStruct_00;
     this.loadCombatantTim(bent.combatant_144, file);
   }
@@ -2311,7 +2362,7 @@ public class Battle extends EngineState<Battle> {
 
   @Method(0x800c7964L)
   public void loadHudAndAttackAnimations() {
-    battleFlags_800bc960 |= 0xc;
+    setBattleFlag(0xc);
 
     this.loadBattleHudTextures();
     this.loadBattleHudDeff();
@@ -2344,7 +2395,7 @@ public class Battle extends EngineState<Battle> {
   @Method(0x800c7a80L)
   public void calculateInitialTurnValues() {
     if(this.battleInitialCameraMovementFinished_800c66a8) {
-      battleFlags_800bc960 |= 0x10;
+      setBattleFlag(0x10);
       battleState_8006e398.calculateInitialTurnValues();
       this.loadingStage++;
     }
@@ -2370,22 +2421,40 @@ public class Battle extends EngineState<Battle> {
         this.forcedTurnBent_800c66bc = battleState_8006e398.getForcedTurnBent();
 
         if(this.forcedTurnBent_800c66bc != null) { // A bent has a forced turn
-          this.forcedTurnBent_800c66bc.clearFlag(FLAG_TAKE_FORCED_TURN).setFlag(FLAG_RELOAD_BATTLE_ACTIONS).setFlag(FLAG_CURRENT_TURN);
-          this.currentTurnBent_800c66c8 = this.forcedTurnBent_800c66bc;
+          final ScriptState<? extends BattleEntity27c> turnBent = this.forcedTurnBent_800c66bc;
+          boolean turnStarted = false;
+          try {
+            turnBent.clearFlag(FLAG_TAKE_FORCED_TURN).setFlag(FLAG_RELOAD_BATTLE_ACTIONS).setFlag(FLAG_CURRENT_TURN);
+            this.currentTurnBent_800c66c8 = turnBent;
 
-          LOGGER.info(BATTLE, "Bent %s (%s) forced turn start", this.currentTurnBent_800c66c8.innerStruct_00.getName(), this.currentTurnBent_800c66c8.name);
-          EVENTS.postEvent(new BattleEntityTurnEvent<>(this, encounter, this.forcedTurnBent_800c66bc));
-          this.hud.currentAttackElements.clear();
+            LOGGER.info(BATTLE, "Bent %s (%s) forced turn start", this.currentTurnBent_800c66c8.innerStruct_00.getName(), this.currentTurnBent_800c66c8.name);
+            EVENTS.postEvent(new BattleEntityTurnEvent<>(this, encounter, turnBent));
+            this.hud.currentAttackElements.clear();
+            turnStarted = true;
+          } finally {
+            if(!turnStarted) {
+              turnBent.clearFlag(FLAG_CURRENT_TURN | FLAG_400);
+            }
+          }
         } else { // Take regular turns
           //LAB_800c7ce8
           if(battleState_8006e398.hasAliveMonsters()) { // Monsters alive, calculate next bent turn
             //LAB_800c7d3c
-            this.currentTurnBent_800c66c8 = battleState_8006e398.getCurrentTurnBent();
-            this.currentTurnBent_800c66c8.setFlag(FLAG_RELOAD_BATTLE_ACTIONS).setFlag(FLAG_CURRENT_TURN);
+            final ScriptState<? extends BattleEntity27c> turnBent = battleState_8006e398.getCurrentTurnBent();
+            boolean turnStarted = false;
+            try {
+              this.currentTurnBent_800c66c8 = turnBent;
+              turnBent.setFlag(FLAG_RELOAD_BATTLE_ACTIONS).setFlag(FLAG_CURRENT_TURN);
 
-            LOGGER.info(BATTLE, "Bent %s (%s) turn start", this.currentTurnBent_800c66c8.innerStruct_00.getName(), this.currentTurnBent_800c66c8.name);
-            EVENTS.postEvent(new BattleEntityTurnEvent<>(this, encounter, this.currentTurnBent_800c66c8));
-            this.hud.currentAttackElements.clear();
+              LOGGER.info(BATTLE, "Bent %s (%s) turn start", this.currentTurnBent_800c66c8.innerStruct_00.getName(), this.currentTurnBent_800c66c8.name);
+              EVENTS.postEvent(new BattleEntityTurnEvent<>(this, encounter, turnBent));
+              this.hud.currentAttackElements.clear();
+              turnStarted = true;
+            } finally {
+              if(!turnStarted) {
+                turnBent.clearFlag(FLAG_CURRENT_TURN | FLAG_400);
+              }
+            }
 
             //LAB_800c7d74
           } else { // Monsters dead
@@ -2419,17 +2488,28 @@ public class Battle extends EngineState<Battle> {
 
   @Method(0x800c7da8L)
   public boolean FUN_800c7da8() {
-    //LAB_800c7dd8
-    for(int i = 0; i < battleState_8006e398.getAllBentCount(); i++) {
-      if(battleState_8006e398.allBents_e0c.get(i).hasAnyFlag(FLAG_400 | FLAG_CURRENT_TURN)) {
-        return false;
+    boolean completed = false;
+    try {
+      //LAB_800c7dd8
+      for(int i = 0; i < battleState_8006e398.getAllBentCount(); i++) {
+        if(battleState_8006e398.allBents_e0c.get(i).hasAnyFlag(FLAG_400 | FLAG_CURRENT_TURN)) {
+          completed = true;
+          return false;
+        }
+
+        //LAB_800c7e10
       }
 
-      //LAB_800c7e10
+      //LAB_800c7e1c
+      completed = true;
+      return true;
+    } finally {
+      if(!completed && battleState_8006e398 != null) {
+        for(int i = 0; i < battleState_8006e398.allBents_e0c.size(); i++) {
+          battleState_8006e398.allBents_e0c.get(i).clearFlag(FLAG_CURRENT_TURN | FLAG_400);
+        }
+      }
     }
-
-    //LAB_800c7e1c
-    return true;
   }
 
   @Method(0x800c8068L)
@@ -2474,6 +2554,7 @@ public class Battle extends EngineState<Battle> {
   @Method(0x800c82b8L)
   public void deallocateCombat() {
     if(fullScreenEffect_800bb140.currentColour_28 == 0xff) {
+      this.battleCancelled = true;
       this.updateGameStateAndDeallocateMenu();
       this.setStageHasNoModel();
       this.deleteBattleStageModel();
@@ -2711,7 +2792,15 @@ public class Battle extends EngineState<Battle> {
 
     // ... and defer loading to the next frame so that any texture animations currently in the pipeline finish
     RENDERER.addTask(() -> {
+      if(this.battleCancelled || battleState_8006e398 == null || battlePreloadedEntities_1f8003f4 == null) {
+        return;
+      }
+
       loadDrgnDir(0, 2497 + stage).thenAccept(files -> {
+        if(this.battleCancelled || battleState_8006e398 == null || battlePreloadedEntities_1f8003f4 == null) {
+          return;
+        }
+
         if(files.get(1).hasVirtualSize()) {
           this.loadStageMcq(new McqHeader(files.get(1)));
         }
@@ -2721,7 +2810,13 @@ public class Battle extends EngineState<Battle> {
         }
       });
 
-      loadDrgnDir(0, (2497 + stage) + "/0").thenAccept(files -> this.loadStageTmdAndAnim("DRGN0/" + (2497 + stage) + "/0", files));
+      loadDrgnDir(0, (2497 + stage) + "/0").thenAccept(files -> {
+        if(this.battleCancelled || battleState_8006e398 == null || battlePreloadedEntities_1f8003f4 == null) {
+          return;
+        }
+
+        this.loadStageTmdAndAnim("DRGN0/" + (2497 + stage) + "/0", files);
+      });
     });
 
     this.currentStage_800c66a4 = stage;
@@ -2786,7 +2881,7 @@ public class Battle extends EngineState<Battle> {
     if(this.shouldRenderMcq_800c66d4 && (battleFlags_800bc960 & 0x80) == 0) {
       GPU.copyVramToVram(512, 0, 320, 0, battlePreloadedEntities_1f8003f4.stageMcq_9cb0.vramWidth_08, 256);
       this.shouldRenderMcq_800c6764 = true;
-      battleFlags_800bc960 |= 0x80;
+      setBattleFlag(0x80);
     }
     //LAB_800c8ec8
   }
@@ -2952,8 +3047,15 @@ public class Battle extends EngineState<Battle> {
 
   @Method(0x800c941cL)
   public void combatantTmdAndAnimLoadedCallback(final List<FileData> files, final CombatantStruct1a8 combatant, final boolean isMonster) {
+    if(this.battleCancelled || battleState_8006e398 == null) {
+      if(isMonster) {
+        loadingMonsterModels.decrementAndGet();
+      }
+      return;
+    }
+
     if(!isMonster) {
-      battleFlags_800bc960 |= 0x4;
+      setBattleFlag(0x4);
     }
 
     //LAB_800c947c
@@ -3042,6 +3144,10 @@ public class Battle extends EngineState<Battle> {
 
   @Method(0x800c9898L)
   public void attackAnimationsLoaded(final List<FileData> files, final CombatantStruct1a8 combatant, final boolean isMonster, final int charSlot) {
+    if(this.battleCancelled || battleState_8006e398 == null) {
+      return;
+    }
+
     if(combatant.mrg_04 == null) {
       //LAB_800c9910
       if(!isMonster && files.size() == 64) {
@@ -3322,7 +3428,7 @@ public class Battle extends EngineState<Battle> {
 
   @Method(0x800ca75cL)
   public void loadCombatantTim(@Nullable final CombatantStruct1a8 combatant, final FileData timFile) {
-    if(timFile.size() == 0) {
+    if(this.battleCancelled || timFile.size() == 0) {
       return;
     }
 
@@ -3331,6 +3437,10 @@ public class Battle extends EngineState<Battle> {
       vramSlot = combatant.vramSlot_1a0;
     } else {
       vramSlot = 0;
+    }
+
+    if(vramSlot == -1 && combatant == null) {
+      return;
     }
 
     //LAB_800ca7d0
@@ -4144,6 +4254,13 @@ public class Battle extends EngineState<Battle> {
       return FlowControl.PAUSE_AND_REWIND;
     }
 
+    if(this.hud.battleMenu_800c6c34.currentAction == LodBattleActions.D_ATTACK.get() && !script.scriptState_04.innerStruct_00.isDragoon()) {
+      LOGGER.warn(BATTLE, "Blocked D_ATTACK action for non-dragoon %s", script.scriptState_04.innerStruct_00);
+      this.hud.battleMenu_800c6c34.currentAction = null;
+      script.scriptState_04.setFlag(FLAG_RELOAD_BATTLE_ACTIONS);
+      return FlowControl.PAUSE_AND_REWIND;
+    }
+
     this.hud.toggleHighlight(false);
     script.params_20[0].set(this.hud.battleMenu_800c6c34.currentAction.getRegistryId());
 
@@ -4163,7 +4280,13 @@ public class Battle extends EngineState<Battle> {
       final RegistryId id = script.params_20[1].array(i).getRegistryId();
 
       if(REGISTRIES.battleActions.hasEntry(id)) {
-        battleActions.add(REGISTRIES.battleActions.getEntry(id).get());
+        final BattleAction action = REGISTRIES.battleActions.getEntry(id).get();
+        if(action == LodBattleActions.D_ATTACK.get() && !script.scriptState_04.innerStruct_00.isDragoon()) {
+          LOGGER.warn(BATTLE, "Skipping D_ATTACK override for non-dragoon %s", script.scriptState_04.innerStruct_00);
+          continue;
+        }
+
+        battleActions.add(action);
       }
     }
 
@@ -5202,8 +5325,25 @@ public class Battle extends EngineState<Battle> {
       this._800faa9d = 0;
     } else {
       //LAB_800d3dc0
+      final int charId = script.params_20[0].get();
+      if(charId < 0 || charId >= gameState_800babc8.charData_32c.size()) {
+        this._800faa9d = 0;
+        return FlowControl.CONTINUE;
+      }
+
+      final RegistryId selectedAddition = gameState_800babc8.charData_32c.get(charId).selectedAddition_19;
+      if(selectedAddition == null) {
+        this._800faa9d = 0;
+        return FlowControl.CONTINUE;
+      }
+
+      final Addition addition = REGISTRIES.additions.getEntry(selectedAddition).get();
+      if(addition == null) {
+        this._800faa9d = 0;
+        return FlowControl.CONTINUE;
+      }
+
       final AdditionNameTextEffect1c additionStruct = new AdditionNameTextEffect1c();
-      final Addition addition = REGISTRIES.additions.getEntry(gameState_800babc8.charData_32c.get(script.params_20[0].get()).selectedAddition_19).get();
       final ScriptState<AdditionNameTextEffect1c> state = SCRIPTS.allocateScriptState("AdditionNameTextEffect1c", additionStruct);
       state.loadScriptFile(doNothingScript_8004f650);
       state.setTicker((s, effect) -> additionStruct.tickAdditionNameEffect(s, this._800faa9d));
@@ -5338,7 +5478,21 @@ public class Battle extends EngineState<Battle> {
   @ScriptParam(direction = ScriptParam.Direction.IN, type = ScriptParam.Type.INT, name = "brightness", description = "The brightness")
   @Method(0x800d46d4L)
   public FlowControl scriptRenderButtonPressHudElement(final RunningScript<?> script) {
-    renderButtonPressHudElement1(script.params_20[0].get(), script.params_20[1].get(), script.params_20[2].get(), Translucency.of(script.params_20[3].get()), script.params_20[4].get());
+    final int type = script.params_20[0].get();
+    final int x = script.params_20[1].get();
+    final int y = script.params_20[2].get();
+    if(type >= 0x21 && type <= 0x23) {
+      final int oldZ = textZ_800bdf00;
+      textZ_800bdf00 = 0;
+      try {
+        renderText(InputCodepoints.getActionName(INPUT_ACTION_BTTL_ATTACK.get()), centreScreenX_1f8003dc + x + 12.0f, centreScreenY_1f8003de + y + 6.0f, BUTTON_PROMPT_FONT);
+      } finally {
+        textZ_800bdf00 = oldZ;
+      }
+      return FlowControl.CONTINUE;
+    }
+
+    renderButtonPressHudElement1(type, x, y, Translucency.of(script.params_20[3].get()), script.params_20[4].get());
     return FlowControl.CONTINUE;
   }
 
@@ -6887,6 +7041,14 @@ public class Battle extends EngineState<Battle> {
     //LAB_800e6ff0
     //LAB_800e7014
     if(this.deffLoadingStage_800fafe8 == 0) {
+      if(!script.params_20[0].isRegistryId()) {
+        final int deffIndex = script.params_20[0].get() & 0xffff;
+        if(deffIndex < 0 || deffIndex >= dragoonDeffFlags_800fafec.length) {
+          LOGGER.warn(DEFF, "Invalid dragoon DEFF index %d; skipping", deffIndex);
+          return FlowControl.CONTINUE;
+        }
+      }
+
       this.loadDragoonDeff(script, new ScriptDeffEffect());
     }
 
@@ -8338,6 +8500,10 @@ public class Battle extends EngineState<Battle> {
 
   @Method(0x800ee8c4L)
   public void battleHudTexturesLoadedCallback(final List<FileData> files) {
+    if(this.battleCancelled) {
+      return;
+    }
+
     //LAB_800ee9c0
     for(int fileIndex = 0; fileIndex < files.size(); fileIndex++) {
       if(files.get(fileIndex).hasVirtualSize()) {
@@ -8370,27 +8536,29 @@ public class Battle extends EngineState<Battle> {
 
   @Method(0x800eeaecL)
   public void updateGameStateAndDeallocateMenu() {
-    //LAB_800eeb10
-    //LAB_800eebb4
-    //LAB_800eebd8
-    for(int charSlot = 0; charSlot < battleState_8006e398.getPlayerCount(); charSlot++) {
-      final PlayerBattleEntity bent = battleState_8006e398.playerBents_e40.get(charSlot).innerStruct_00;
+    if(encounter != LodEncounters.ENCOUNTER_TRAINING.get()) {
+      //LAB_800eeb10
+      //LAB_800eebb4
+      //LAB_800eebd8
+      for(int charSlot = 0; charSlot < battleState_8006e398.getPlayerCount(); charSlot++) {
+        final PlayerBattleEntity bent = battleState_8006e398.playerBents_e40.get(charSlot).innerStruct_00;
 
-      //LAB_800eec10
-      bent.character.stats.getStat(HP_STAT.get()).setCurrent(java.lang.Math.max(1, bent.stats.getStat(HP_STAT.get()).getCurrent()));
+        //LAB_800eec10
+        bent.character.stats.getStat(HP_STAT.get()).setCurrent(java.lang.Math.max(1, bent.stats.getStat(HP_STAT.get()).getCurrent()));
 
-      if(bent.character.canUseSpells()) {
-        bent.character.stats.getStat(MP_STAT.get()).setCurrent(bent.stats.getStat(MP_STAT.get()).getCurrent());
+        if(bent.character.canUseSpells()) {
+          bent.character.stats.getStat(MP_STAT.get()).setCurrent(bent.stats.getStat(MP_STAT.get()).getCurrent());
+        }
+
+        //LAB_800eecb8
+        bent.character.status_10 = bent.status_0e;
+        bent.character.stats.getStat(SP_STAT.get()).setCurrent(bent.stats.getStat(SP_STAT.get()).getCurrent());
       }
 
-      //LAB_800eecb8
-      bent.character.status_10 = bent.status_0e;
-      bent.character.stats.getStat(SP_STAT.get()).setCurrent(bent.stats.getStat(SP_STAT.get()).getCurrent());
-    }
-
-    // Clear out statuses that don't persist after battle
-    for(final CharacterData2c character : gameState_800babc8.charData_32c) {
-      character.status_10 &= 0xc8;
+      // Clear out statuses that don't persist after battle
+      for(final CharacterData2c character : gameState_800babc8.charData_32c) {
+        character.status_10 &= 0xc8;
+      }
     }
 
     //LAB_800eed78
@@ -8443,10 +8611,38 @@ public class Battle extends EngineState<Battle> {
     player.level_04 = player.character.level_12;
     player.dlevel_06 = player.character.dlevel_13;
     player.status_0e = player.character.getStatusAndFlags();
+    if(CONFIG.getConfig(CoreMod.DISABLE_STATUS_EFFECTS_CONFIG.get())) {
+      player.status_0e &= 0xff00;
+    }
     player.selectedAddition_58 = player.character.selectedAddition_19;
     player.addition = player.character.selectedAddition_19 != null ? REGISTRIES.additions.getEntry(player.character.selectedAddition_19).get() : null;
 
     player.equipment_11e.clear();
+    player.specialEffectFlag_14 = 0;
+    player.equipmentAttackElements_1c.clear();
+    player.equipmentElementalResistance_20.clear();
+    player.equipmentElementalImmunity_22.clear();
+    player.equipmentStatusResist_24 = 0;
+    player.equipmentAttack1_28 = 0;
+    player.onHitStatusChance_44 = 0;
+    player.equipmentOnHitStatus_4a = 0;
+    player.physicalImmunity_110 = false;
+    player.magicalImmunity_112 = false;
+    player.physicalResistance_114 = false;
+    player.magicalResistance_116 = false;
+    player.spMultiplier_128 = 0;
+    player.spPerPhysicalHit_12a = 0;
+    player.mpPerPhysicalHit_12c = 0;
+    player.spPerMagicalHit_12e = 0;
+    player.mpPerMagicalHit_130 = 0;
+    player.escapeBonus_132 = 0;
+    player.hpRegen_134 = 0;
+    player.mpRegen_136 = 0;
+    player.spRegen_138 = 0;
+    player.revive_13a = 0;
+    player.hpMulti_13c = 0;
+    player.mpMulti_13e = 0;
+    player._142 = 0;
 
     for(final EquipmentSlot slot : EquipmentSlot.values()) {
       final Equipment equipment = player.character.getEquipment(slot);
@@ -8491,10 +8687,10 @@ public class Battle extends EngineState<Battle> {
       }
     }
 
-    player.originalSpPerPhysicalHit += player.spPerPhysicalHit_12a;
-    player.originalMpPerPhysicalHit += player.mpPerPhysicalHit_12c;
-    player.originalSpPerMagicalHit += player.spPerMagicalHit_12e;
-    player.originalMpPerMagicalHit += player.mpPerMagicalHit_130;
+    player.originalSpPerPhysicalHit = player.spPerPhysicalHit_12a;
+    player.originalMpPerPhysicalHit = player.mpPerPhysicalHit_12c;
+    player.originalSpPerMagicalHit = player.spPerMagicalHit_12e;
+    player.originalMpPerMagicalHit = player.mpPerMagicalHit_130;
   }
 
   @Method(0x800f1aa8L)
@@ -8506,14 +8702,14 @@ public class Battle extends EngineState<Battle> {
     int effectAccuracy;
     if(attackType == AttackType.PHYSICAL) {
       if(isMonster) {
-        effectAccuracy = attacker.spell_94.accuracy_05;
+        effectAccuracy = attacker.spell_94 != null ? attacker.spell_94.accuracy_05 : 0;
       } else {
         //LAB_800f1bf4
         effectAccuracy = attacker.stats.getStat(ATTACK_HIT_STAT.get()).get();
       }
     } else if(attackType == AttackType.DRAGOON_MAGIC_STATUS_ITEMS) {
       //LAB_800f1c08
-      effectAccuracy = attacker.spell_94.accuracy_05;
+      effectAccuracy = attacker.spell_94 != null ? attacker.spell_94.accuracy_05 : 0;
     } else {
       //LAB_800f1c38
       effectAccuracy = 100;
@@ -8534,14 +8730,14 @@ public class Battle extends EngineState<Battle> {
     boolean effectHit = false;
 
     //LAB_800f1ca8
-    final int modifiedAvoidChance = (avoidChance * (attackType.tempAvoidStat.applyAsInt(attacker) + 100)) / 100;
+    final int modifiedAvoidChance = (avoidChance * (attackType.tempAvoidStat.applyAsInt(defender) + 100)) / 100;
     if(modifiedAvoidChance < effectAccuracy && effectAccuracy - modifiedAvoidChance >= (simpleRand() * 101 >> 16)) {
       effectHit = true;
     }
 
     //LAB_800f1d28
     if(attackType == AttackType.ITEM_MAGIC) {
-      if(attacker.item_d4.alwaysHits()) {
+      if(attacker.item_d4 != null && attacker.item_d4.alwaysHits()) {
         effectHit = true;
       }
     } else if((attackType.alwaysHitStat.applyAsInt(attacker) & attackType.alwaysHitMask) != 0) {
@@ -8592,8 +8788,8 @@ public class Battle extends EngineState<Battle> {
       final List<BattleEntity27c> targets = new ArrayList<>();
       if((attacker.spell_94.targetType_00 & 0x8) != 0) { // Attack all
         if(attacker instanceof PlayerBattleEntity) {
-          for(int i = 0; i < battleState_8006e398.getPlayerCount(); i++) {
-            targets.add(battleState_8006e398.playerBents_e40.get(i).innerStruct_00);
+          for(int i = 0; i < battleState_8006e398.getAlivePlayerCount(); i++) {
+            targets.add(battleState_8006e398.alivePlayerBents_eac.get(i).innerStruct_00);
           }
         } else {
           for(int i = 0; i < battleState_8006e398.getAliveMonsterCount(); i++) {
@@ -8621,7 +8817,7 @@ public class Battle extends EngineState<Battle> {
       damage = adjustDamageForPower(damage, attacker.powerMagicAttack_b6, defender.powerMagicDefence_ba);
 
       if(this.dragoonSpaceElement_800c6b64 != null) {
-        damage = attackElement.adjustDragoonSpaceDamage(attackType, damage, this.dragoonSpaceElement_800c6b64);
+        damage = this.dragoonSpaceElement_800c6b64.adjustDragoonSpaceDamage(attackType, damage, attackElement);
       }
     }
 
@@ -8682,6 +8878,7 @@ public class Battle extends EngineState<Battle> {
     if((attacker.status_0e & 0x800) != 0) {
       attacker.status_0e &= 0xf7ff;
       damage = EVENTS.postEvent(new AttackEvent(this, attacker, defender, AttackType.DRAGOON_MAGIC_STATUS_ITEMS, damage)).damage;
+      this.hud.currentAttackElements.clear();
     } else {
       damage = defender.applyDamageResistanceAndImmunity(damage, AttackType.DRAGOON_MAGIC_STATUS_ITEMS);
       damage = defender.applyElementalResistanceAndImmunity(damage, attacker.spell_94.element_08.get());
@@ -8717,6 +8914,7 @@ public class Battle extends EngineState<Battle> {
     if((attacker.status_0e & 0x800) != 0) {
       attacker.status_0e &= 0xf7ff;
       damage = EVENTS.postEvent(new AttackEvent(this, attacker, defender, AttackType.ITEM_MAGIC, damage)).damage;
+      this.hud.currentAttackElements.clear();
     } else {
       damage = defender.applyDamageResistanceAndImmunity(damage, AttackType.ITEM_MAGIC);
       damage = defender.applyElementalResistanceAndImmunity(damage, attacker.item_d4.getAttackElement());
@@ -9266,7 +9464,7 @@ public class Battle extends EngineState<Battle> {
   @ScriptParam(direction = ScriptParam.Direction.IN, type = ScriptParam.Type.INT, name = "colourIndex", description = "The textboxColour index")
   @Method(0x800f9c2cL)
   public FlowControl scriptRenderBattleHudBackground(final RunningScript<?> script) {
-    final int colourIndex = script.params_20[4].get();
+    final int colourIndex = java.lang.Math.clamp(script.params_20[4].get(), 0, textboxColours_800c6fec.length - 1);
     final int r = textboxColours_800c6fec[colourIndex][0];
     final int g = textboxColours_800c6fec[colourIndex][1];
     final int b = textboxColours_800c6fec[colourIndex][2];
@@ -9320,6 +9518,10 @@ public class Battle extends EngineState<Battle> {
 
   @Method(0x80109170L)
   private void combatControllerScriptLoaded(final FileData file) {
+    if(this.battleCancelled || battleState_8006e398 == null) {
+      return;
+    }
+
     this.scriptState_800c674c = SCRIPTS.allocateScriptState(5, "DRGN1.401", null);
     this.scriptState_800c674c.loadScriptFile(new ScriptFile("DRGN1.401", file.getBytes()));
 
@@ -9333,7 +9535,7 @@ public class Battle extends EngineState<Battle> {
     //LAB_801091dc
     this.cameraScriptMainTableJumpIndex_800c6748 = openingCamera + 1;
     this.camera_800c67f0.trySetPreferredCameraAngle(this.hud);
-    battleFlags_800bc960 |= 0x2;
+    setBattleFlag(0x2);
   }
 
   @Method(0x80109808L)
@@ -9356,13 +9558,17 @@ public class Battle extends EngineState<Battle> {
     enemyEvent.scriptFuture = Loader.loadFile(enemyEvent.script).thenApply(data -> new ScriptFile("Combatant " + combatantIndex, data.getBytes()));
     EVENTS.postEvent(enemyEvent);
 
-    enemyEvent.scriptFuture.thenAccept(script -> combatant.scriptPtr_10 = script);
+    enemyEvent.scriptFuture.thenAccept(script -> {
+      if(!this.battleCancelled) {
+        combatant.scriptPtr_10 = script;
+      }
+    });
   }
 
   @Method(0x801098f4L)
   public void loadStageAmbiance() {
     final DeffManager7cc deffManager = deffManager_800c693c;
-    final int stage = java.lang.Math.max(0, battleStage_800bb0f4);
+    final int stage = java.lang.Math.clamp(battleStage_800bb0f4, 0, stageAmbiance_801134fc.length - 1);
 
     //LAB_8010993c
     //LAB_80109954
@@ -9370,11 +9576,11 @@ public class Battle extends EngineState<Battle> {
     this.applyStageAmbiance(deffManager.stageAmbiance_4c);
 
     //LAB_8010999c
-    for(int i = 0; i < deffManager.dragoonSpaceAmbiance_98.length; i++) {
+    for(int i = 0; i < deffManager.dragoonSpaceAmbiance_98.length && 71 + i < stageAmbiance_801134fc.length; i++) {
       deffManager.dragoonSpaceAmbiance_98[i].set(stageAmbiance_801134fc[71 + i]);
     }
 
-    final StageDeffThing08 thing = _8011517c[battleStage_800bb0f4];
+    final StageDeffThing08 thing = _8011517c[java.lang.Math.clamp(battleStage_800bb0f4, 0, _8011517c.length - 1)];
     deffManager._00._00 = thing._00;
     deffManager._00._02 = thing._02;
     deffManager._00._04 = thing._04;

@@ -184,7 +184,7 @@ public class ScriptManager {
   private boolean paused;
   private int upperBound;
 
-  private int framesPerTick;
+  private int framesPerTick = 1;
   private int currentTicks;
 
   private final ScriptState<?>[] scriptStatePtrArr_800bc1c0 = new ScriptState[108];
@@ -213,13 +213,13 @@ public class ScriptManager {
     this.upperBound = 9;
     this.executeScriptRenderers(ticked);
 
-    this.currentTicks = (this.currentTicks + 1) % this.framesPerTick;
+    this.currentTicks = (this.currentTicks + 1) % Math.max(1, this.framesPerTick);
     return ticked;
   }
 
   /** When running at higher frame rates, the number of frames to wait before ticking the script engine */
   public void setFramesPerTick(final int ticks) {
-    this.framesPerTick = ticks;
+    this.framesPerTick = Math.max(1, ticks);
   }
 
   /** Stops the script engine (will not render) */
@@ -282,7 +282,7 @@ public class ScriptManager {
   }
 
   public ScriptState<?> getState(final int index) {
-    if(index == -1) {
+    if(index < 0 || index >= this.scriptStatePtrArr_800bc1c0.length) {
       return null;
     }
 
@@ -290,7 +290,7 @@ public class ScriptManager {
   }
 
   public <T extends ScriptedObject> ScriptState<T> getState(final int index, final Class<T> type) {
-    if(index == -1) {
+    if(index < 0 || index >= this.scriptStatePtrArr_800bc1c0.length) {
       return null;
     }
 
@@ -298,7 +298,7 @@ public class ScriptManager {
   }
 
   public <T> T getObject(final int index, final Class<T> type) {
-    if(index < 0 || this.scriptStatePtrArr_800bc1c0[index] == null) {
+    if(index < 0 || index >= this.scriptStatePtrArr_800bc1c0.length || this.scriptStatePtrArr_800bc1c0[index] == null) {
       return null;
     }
 

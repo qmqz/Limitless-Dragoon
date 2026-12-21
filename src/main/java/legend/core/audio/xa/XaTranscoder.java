@@ -1,14 +1,20 @@
 package legend.core.audio.xa;
 
+import legend.core.audio.AdpcmHelper;
 import legend.core.audio.opus.OpusFile;
 import legend.game.unpacker.FileData;
 import legend.game.unpacker.PathNode;
 import legend.game.unpacker.Transformations;
 import org.lwjgl.BufferUtils;
+import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.opus.Opus;
 
 import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
+
+import static org.lwjgl.system.MemoryStack.stackPush;
+import static org.lwjgl.system.MemoryUtil.NULL;
 
 public class XaTranscoder {
   private static final int[] POSITIVE_XA_ADPCM_TABLE = { 0, 60, 115, 98, 122 };
@@ -49,8 +55,22 @@ public class XaTranscoder {
 
   private XaTranscoder(final int channels) {
     this.channels = channels;
-    this.encoder = Opus.opus_encoder_create(48_000, channels, Opus.OPUS_APPLICATION_AUDIO, null);
-    Opus.opus_encoder_ctl(this.encoder, Opus.OPUS_SET_BITRATE(128_000));
+    try(final MemoryStack stack = stackPush()) {
+      final IntBuffer error = stack.mallocInt(1);
+      this.encoder = Opus.opus_encoder_create(48_000, channels, Opus.OPUS_APPLICATION_AUDIO, error);
+      if(this.encoder == NULL || error.get(0) != Opus.OPUS_OK) {
+        if(this.encoder != NULL) {
+          Opus.opus_encoder_destroy(this.encoder);
+        }
+        throw new IllegalStateException("Failed to create Opus encoder: " + error.get(0));
+      }
+    }
+
+    final int ctlError = Opus.opus_encoder_ctl(this.encoder, Opus.OPUS_SET_BITRATE(128_000));
+    if(ctlError != Opus.OPUS_OK) {
+      Opus.opus_encoder_destroy(this.encoder);
+      throw new IllegalStateException("Failed to configure Opus encoder bitrate: " + ctlError);
+    }
 
     this.sourceBuffer[0] = new short[XA_ADPCM_BLOCK_SIZE * (3 - this.channels) + EMPTY.length];
     this.sourceBuffer[1] = new short[(XA_ADPCM_BLOCK_SIZE + EMPTY.length) * (this.channels - 1)];
@@ -66,43 +86,48 @@ public class XaTranscoder {
   }
 
   private void transcode(final PathNode node, final Transformations transformations) {
-    final int interleaveMode = node.fullPath.endsWith("3.XA") ? 4 : 16;
-    final int sectorCount = node.data.size() / 0x930;
-    final int channelSectorCount = sectorCount / interleaveMode;
+    try {
+      final int interleaveMode = node.fullPath.endsWith("3.XA") ? 4 : 16;
+      final int sectorCount = node.data.size() / 0x930;
+      final int channelSectorCount = sectorCount / interleaveMode;
 
-    final int skipIndex = Integer.parseInt(node.fullPath, 9, 10, 10);
+      final int skipIndex = Integer.parseInt(node.fullPath, 9, 10, 10);
 
-    final int skip = SKIPS[skipIndex];
+      final int skip = SKIPS[skipIndex];
 
-    for(int track = 1; track < interleaveMode; track++) {
-      if(((skip >> track) & 0x1) == 0) {
-        continue;
-      }
-
-      this.reset();
-
-      this.opusFile = new OpusFile((byte)this.channels, PRE_SKIP, 37_800);
-      this.opusFile.addComment("tracknumber=%d".formatted(track + 1));
-      this.opusFile.addComment("totaltracks=%d".formatted(interleaveMode));
-      this.opusFile.addComment("album=" + node.fullPath);
-
-      for(int sector = 0; sector < channelSectorCount; sector++) {
-        this.processSector(node.data.slice((sector * interleaveMode + track) * 0x930, 0x930));
-
-        if((node.data.readUByte((sector * interleaveMode + track) * 0x930 + 18) >>> 7 & 0x01) == 1) {
-          break;
+      for(int track = 1; track < interleaveMode; track++) {
+        if(((skip >> track) & 0x1) == 0) {
+          continue;
         }
-      }
 
-      // Process partial data
-      if(this.opusInputBufferPosition != 0) {
-        this.encodeOpusData();
-      }
+        this.reset();
 
-      transformations.addNode(node.fullPath + '/' + track + ".opus", new FileData(this.opusFile.toBytes()));
+        this.opusFile = new OpusFile((byte)this.channels, PRE_SKIP, 37_800);
+        this.opusFile.addComment("tracknumber=%d".formatted(track + 1));
+        this.opusFile.addComment("totaltracks=%d".formatted(interleaveMode));
+        this.opusFile.addComment("album=" + node.fullPath);
+
+        for(int sector = 0; sector < channelSectorCount; sector++) {
+          this.processSector(node.data.slice((sector * interleaveMode + track) * 0x930, 0x930));
+
+          if((node.data.readUByte((sector * interleaveMode + track) * 0x930 + 18) >>> 7 & 0x01) == 1) {
+            break;
+          }
+        }
+
+        // Process partial data (zero remaining tail so prior frame samples cannot bleed into the final packet)
+        if(this.opusInputBufferPosition != 0) {
+          for(int i = this.opusInputBufferPosition; i < this.opusInputBuffer.capacity(); i++) {
+            this.opusInputBuffer.put(i, (short)0);
+          }
+          this.encodeOpusData();
+        }
+
+        transformations.addNode(node.fullPath + '/' + track + ".opus", new FileData(this.opusFile.toBytes()));
+      }
+    } finally {
+      Opus.opus_encoder_destroy(this.encoder);
     }
-
-    Opus.opus_encoder_destroy(this.encoder);
   }
 
   private void reset() {
@@ -113,11 +138,16 @@ public class XaTranscoder {
     this.older[1] = 0;
 
     this.opusInputBuffer.clear();
-    this.opusInputBuffer.put(0, new short[PRE_SKIP]);
+    while(this.opusInputBuffer.hasRemaining()) {
+      this.opusInputBuffer.put((short)0);
+    }
     this.opusInputBuffer.clear();
+    this.opusInputBufferPosition = 0;
 
     this.opusOutputBuffer.clear();
-    this.opusOutputBuffer.put(0, new byte[OPUS_OUTPUT_BUFFER_SIZE * this.channels]);
+    while(this.opusOutputBuffer.hasRemaining()) {
+      this.opusOutputBuffer.put((byte)0);
+    }
     this.opusOutputBuffer.clear();
 
     this.interpolationCounter = 160;
@@ -149,7 +179,7 @@ public class XaTranscoder {
   }
 
   private void decodeNibbles(final FileData xaAdPcm, final int position, final int blk, final int nibble, final int lr) {
-    final int shift = 12 - (xaAdPcm.readUByte(position + 4 + blk * 2 + nibble) & 0x0f);
+    final int shift = AdpcmHelper.decodeShift(xaAdPcm.readUByte(position + 4 + blk * 2 + nibble) & 0x0f);
     final int filter = (xaAdPcm.readUByte(position + 4 + blk * 2 + nibble) & 0x30) >> 4;
 
     final int f0 = POSITIVE_XA_ADPCM_TABLE[filter];
@@ -158,7 +188,7 @@ public class XaTranscoder {
     for(int i = 0; i < 28; i++) {
       final int t = signed4bit((byte)(xaAdPcm.readUByte(position + 16 + blk + i * 4) >> nibble * 4 & 0x0f));
       final int s = (t << shift) + (this.old[lr] * f0 + this.older[lr] * f1 + 32) / 64;
-      final short sample = (short)Math.clamp(s, -0x8000, 0x7fff);
+      final short sample = AdpcmHelper.clampSample(s);
 
       this.sourceBuffer[lr][this.sourceBufferPosition + i] = sample;
       this.older[lr] = this.old[lr];
@@ -183,7 +213,8 @@ public class XaTranscoder {
           + interpolationWeights[2] * this.sourceBuffer[channel][samplePosition + 2]
           + interpolationWeights[3] * this.sourceBuffer[channel][samplePosition + 3];
 
-        this.opusInputBuffer.put(this.opusInputBufferPosition++, (short)Math.clamp((int)sample >> 1, -0x8000, 0x7fff));
+        // Intentional -6 dB (>> 1) headroom before Opus encoding to prevent cubic interpolation overshoot and match Fmv.java's XA attenuation.
+        this.opusInputBuffer.put(this.opusInputBufferPosition++, AdpcmHelper.clampSample((int)sample >> 1));
       }
 
       this.interpolationCounter += 63;
@@ -199,6 +230,11 @@ public class XaTranscoder {
   private void encodeOpusData() {
     this.opusOutputBuffer.clear();
     final int encoded = Opus.opus_encode(this.encoder, this.opusInputBuffer, OPUS_FRAME_SIZE, this.opusOutputBuffer);
+    if(encoded < 0) {
+      this.opusInputBuffer.clear();
+      this.opusInputBufferPosition = 0;
+      throw new IllegalStateException("Opus encoding failed: " + encoded);
+    }
 
     final byte[] bytes = new byte[encoded];
     this.opusOutputBuffer.get(bytes, 0, encoded);

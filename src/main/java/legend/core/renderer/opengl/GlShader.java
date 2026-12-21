@@ -2,6 +2,7 @@ package legend.core.renderer.opengl;
 
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import legend.core.renderer.GlCommonBase;
 import legend.core.renderer.Shader;
 import legend.core.renderer.ShaderOptions;
 import legend.core.renderer.ShaderUniformFloat;
@@ -213,12 +214,18 @@ public class GlShader<Options extends ShaderOptions> implements Shader<Options> 
 
   @Override
   public void use() {
+    if(RENDERER.api() instanceof final GlCommonBase base && !base.markProgramActive(this.shader)) {
+      return;
+    }
     glUseProgram(this.shader);
   }
 
   @Override
   public void delete() {
     if(this.shader != -1) {
+      if(RENDERER.api() instanceof final GlCommonBase base) {
+        base.invalidateProgram(this.shader);
+      }
       glDeleteProgram(this.shader);
       this.shader = -1;
     }

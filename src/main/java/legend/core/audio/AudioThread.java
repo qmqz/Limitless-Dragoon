@@ -45,7 +45,7 @@ public final class AudioThread implements Runnable {
 
   private final int nanosPerTick;
   private long audioContext;
-  private long audioDevice;
+  private volatile long audioDevice;
   private final boolean stereo;
   private final int voiceCount;
   private InterpolationPrecision interpolationPrecision;
@@ -56,8 +56,8 @@ public final class AudioThread implements Runnable {
   private FileData pendingXa;
   private final List<AudioSource> sources = new ArrayList<>();
 
-  private boolean running;
-  private boolean paused;
+  private volatile boolean running;
+  private volatile boolean paused;
 
   private ALCapabilities alCapabilities;
   private ALCCapabilities alcCapabilities;
@@ -69,11 +69,12 @@ public final class AudioThread implements Runnable {
   private volatile boolean deviceChanged;
 
   public static List<String> getDevices() {
-    if(ALC.getCapabilities().ALC_ENUMERATE_ALL_EXT) {
-      return ALUtil.getStringList(0, ALC_ALL_DEVICES_SPECIFIER);
-    }
+    final ALCCapabilities caps = ALC.getCapabilities();
+    final List<String> devices = caps != null && caps.ALC_ENUMERATE_ALL_EXT
+      ? ALUtil.getStringList(0, ALC_ALL_DEVICES_SPECIFIER)
+      : ALUtil.getStringList(0, ALC_DEVICE_SPECIFIER);
 
-    return ALUtil.getStringList(0, ALC_DEVICE_SPECIFIER);
+    return devices != null ? devices : List.of();
   }
 
   public AudioThread(final boolean stereo, final int voiceCount, final InterpolationPrecision bitDepth, final PitchResolution pitchResolution, final EffectsOverTimeGranularity granularity) {
@@ -89,13 +90,17 @@ public final class AudioThread implements Runnable {
     this.initInternal();
     this.addDefaultSources();
 
-    this.defaultDevice = alcGetString(0, ALC_DEFAULT_ALL_DEVICES_SPECIFIER);
+    final ALCCapabilities caps = ALC.getCapabilities();
+    final boolean hasEnumerateAll = caps != null && caps.ALC_ENUMERATE_ALL_EXT;
+    this.defaultDevice = hasEnumerateAll ? alcGetString(0, ALC_DEFAULT_ALL_DEVICES_SPECIFIER) : null;
 
     // Poll for default device change
     this.scheduler.scheduleAtFixedRate(() -> {
-      alcGetString(0, ALC_ALL_DEVICES_SPECIFIER); // refresh the list
+      if(hasEnumerateAll) {
+        alcGetString(0, ALC_ALL_DEVICES_SPECIFIER); // refresh the list
+      }
 
-      final String currentDefault = alcGetString(0, ALC_DEFAULT_ALL_DEVICES_SPECIFIER);
+      final String currentDefault = hasEnumerateAll ? alcGetString(0, ALC_DEFAULT_ALL_DEVICES_SPECIFIER) : null;
       final boolean defaultDeviceChanged = currentDefault != null && !currentDefault.equals(this.defaultDevice);
 
       synchronized(this) {
@@ -157,7 +162,9 @@ public final class AudioThread implements Runnable {
       if(this.audioContext == 0) {
         LOGGER.error("Failed to create audio context: %#x", alcGetError(this.audioDevice));
         this.destroyInternal();
-        this.paused = true;
+        synchronized(this) {
+          this.paused = true;
+        }
         return;
       }
 
@@ -181,7 +188,9 @@ public final class AudioThread implements Runnable {
 
     LOGGER.warn("Device does not support OpenAL10. Retrying audio initialization.");
     this.destroyInternal();
-    this.paused = true;
+    synchronized(this) {
+      this.paused = true;
+    }
   }
 
   public void destroy() {
@@ -196,6 +205,7 @@ public final class AudioThread implements Runnable {
         return;
       }
 
+      this.paused = false;
       this.running = false;
       this.xaPlayer.unloadOpusFile();
       this.notify();
@@ -216,6 +226,7 @@ public final class AudioThread implements Runnable {
     }
 
     if(this.audioContext != 0) {
+      alcMakeContextCurrent(0);
       alcDestroyContext(this.audioContext);
       this.audioContext = 0;
     }
@@ -223,8 +234,11 @@ public final class AudioThread implements Runnable {
     if(this.audioDevice != 0) {
       alcCloseDevice(this.audioDevice);
       this.audioDevice = 0;
+    }
 
+    if(this.tmp != null) {
       memFree(this.tmp);
+      this.tmp = null;
     }
   }
 
@@ -232,7 +246,7 @@ public final class AudioThread implements Runnable {
     final String currentDevice = CONFIG.getConfig(CoreMod.AUDIO_DEVICE_CONFIG.get());
     final List<String> devices = getDevices();
 
-    if(devices.contains(currentDevice)) {
+    if(currentDevice != null && devices.contains(currentDevice)) {
       LOGGER.info(AUDIO_THREAD_MARKER, "Using selected audio device %s", currentDevice);
       this.audioDevice = alcOpenDevice(currentDevice);
     } else if(this.defaultDevice != null) {
@@ -280,7 +294,9 @@ public final class AudioThread implements Runnable {
 
   @Override
   public void run() {
-    this.running = true;
+    synchronized(this) {
+      this.running = true;
+    }
 
     while(this.running) {
       final long time = System.nanoTime();
@@ -288,7 +304,7 @@ public final class AudioThread implements Runnable {
       boolean canBuffer = false;
 
       synchronized(this) {
-        while(this.paused && !this.deviceChanged) {
+        while(this.paused && !this.deviceChanged && this.running) {
           try {
             this.wait();
           } catch(final InterruptedException ignored) { }
@@ -318,7 +334,7 @@ public final class AudioThread implements Runnable {
           }
         }
 
-        if(this.alcCapabilities.ALC_EXT_disconnect) {
+        if(this.alcCapabilities != null && this.alcCapabilities.ALC_EXT_disconnect && this.tmp != null) {
           alcGetIntegerv(this.audioDevice, ALC_CONNECTED, this.tmp);
           final int connected = this.tmp.get(0);
 
@@ -348,7 +364,7 @@ public final class AudioThread implements Runnable {
         }
       }
 
-      if(!this.sequencer.canBuffer()) {
+      if(!canBuffer) {
         final long interval = System.nanoTime() - time;
         final int toSleep = (int)(Math.max(0, this.nanosPerTick - interval) / 1_000_000);
         DebugHelper.sleep(toSleep);
@@ -363,10 +379,9 @@ public final class AudioThread implements Runnable {
   }
 
   public void stop() {
-    this.paused = false;
-    this.running = false;
-
     synchronized(this) {
+      this.paused = false;
+      this.running = false;
       this.pendingXa = null;
       this.notify();
     }

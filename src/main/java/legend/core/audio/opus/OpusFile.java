@@ -28,11 +28,12 @@ public final class OpusFile {
   }
 
   public void addOpusSegment(final byte[] data) {
-    if(this.pages.getLast().isFull()) {
-      this.pages.add(new OggPage((byte)0x0, this.pages.getLast().getGranulePosition(), this.serialNumber, this.pages.size(), 50));
+    final OggPage last = this.pages.getLast();
+    if(last.isFull() || (!last.isEmpty() && !last.canFit(data.length))) {
+      this.pages.add(new OggPage((byte)0x0, last.getGranulePosition(), this.serialNumber, this.pages.size(), 50));
     }
 
-   this.pages.getLast().addAudioSegment(data);
+    this.pages.getLast().addAudioSegment(data);
   }
 
   public void addComment(final String comment) {
@@ -40,13 +41,15 @@ public final class OpusFile {
   }
 
   public byte[] toBytes() {
-    this.pages.get(1).addDataSegment(this.opusTags.toBytes());
-    this.pages.getLast().setEndOfStream();
-
     final ByteArrayOutputStream bos = new ByteArrayOutputStream();
+    final OggPage commentsPage = new OggPage((byte)0x00, 0, this.serialNumber, 1, 255);
+    commentsPage.addDataSegment(this.opusTags.toBytes());
 
-    for(final OggPage page : this.pages) {
-      bos.writeBytes(page.toBytes());
+    int sequenceNumber = 0;
+    for(int i = 0; i < this.pages.size(); i++) {
+      final OggPage page = i == 1 ? commentsPage : this.pages.get(i);
+      final boolean isLast = i == this.pages.size() - 1;
+      sequenceNumber = page.writeTo(bos, sequenceNumber, isLast);
     }
 
     return bos.toByteArray();

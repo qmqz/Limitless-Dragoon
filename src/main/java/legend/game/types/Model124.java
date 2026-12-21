@@ -150,8 +150,10 @@ public class Model124 {
     this.animationState_9c = other.animationState_9c;
     this.uvAdjustments_9d = other.uvAdjustments_9d;
     this.remainingFrames_9e = other.remainingFrames_9e;
+    this.subFrameIndex = other.subFrameIndex;
     this.zOffset_a0 = other.zOffset_a0;
     this.disableInterpolation_a2 = other.disableInterpolation_a2;
+    this.interpolationScale = other.interpolationScale;
     this.ub_a3 = other.ub_a3;
     this.clutAnimations_a4 = other.clutAnimations_a4;
     this.ptr_a8 = other.ptr_a8;
@@ -165,6 +167,7 @@ public class Model124 {
     this.tpage_108 = other.tpage_108;
     this.shadowSize_10c.set(other.shadowSize_10c);
     this.shadowOffset_118.set(other.shadowOffset_118);
+    this.usePs1Depth = other.usePs1Depth;
   }
 
   public void deleteModelParts() {

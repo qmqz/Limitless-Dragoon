@@ -179,10 +179,18 @@ public class BattleCamera {
     if(a5 == 0) {
       //LAB_800d4854
       this.viewpointTicksRemaining_d0 = ticks;
-      this.stepX_b0 = (x - this.viewpointBaseTranslation_94.x) / ticks;
-      this.stepY_bc = (y - this.viewpointBaseTranslation_94.y) / ticks;
-      this.stepZ_c8 = (z - this.viewpointBaseTranslation_94.z) / ticks;
-    } else assert a5 != 1 : "Undefined t0/t1";
+      this.stepX_b0 = MathHelper.safeDiv(x - this.viewpointBaseTranslation_94.x, ticks);
+      this.stepY_bc = MathHelper.safeDiv(y - this.viewpointBaseTranslation_94.y, ticks);
+      this.stepZ_c8 = MathHelper.safeDiv(z - this.viewpointBaseTranslation_94.z, ticks);
+    } else if(a5 == 1) {
+      LOGGER.warn(CAMERA, "Undefined a5=1 mode in moveViewpointFromScriptTranslation; snapping to target");
+      this.viewpointBaseTranslation_94.set(x, y, z);
+      this.setViewpoint(x, y, z);
+      this.viewpointTicksRemaining_d0 = 0;
+      this.stepX_b0 = 0.0f;
+      this.stepY_bc = 0.0f;
+      this.stepZ_c8 = 0.0f;
+    }
 
     //LAB_800d492c
     //LAB_800d4934
@@ -212,7 +220,7 @@ public class BattleCamera {
       final float x2 = this.calculateDifference(0, this.viewpointAngleX_ac, x, stepType & 3);
       final float y2 = this.calculateDifference(1, this.viewpointAngleY_b8, y, stepType >> 2 & 3);
       final float z2 = this.calculateDifference(2, this.viewpointDeltaMagnitude_a0, z, 0);
-      this.viewpointTicksRemaining_d0 = (int)(Math.sqrt(x2 * x2 + y2 * y2 + z2 * z2) / ticks);
+      this.viewpointTicksRemaining_d0 = (int)MathHelper.safeDiv(Math.sqrt(x2 * x2 + y2 * y2 + z2 * z2), ticks);
       this.stepX_b0 = this.calculateStep(0, this.viewpointAngleX_ac, x, this.viewpointTicksRemaining_d0, stepType & 3);
       this.stepY_bc = this.calculateStep(1, this.viewpointAngleY_b8, y, this.viewpointTicksRemaining_d0, stepType >> 2 & 3);
       this.stepZ_c8 = this.calculateStep(2, this.viewpointDeltaMagnitude_a0, z, this.viewpointTicksRemaining_d0, 0);
@@ -237,10 +245,17 @@ public class BattleCamera {
     if(a5 == 0) {
       //LAB_800d4c5c
       this.viewpointTicksRemaining_d0 = ticks;
-      this.stepX_b0 = (x - this.viewpointBaseTranslation_94.x) / ticks;
-      this.stepY_bc = (y - this.viewpointBaseTranslation_94.y) / ticks;
-      this.stepZ_c8 = (z - this.viewpointBaseTranslation_94.z) / ticks;
-    } else assert a5 != 1 : "Undefined s3/s5";
+      this.stepX_b0 = MathHelper.safeDiv(x - this.viewpointBaseTranslation_94.x, ticks);
+      this.stepY_bc = MathHelper.safeDiv(y - this.viewpointBaseTranslation_94.y, ticks);
+      this.stepZ_c8 = MathHelper.safeDiv(z - this.viewpointBaseTranslation_94.z, ticks);
+    } else if(a5 == 1) {
+      LOGGER.warn(CAMERA, "Undefined a5=1 mode in FUN_800d4bac; snapping to target");
+      this.viewpointBaseTranslation_94.set(x, y, z);
+      this.viewpointTicksRemaining_d0 = 0;
+      this.stepX_b0 = 0.0f;
+      this.stepY_bc = 0.0f;
+      this.stepZ_c8 = 0.0f;
+    }
 
     //LAB_800d4d34
     //LAB_800d4d3c
@@ -270,7 +285,7 @@ public class BattleCamera {
       final float x2 = this.calculateDifference(0, this.viewpointAngleX_ac, x, stepType & 3);
       final float y2 = this.calculateDifference(1, this.viewpointAngleY_b8, y, stepType >> 2 & 3);
       final float z2 = this.calculateDifference(2, this.viewpointDeltaMagnitude_a0, z, 0);
-      this.viewpointTicksRemaining_d0 = (int)(Math.sqrt(x2 * x2 + y2 * y2 + z2 * z2) / ticks);
+      this.viewpointTicksRemaining_d0 = (int)MathHelper.safeDiv(Math.sqrt(x2 * x2 + y2 * y2 + z2 * z2), ticks);
       this.stepX_b0 = this.calculateStep(0, this.viewpointAngleX_ac, x, this.viewpointTicksRemaining_d0, stepType & 3);
       this.stepY_bc = this.calculateStep(1, this.viewpointAngleY_b8, y, this.viewpointTicksRemaining_d0, stepType >> 2 & 3);
       this.stepZ_c8 = this.calculateStep(2, this.viewpointDeltaMagnitude_a0, z, this.viewpointTicksRemaining_d0, 0);
@@ -311,7 +326,7 @@ public class BattleCamera {
       final float x2 = x - this.viewpointBaseTranslation_94.x;
       final float y2 = y - this.viewpointBaseTranslation_94.y;
       final float z2 = z - this.viewpointBaseTranslation_94.z;
-      final float v0 = Math.sqrt(z2 * z2 + y2 * y2 + x2 * x2) / ticks;
+      final float v0 = MathHelper.safeDiv(Math.sqrt(z2 * z2 + y2 * y2 + x2 * x2), ticks);
       this.viewpointTicksRemaining_d0 = (int)v0;
 
       if(v0 != 0) {
@@ -354,7 +369,7 @@ public class BattleCamera {
       final float x2 = this.calculateDifference(0, this.viewpointAngleX_ac, x, stepType & 3);
       final float y2 = this.calculateDifference(1, this.viewpointAngleY_b8, y, stepType >> 2 & 3);
       final float z2 = this.calculateDifference(2, this.viewpointDeltaMagnitude_a0, z, 0);
-      this.viewpointTicksRemaining_d0 = (int)(Math.sqrt(x2 * x2 + y2 * y2 + z2 * z2) / ticks);
+      this.viewpointTicksRemaining_d0 = (int)MathHelper.safeDiv(Math.sqrt(x2 * x2 + y2 * y2 + z2 * z2), ticks);
       this.stepX_b0 = this.calculateStep(0, this.viewpointAngleX_ac, x, this.viewpointTicksRemaining_d0, stepType & 3);
       this.stepY_bc = this.calculateStep(1, this.viewpointAngleY_b8, y, this.viewpointTicksRemaining_d0, stepType >> 2 & 3);
       this.stepZ_c8 = this.calculateStep(2, this.viewpointDeltaMagnitude_a0, z, this.viewpointTicksRemaining_d0, 0);
@@ -377,8 +392,8 @@ public class BattleCamera {
     final float dz = z - this.rview2_00.viewpoint_00.z;
     this.vec_d4.z = Math.sqrt(dx * dx + dy * dy + dz * dz);
     this.vec_d4.x = MathHelper.floorMod(MathHelper.atan2(dz, dx), MathHelper.TWO_PI);
-    final float ticks = this.vec_d4.z * 2.0f / (finalStepZ + initialStepZ);
-    final float zAccel = (finalStepZ - initialStepZ) / ticks;
+    final float ticks = MathHelper.safeDiv(this.vec_d4.z * 2.0f, finalStepZ + initialStepZ);
+    final float zAccel = MathHelper.safeDiv(finalStepZ - initialStepZ, ticks);
     this.vec_d4.y = MathHelper.floorMod(MathHelper.atan2(dy, Math.sqrt(dx * dx + dz * dz)), MathHelper.TWO_PI);
     this.stepZ_a4 = initialStepZ;
     this.viewpointTargetTranslation_e8.set(x, y, z);
@@ -410,7 +425,7 @@ public class BattleCamera {
     //LAB_800d6030
     //LAB_800d6038
     this.stepZ_a4 = initialStepZ.get();
-    this.stepZAcceleration_b4 = (finalStepZ.get() - initialStepZ.get()) / this.viewpointTicksRemaining_d0;
+    this.stepZAcceleration_b4 = MathHelper.safeDiv(finalStepZ.get() - initialStepZ.get(), this.viewpointTicksRemaining_d0);
     this.viewpointTargetTranslation_e8.set(x, y, z);
     this.flags_11c |= UPDATE_VIEWPOINT;
     this.viewpointCallbackIndex_120 = 16;
@@ -441,8 +456,8 @@ public class BattleCamera {
     //LAB_800d6240
     this.stepZ_e0 = finalStepZ.get();
     this.viewpointTargetTranslation_e8.set(x, y, z);
-    this.stepZAcceleration_e4 = (initialStepZ.get() - finalStepZ.get()) / this.viewpointTicksRemaining_d0;
-    this.stepZ_a4 = this.calculateDifference(2, this.viewpointDeltaMagnitude_a0, z, 0) / this.viewpointTicksRemaining_d0;
+    this.stepZAcceleration_e4 = MathHelper.safeDiv(initialStepZ.get() - finalStepZ.get(), this.viewpointTicksRemaining_d0);
+    this.stepZ_a4 = MathHelper.safeDiv(this.calculateDifference(2, this.viewpointDeltaMagnitude_a0, z, 0), this.viewpointTicksRemaining_d0);
     this.flags_11c |= UPDATE_VIEWPOINT;
     this.viewpointCallbackIndex_120 = 17;
   }
@@ -469,7 +484,7 @@ public class BattleCamera {
     this.setInitialAndFinalCameraVelocities(stepSmoothingMode, stepZ, this.vec_d4.z, ticks, initialStepZ, finalStepZ);
     this.viewpointTargetTranslation_e8.set(x, y, z);
     this.stepZ_a4 = initialStepZ.get();
-    this.stepZAcceleration_b4 = (finalStepZ.get() - initialStepZ.get()) / this.viewpointTicksRemaining_d0;
+    this.stepZAcceleration_b4 = MathHelper.safeDiv(finalStepZ.get() - initialStepZ.get(), this.viewpointTicksRemaining_d0);
     this.flags_11c |= UPDATE_VIEWPOINT;
     this.viewpointCallbackIndex_120 = 20;
   }
@@ -499,8 +514,8 @@ public class BattleCamera {
     //LAB_800d6674
     this.stepZ_e0 = initialStepZ.get();
     this.viewpointTargetTranslation_e8.set(x, y, z);
-    this.stepZAcceleration_e4 = (finalStepZ.get() - initialStepZ.get()) / this.viewpointTicksRemaining_d0;
-    this.stepZ_a4 = this.calculateDifference(2, this.viewpointDeltaMagnitude_a0, z, 0) / this.viewpointTicksRemaining_d0;
+    this.stepZAcceleration_e4 = MathHelper.safeDiv(finalStepZ.get() - initialStepZ.get(), this.viewpointTicksRemaining_d0);
+    this.stepZ_a4 = MathHelper.safeDiv(this.calculateDifference(2, this.viewpointDeltaMagnitude_a0, z, 0), this.viewpointTicksRemaining_d0);
     this.flags_11c |= UPDATE_VIEWPOINT;
     this.viewpointCallbackIndex_120 = 21;
   }
@@ -532,7 +547,7 @@ public class BattleCamera {
     //LAB_800d68e8
     this.stepZ_a4 = initialStepZ.get();
     this.viewpointTargetTranslation_e8.set(x, y, z);
-    this.stepZAcceleration_b4 = (finalStepZ.get() - initialStepZ.get()) / this.viewpointTicksRemaining_d0;
+    this.stepZAcceleration_b4 = MathHelper.safeDiv(finalStepZ.get() - initialStepZ.get(), this.viewpointTicksRemaining_d0);
     this.flags_11c |= UPDATE_VIEWPOINT;
     this.viewpointCallbackIndex_120 = 22;
   }
@@ -562,8 +577,8 @@ public class BattleCamera {
     //LAB_800d6af8
     this.stepZ_e0 = initialStepZ.get();
     this.viewpointTargetTranslation_e8.set(x, y, z);
-    this.stepZAcceleration_e4 = (finalStepZ.get() - initialStepZ.get()) / this.viewpointTicksRemaining_d0;
-    this.stepZ_a4 = this.calculateDifference(2, this.viewpointDeltaMagnitude_a0, z, 0) / this.viewpointTicksRemaining_d0;
+    this.stepZAcceleration_e4 = MathHelper.safeDiv(finalStepZ.get() - initialStepZ.get(), this.viewpointTicksRemaining_d0);
+    this.stepZ_a4 = MathHelper.safeDiv(this.calculateDifference(2, this.viewpointDeltaMagnitude_a0, z, 0), this.viewpointTicksRemaining_d0);
     this.flags_11c |= UPDATE_VIEWPOINT;
     this.viewpointCallbackIndex_120 = 23;
   }
@@ -592,7 +607,13 @@ public class BattleCamera {
         this.stepZ_54 = -1;
       }
     } else if(a5 == 1) {
-      throw new RuntimeException("t0/t1 undefined");
+      LOGGER.warn(CAMERA, "Undefined a5=1 mode in moveRefpointFromScriptTranslation; snapping to target");
+      this.refpointBaseTranslation_20.set(x, y, z);
+      this.setRefpoint(x, y, z);
+      this.refpointTicksRemaining_5c = 0;
+      this.stepX_3c = 0.0f;
+      this.stepY_48 = 0.0f;
+      this.stepZ_54 = 0.0f;
     }
 
     //LAB_800d6cdc
@@ -623,7 +644,7 @@ public class BattleCamera {
       final float x2 = this.calculateDifference(0, this.refpointAngleX_38, x, stepType & 3);
       final float y2 = this.calculateDifference(1, this.refpointAngleY_44, y, stepType >> 2 & 3);
       final float z2 = this.calculateDifference(2, this.refpointDeltaMagnitude_2c, z, 0);
-      this.refpointTicksRemaining_5c = (int)(Math.sqrt(x2 * x2 + y2 * y2 + z2 * z2) / ticks);
+      this.refpointTicksRemaining_5c = (int)MathHelper.safeDiv(Math.sqrt(x2 * x2 + y2 * y2 + z2 * z2), ticks);
       this.stepX_3c = this.calculateStep(0, this.refpointAngleX_38, x, this.refpointTicksRemaining_5c, stepType & 3);
       this.stepY_48 = this.calculateStep(1, this.refpointAngleY_44, y, this.refpointTicksRemaining_5c, stepType >> 2 & 3);
       this.stepZ_54 = this.calculateStep(2, this.refpointDeltaMagnitude_2c, z, this.refpointTicksRemaining_5c, 0);
@@ -648,11 +669,16 @@ public class BattleCamera {
     if(a5 == 0) {
       //LAB_800d7008
       this.refpointTicksRemaining_5c = ticks;
-      this.stepX_3c = (x - this.refpointBaseTranslation_20.x) / ticks;
-      this.stepY_48 = (y - this.refpointBaseTranslation_20.y) / ticks;
-      this.stepZ_54 = (z - this.refpointBaseTranslation_20.z) / ticks;
+      this.stepX_3c = MathHelper.safeDiv(x - this.refpointBaseTranslation_20.x, ticks);
+      this.stepY_48 = MathHelper.safeDiv(y - this.refpointBaseTranslation_20.y, ticks);
+      this.stepZ_54 = MathHelper.safeDiv(z - this.refpointBaseTranslation_20.z, ticks);
     } else if(a5 == 1) {
-      throw new RuntimeException("Broken code");
+      LOGGER.warn(CAMERA, "Undefined a5=1 mode in FUN_800d6f58; snapping to target");
+      this.refpointBaseTranslation_20.set(x, y, z);
+      this.refpointTicksRemaining_5c = 0;
+      this.stepX_3c = 0.0f;
+      this.stepY_48 = 0.0f;
+      this.stepZ_54 = 0.0f;
     }
 
     //LAB_800d70e0
@@ -683,7 +709,7 @@ public class BattleCamera {
       final float x2 = this.calculateDifference(0, this.refpointAngleX_38, x, stepType & 3);
       final float y2 = this.calculateDifference(1, this.refpointAngleY_44, y, stepType >> 2 & 3);
       final float z2 = this.calculateDifference(2, this.refpointDeltaMagnitude_2c, z, 0);
-      this.refpointTicksRemaining_5c = (int)(Math.sqrt(x2 * x2 + y2 * y2 + z2 * z2) / ticks);
+      this.refpointTicksRemaining_5c = (int)MathHelper.safeDiv(Math.sqrt(x2 * x2 + y2 * y2 + z2 * z2), ticks);
       this.stepX_3c = this.calculateStep(0, this.refpointAngleX_38, x, this.refpointTicksRemaining_5c, stepType & 3);
       this.stepY_48 = this.calculateStep(1, this.refpointAngleY_44, y, this.refpointTicksRemaining_5c, stepType >> 2 & 3);
       this.stepZ_54 = this.calculateStep(2, this.refpointDeltaMagnitude_2c, z, this.refpointTicksRemaining_5c, 0);
@@ -713,7 +739,12 @@ public class BattleCamera {
       this.stepY_48 = MathHelper.safeDiv(y - this.refpointBaseTranslation_20.y, ticks);
       this.stepZ_54 = MathHelper.safeDiv(z - this.refpointBaseTranslation_20.z, ticks);
     } else if(a5 == 1) {
-      throw new RuntimeException("Undefined s5/s6");
+      LOGGER.warn(CAMERA, "Undefined a5=1 mode in moveRefpointFromScriptTranslationRelativeToObject; snapping to target");
+      this.refpointBaseTranslation_20.set(x, y, z);
+      this.refpointTicksRemaining_5c = 0;
+      this.stepX_3c = 0.0f;
+      this.stepY_48 = 0.0f;
+      this.stepZ_54 = 0.0f;
     }
 
     //LAB_800d74fc
@@ -745,7 +776,7 @@ public class BattleCamera {
       final float x2 = this.calculateDifference(0, this.refpointAngleX_38, x, stepType & 3);
       final float y2 = this.calculateDifference(1, this.refpointAngleY_44, y, stepType >> 2 & 3);
       final float z2 = this.calculateDifference(2, this.refpointDeltaMagnitude_2c, z, 0);
-      this.refpointTicksRemaining_5c = (int)(Math.sqrt(x2 * x2 + y2 * y2 + z2 * z2) / ticks);
+      this.refpointTicksRemaining_5c = (int)MathHelper.safeDiv(Math.sqrt(x2 * x2 + y2 * y2 + z2 * z2), ticks);
       this.stepX_3c = this.calculateStep(0, this.refpointAngleX_38, x, this.refpointTicksRemaining_5c, stepType & 3);
       this.stepY_48 = this.calculateStep(1, this.refpointAngleY_44, y, this.refpointTicksRemaining_5c, stepType >> 2 & 3);
       this.stepZ_54 = this.calculateStep(2, this.refpointDeltaMagnitude_2c, z, this.refpointTicksRemaining_5c, 0);
@@ -773,7 +804,7 @@ public class BattleCamera {
     this.refpointTargetTranslation_74.set(x, y, z);
     this.flags_11c |= UPDATE_REFPOINT;
     this.refpointCallbackIndex_121 = 16;
-    this.refpointTicksRemaining_5c = (int)(this.vec_60.z * 2.0f / (finalStepZ + initialStepZ));
+    this.refpointTicksRemaining_5c = (int)MathHelper.safeDiv(this.vec_60.z * 2.0f, finalStepZ + initialStepZ);
 
     if(this.refpointTicksRemaining_5c > 0) {
       this.stepZAcceleration_40 = (finalStepZ - initialStepZ) / this.refpointTicksRemaining_5c;
@@ -799,7 +830,7 @@ public class BattleCamera {
     this.vec_60.z = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
     this.stepZ_6c = initialStepZ;
     this.refpointTargetTranslation_74.set(x, y, z);
-    this.refpointTicksRemaining_5c = (int)(this.vec_60.z * 2.0f / (finalStepZ + initialStepZ));
+    this.refpointTicksRemaining_5c = (int)MathHelper.safeDiv(this.vec_60.z * 2.0f, finalStepZ + initialStepZ);
     this.refpointCallbackIndex_121 = 17;
     this.flags_11c |= UPDATE_REFPOINT;
 
@@ -832,7 +863,7 @@ public class BattleCamera {
     this.refpointTargetTranslation_74.set(x, y, z);
     this.flags_11c |= UPDATE_REFPOINT;
     this.refpointCallbackIndex_121 = 18;
-    this.refpointTicksRemaining_5c = (int)(this.vec_60.z * 2.0f / (finalStepZ + initialStepZ));
+    this.refpointTicksRemaining_5c = (int)MathHelper.safeDiv(this.vec_60.z * 2.0f, finalStepZ + initialStepZ);
 
     if(this.refpointTicksRemaining_5c > 0) {
       this.stepZAcceleration_40 = (finalStepZ - initialStepZ) / this.refpointTicksRemaining_5c;
@@ -856,7 +887,7 @@ public class BattleCamera {
     this.vec_60.x = MathHelper.floorMod(MathHelper.atan2(deltaY, deltaX), MathHelper.TWO_PI);
     this.vec_60.y = 0.0f;
     this.vec_60.z = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-    this.refpointTicksRemaining_5c = (int)(this.vec_60.z * 2.0f / (finalStepZ + initialStepZ));
+    this.refpointTicksRemaining_5c = (int)MathHelper.safeDiv(this.vec_60.z * 2.0f, finalStepZ + initialStepZ);
     this.stepZ_6c = initialStepZ;
     this.refpointTargetTranslation_74.set(x, y, z);
     this.flags_11c |= UPDATE_REFPOINT;
@@ -889,7 +920,7 @@ public class BattleCamera {
     final FloatRef finalStepZ = new FloatRef();
     this.setInitialAndFinalCameraVelocities(stepSmoothingMode, stepZ, this.vec_60.z, this.refpointTicksRemaining_5c, initialStepZ, finalStepZ);
     this.stepZ_30 = initialStepZ.get();
-    this.stepZAcceleration_40 = (finalStepZ.get() - initialStepZ.get()) / this.refpointTicksRemaining_5c;
+    this.stepZAcceleration_40 = MathHelper.safeDiv(finalStepZ.get() - initialStepZ.get(), this.refpointTicksRemaining_5c);
     this.refpointTargetTranslation_74.set(x, y, z);
     this.flags_11c |= UPDATE_REFPOINT;
     this.refpointCallbackIndex_121 = 16;
@@ -915,11 +946,11 @@ public class BattleCamera {
     final FloatRef finalStepZ = new FloatRef();
     this.setInitialAndFinalCameraVelocities(stepSmoothingMode, stepZ, this.vec_60.z, ticks, initialStepZ, finalStepZ);
     this.stepZ_6c = initialStepZ.get();
-    this.stepZAcceleration_70 = (finalStepZ.get() - initialStepZ.get()) / this.refpointTicksRemaining_5c;
+    this.stepZAcceleration_70 = MathHelper.safeDiv(finalStepZ.get() - initialStepZ.get(), this.refpointTicksRemaining_5c);
     this.refpointTargetTranslation_74.set(x, y, z);
     this.flags_11c |= UPDATE_REFPOINT;
     this.refpointCallbackIndex_121 = 17;
-    this.stepZ_30 = this.calculateDifference(2, this.refpointDeltaMagnitude_2c, z, 0) / this.refpointTicksRemaining_5c;
+    this.stepZ_30 = MathHelper.safeDiv(this.calculateDifference(2, this.refpointDeltaMagnitude_2c, z, 0), this.refpointTicksRemaining_5c);
   }
 
   /**
@@ -943,7 +974,7 @@ public class BattleCamera {
     final FloatRef finalStepZ = new FloatRef();
     this.setInitialAndFinalCameraVelocities(stepSmoothingMode, stepZ, this.vec_60.z, ticks, initialStepZ, finalStepZ);
     this.stepZ_30 = initialStepZ.get();
-    this.stepZAcceleration_40 = (finalStepZ.get() - initialStepZ.get()) / this.refpointTicksRemaining_5c;
+    this.stepZAcceleration_40 = MathHelper.safeDiv(finalStepZ.get() - initialStepZ.get(), this.refpointTicksRemaining_5c);
     this.refpointTargetTranslation_74.set(x, y, z);
     this.flags_11c |= UPDATE_REFPOINT;
     this.refpointCallbackIndex_121 = 18;
@@ -968,9 +999,9 @@ public class BattleCamera {
     final FloatRef initialStepZ = new FloatRef();
     final FloatRef finalStepZ = new FloatRef();
     this.setInitialAndFinalCameraVelocities(stepSmoothingMode, stepZ, this.vec_60.z, ticks, initialStepZ, finalStepZ);
-    this.stepZ_30 = this.calculateDifference(2, this.refpointDeltaMagnitude_2c, z, 0) / this.refpointTicksRemaining_5c;
+    this.stepZ_30 = MathHelper.safeDiv(this.calculateDifference(2, this.refpointDeltaMagnitude_2c, z, 0), this.refpointTicksRemaining_5c);
     this.stepZ_6c = initialStepZ.get();
-    this.stepZAcceleration_70 = (finalStepZ.get() - initialStepZ.get()) / this.refpointTicksRemaining_5c;
+    this.stepZAcceleration_70 = MathHelper.safeDiv(finalStepZ.get() - initialStepZ.get(), this.refpointTicksRemaining_5c);
     this.refpointTargetTranslation_74.set(x, y, z);
     this.flags_11c |= UPDATE_REFPOINT;
     this.refpointCallbackIndex_121 = 19;
@@ -999,7 +1030,7 @@ public class BattleCamera {
     this.setInitialAndFinalCameraVelocities(stepSmoothingMode, stepZ, this.vec_60.z, ticks, initialStepZ, finalStepZ);
     this.refpointTargetTranslation_74.set(x, y, z);
     this.stepZ_30 = initialStepZ.get();
-    this.stepZAcceleration_40 = (finalStepZ.get() - initialStepZ.get()) / this.refpointTicksRemaining_5c;
+    this.stepZAcceleration_40 = MathHelper.safeDiv(finalStepZ.get() - initialStepZ.get(), this.refpointTicksRemaining_5c);
     this.flags_11c |= UPDATE_REFPOINT;
     this.refpointCallbackIndex_121 = 22;
   }
@@ -1024,10 +1055,10 @@ public class BattleCamera {
     final FloatRef initialStepZ = new FloatRef();
     final FloatRef finalStepZ = new FloatRef();
     this.setInitialAndFinalCameraVelocities(stepSmoothingMode, stepZ, this.vec_60.z, ticks, initialStepZ, finalStepZ);
-    this.stepZ_30 = this.calculateDifference(2, this.refpointDeltaMagnitude_2c, z, 0) / this.refpointTicksRemaining_5c;
+    this.stepZ_30 = MathHelper.safeDiv(this.calculateDifference(2, this.refpointDeltaMagnitude_2c, z, 0), this.refpointTicksRemaining_5c);
     this.refpointTargetTranslation_74.set(x, y, z);
     this.stepZ_6c = initialStepZ.get();
-    this.stepZAcceleration_70 = (finalStepZ.get() - initialStepZ.get()) / this.refpointTicksRemaining_5c;
+    this.stepZAcceleration_70 = MathHelper.safeDiv(finalStepZ.get() - initialStepZ.get(), this.refpointTicksRemaining_5c);
     this.flags_11c |= UPDATE_REFPOINT;
     this.refpointCallbackIndex_121 = 23;
   }
@@ -1153,7 +1184,7 @@ public class BattleCamera {
     this.viewpointBaseTranslation_94.y += this.stepY_bc;
     this.viewpointBaseTranslation_94.z += this.stepZ_c8;
 
-    final Vector3f pos = this.viewpointBobj_f4.getPosition();
+    final Vector3f pos = this.viewpointBobj_f4 != null ? this.viewpointBobj_f4.getPosition() : ZERO;
 
     this.setViewpoint(
       pos.x + this.viewpointBaseTranslation_94.x,
@@ -1175,7 +1206,7 @@ public class BattleCamera {
     this.viewpointAngleY_b8 += this.stepY_bc;
     this.viewpointDeltaMagnitude_a0 += this.stepZ_c8;
     final Vector3f v1 = new Vector3f(this.viewpointAngleX_ac, this.viewpointAngleY_b8, this.viewpointDeltaMagnitude_a0);
-    this.FUN_800dcc94(this.viewpointBobj_f4.getPosition(), v1);
+    this.FUN_800dcc94(this.viewpointBobj_f4 != null ? this.viewpointBobj_f4.getPosition() : ZERO, v1);
     this.setViewpoint(v1.x, v1.y, v1.z);
 
     this.viewpointTicksRemaining_d0--;
@@ -1298,7 +1329,7 @@ public class BattleCamera {
     this.viewpointBaseTranslation_94.y = this.viewpointTargetTranslation_e8.y - this.temp2_800faba8.x;
     this.viewpointBaseTranslation_94.z = this.viewpointTargetTranslation_e8.z + this.temp2_800faba8.y;
 
-    final Vector3f pos = this.viewpointBobj_f4.getPosition();
+    final Vector3f pos = this.viewpointBobj_f4 != null ? this.viewpointBobj_f4.getPosition() : ZERO;
     this.setViewpoint(pos.x + this.viewpointBaseTranslation_94.x, pos.y + this.viewpointBaseTranslation_94.y, pos.z + this.viewpointBaseTranslation_94.z);
 
     this.viewpointTicksRemaining_d0--;
@@ -1309,7 +1340,10 @@ public class BattleCamera {
     //LAB_800d9bb8
   }
 
-  /** TODO I might have messed this up */
+  /**
+   * Note: {@code ref.y = ref.z + ...} is intentional — {@link #FUN_800dcc94} swizzles axes so
+   * {@code ref.z} holds the vertical deltaY component (while {@code ref.y} is 0 when {@code vec_d4.y == 0}).
+   */
   @Method(0x800d9bd4L)
   public void FUN_800d9bd4() {
     final Vector3f ref = new Vector3f(this.vec_d4);
@@ -1319,7 +1353,7 @@ public class BattleCamera {
     ref.y = ref.z + this.viewpointTargetTranslation_e8.y;
     ref.z = this.viewpointDeltaMagnitude_a0;
     this.FUN_800dcc94(ZERO, ref);
-    final Vector3f pos = this.viewpointBobj_f4.getPosition();
+    final Vector3f pos = this.viewpointBobj_f4 != null ? this.viewpointBobj_f4.getPosition() : ZERO;
     this.setViewpoint(pos.x + ref.x, pos.y + ref.y, pos.z + ref.z);
     this.stepZ_e0 += this.stepZAcceleration_e4;
     this.vec_d4.z -= this.stepZ_e0;
@@ -1412,7 +1446,7 @@ public class BattleCamera {
     this.refpointBaseTranslation_20.y += this.stepY_48;
     this.refpointBaseTranslation_20.z += this.stepZ_54;
 
-    final Vector3f pos = this.refpointBobj_80.getPosition();
+    final Vector3f pos = this.refpointBobj_80 != null ? this.refpointBobj_80.getPosition() : ZERO;
     this.setRefpoint(pos.x + this.refpointBaseTranslation_20.x, pos.y + this.refpointBaseTranslation_20.y, pos.z + this.refpointBaseTranslation_20.z);
 
     this.refpointTicksRemaining_5c--;
@@ -1430,7 +1464,7 @@ public class BattleCamera {
     this.refpointDeltaMagnitude_2c += this.stepZ_54;
 
     final Vector3f v1 = new Vector3f(this.refpointAngleX_38, this.refpointAngleY_44, this.refpointDeltaMagnitude_2c);
-    this.FUN_800dcc94(this.refpointBobj_80.getPosition(), v1);
+    this.FUN_800dcc94(this.refpointBobj_80 != null ? this.refpointBobj_80.getPosition() : ZERO, v1);
     this.setRefpoint(v1.x, v1.y, v1.z);
 
     this.refpointTicksRemaining_5c--;
@@ -1561,7 +1595,7 @@ public class BattleCamera {
     this.refpointBaseTranslation_20.y = this.refpointTargetTranslation_74.y - this.temp2_800faba8.x;
     this.refpointBaseTranslation_20.z = this.refpointTargetTranslation_74.z + this.temp2_800faba8.y;
 
-    final Vector3f pos = this.refpointBobj_80.getPosition();
+    final Vector3f pos = this.refpointBobj_80 != null ? this.refpointBobj_80.getPosition() : ZERO;
     this.setRefpoint(
       pos.x + this.refpointBaseTranslation_20.x,
       pos.y + this.refpointBaseTranslation_20.y,
@@ -1587,7 +1621,7 @@ public class BattleCamera {
     ref.z = this.refpointDeltaMagnitude_2c;
     this.FUN_800dcc94(ZERO, ref);
 
-    final Vector3f pos = this.refpointBobj_80.getPosition();
+    final Vector3f pos = this.refpointBobj_80 != null ? this.refpointBobj_80.getPosition() : ZERO;
     this.setRefpoint(pos.x + ref.x, pos.y + ref.y, pos.z + ref.z);
 
     this.stepZ_6c += this.stepZAcceleration_70;
@@ -1764,7 +1798,7 @@ public class BattleCamera {
   public void setViewpointFromScriptTranslationRelativeToObject(final float x, final float y, final float z, final BattleObject bobj) {
     this.viewpointBaseTranslation_94.set(x, y, z);
 
-    final Vector3f v0 = bobj.getPosition();
+    final Vector3f v0 = bobj != null ? bobj.getPosition() : ZERO;
 
     this.setViewpoint(
       v0.x + this.viewpointBaseTranslation_94.x,
@@ -1788,7 +1822,7 @@ public class BattleCamera {
     this.viewpointAngleY_b8 = y;
     this.viewpointDeltaMagnitude_a0 = z;
     final Vector3f v1 = new Vector3f(x, y, z);
-    this.FUN_800dcc94(bobj.getPosition(), v1);
+    this.FUN_800dcc94(bobj != null ? bobj.getPosition() : ZERO, v1);
     this.setViewpoint(v1.x, v1.y, v1.z);
     this.viewpointBobj_f4 = bobj;
     this.flags_11c |= UPDATE_VIEWPOINT;
@@ -1899,7 +1933,7 @@ public class BattleCamera {
   public void setRefpointFromScriptTranslationRelativeToObject(final float x, final float y, final float z, final BattleObject bobj) {
     this.refpointBaseTranslation_20.set(x, y, z);
 
-    final Vector3f v0 = bobj.getPosition();
+    final Vector3f v0 = bobj != null ? bobj.getPosition() : ZERO;
     this.setRefpoint(
       v0.x + x,
       v0.y + y,
@@ -1922,7 +1956,7 @@ public class BattleCamera {
     this.refpointAngleY_44 = y;
     this.refpointDeltaMagnitude_2c = z;
     final Vector3f v1 = new Vector3f(x, y, z);
-    this.FUN_800dcc94(bobj.getPosition(), v1);
+    this.FUN_800dcc94(bobj != null ? bobj.getPosition() : ZERO, v1);
     this.setRefpoint(v1.x, v1.y, v1.z);
     this.refpointBobj_80 = bobj;
     this.flags_11c |= UPDATE_REFPOINT;
@@ -2122,7 +2156,7 @@ public class BattleCamera {
   public void FUN_800dbf70() {
     this.viewpointMoving_122 = false;
 
-    final Vector3f v0 = this.viewpointBobj_f4.getPosition();
+    final Vector3f v0 = this.viewpointBobj_f4 != null ? this.viewpointBobj_f4.getPosition() : ZERO;
     this.setViewpoint(v0.x + this.viewpointBaseTranslation_94.x, v0.y + this.viewpointBaseTranslation_94.y, v0.z + this.viewpointBaseTranslation_94.z);
   }
 
@@ -2131,7 +2165,7 @@ public class BattleCamera {
     this.viewpointMoving_122 = false;
 
     final Vector3f v1 = new Vector3f(this.viewpointAngleX_ac, this.viewpointAngleY_b8, this.viewpointDeltaMagnitude_a0);
-    this.FUN_800dcc94(this.viewpointBobj_f4.getPosition(), v1);
+    this.FUN_800dcc94(this.viewpointBobj_f4 != null ? this.viewpointBobj_f4.getPosition() : ZERO, v1);
     this.setViewpoint(v1.x, v1.y, v1.z);
   }
 
@@ -2201,7 +2235,7 @@ public class BattleCamera {
   public void FUN_800dc1b8() {
     this.refpointMoving_123 = false;
 
-    final Vector3f v0 = this.refpointBobj_80.getPosition();
+    final Vector3f v0 = this.refpointBobj_80 != null ? this.refpointBobj_80.getPosition() : ZERO;
     this.setRefpoint(
       v0.x + this.refpointBaseTranslation_20.x,
       v0.y + this.refpointBaseTranslation_20.y,
@@ -2214,7 +2248,7 @@ public class BattleCamera {
     this.refpointMoving_123 = false;
 
     final Vector3f v1 = new Vector3f(this.refpointAngleX_38, this.refpointAngleY_44, this.refpointDeltaMagnitude_2c);
-    this.FUN_800dcc94(this.refpointBobj_80.getPosition(), v1);
+    this.FUN_800dcc94(this.refpointBobj_80 != null ? this.refpointBobj_80.getPosition() : ZERO, v1);
     this.setRefpoint(v1.x, v1.y, v1.z);
   }
 
@@ -2323,7 +2357,7 @@ public class BattleCamera {
 
   @Method(0x800dc630L)
   public float refpointDeltaFromScriptedObjToComponent(final int component, final BattleObject bobj, final Vector3f point) {
-    final Vector3f vec = bobj.getPosition();
+    final Vector3f vec = bobj != null ? bobj.getPosition() : ZERO;
 
     if(component == 0) {
       return point.x - vec.x;
@@ -2342,7 +2376,7 @@ public class BattleCamera {
 
   @Method(0x800dc6d8L)
   public float refpointAngleFromScriptedObjToComponent(final int component, final BattleObject bobj, final Vector3f point) {
-    return this.calculate3dAngleOrMagnitude(bobj.getPosition(), point, component);
+    return this.calculate3dAngleOrMagnitude(bobj != null ? bobj.getPosition() : ZERO, point, component);
   }
 
   @Method(0x800dc798L)
@@ -2403,7 +2437,7 @@ public class BattleCamera {
 
   @Method(0x800dc9c0L)
   public float viewpointDeltaFromScriptedObjToComponent(final int component, final BattleObject bobj, final Vector3f point) {
-    final Vector3f objPos = bobj.getPosition();
+    final Vector3f objPos = bobj != null ? bobj.getPosition() : ZERO;
 
     if(component == 0) {
       return point.x - objPos.x;
@@ -2422,7 +2456,7 @@ public class BattleCamera {
 
   @Method(0x800dca68L)
   public float viewpointAngleFromScriptedObjToComponent(final int component, final BattleObject bobj, final Vector3f point) {
-    return this.calculate3dAngleOrMagnitude(bobj.getPosition(), point, component);
+    return this.calculate3dAngleOrMagnitude(bobj != null ? bobj.getPosition() : ZERO, point, component);
   }
 
   @Method(0x800dcc64L)
@@ -2483,10 +2517,10 @@ public class BattleCamera {
     if(mode == 0) {
       //LAB_800dcedc
       initialStepZ.set(stepZ1);
-      finalStepZ.set(stepZ2 * 2.0f / divisor - stepZ1);
+      finalStepZ.set(MathHelper.safeDiv(stepZ2 * 2.0f, divisor) - stepZ1);
     } else if(mode == 1) {
       //LAB_800dcef8
-      initialStepZ.set(stepZ2 * 2.0f / divisor - stepZ1);
+      initialStepZ.set(MathHelper.safeDiv(stepZ2 * 2.0f, divisor) - stepZ1);
       finalStepZ.set(stepZ1);
     } else {
       throw new IllegalArgumentException("Invalid mode " + mode);
@@ -2505,7 +2539,7 @@ public class BattleCamera {
     if(component == 2) {
       //LAB_800dcfa4
       //LAB_800dcfb0
-      return (val2 - val1) / divisor;
+      return MathHelper.safeDiv(val2 - val1, divisor);
     }
 
     //LAB_800dcf38
@@ -2517,15 +2551,15 @@ public class BattleCamera {
     if(stepType == 1) {
       if(!MathHelper.flEq(0, val1 - val2, 0.0002f) && val1 > val2) {
         //LAB_800dcf6c
-        return (val2 - val1 + MathHelper.TWO_PI) / divisor;
+        return MathHelper.safeDiv(val2 - val1 + MathHelper.TWO_PI, divisor);
       }
     //LAB_800dcf84
     } else if(val1 <= val2) {
-      return (val2 - val1 - MathHelper.TWO_PI) / divisor;
+      return MathHelper.safeDiv(val2 - val1 - MathHelper.TWO_PI, divisor);
     }
 
     //LAB_800dcf58
-    return (val2 - val1) / divisor;
+    return MathHelper.safeDiv(val2 - val1, divisor);
   }
 
   /**
@@ -2582,7 +2616,7 @@ public class BattleCamera {
 
   public void trySetPreferredCameraAngle(final BattleHud hud) {
     hud.currentCameraPositionIndicesIndex_800c66b0 = this.getPreferredCameraAngle();
-    hud.currentCameraIndex_800c6780 = encounter.cameraPosIndices[hud.currentCameraPositionIndicesIndex_800c66b0];
+    hud.currentCameraIndex_800c6780 = encounter.getCameraPosIndex(hud.currentCameraPositionIndicesIndex_800c66b0);
   }
 
   private int getPreferredCameraAngle() {
@@ -2598,7 +2632,7 @@ public class BattleCamera {
       };
 
       for(int i = 0; i < encounter.cameraPosIndices.length; i++) {
-        if(cameraAngles.contains(encounter.cameraPosIndices[i])) {
+        if(cameraAngles.contains(encounter.getCameraPosIndex(i))) {
           filteredIndices[filteredArrayIndex] = i;
           filteredArrayIndex++;
         }

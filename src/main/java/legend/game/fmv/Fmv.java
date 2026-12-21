@@ -31,13 +31,24 @@ import org.joml.Matrix4f;
 import org.joml.Vector2i;
 import org.joml.Vector3i;
 
-import java.nio.ByteBuffer;
+import javax.annotation.Nullable;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+import org.legendofdragoon.modloader.ModContainer;
 
 import static legend.core.GameEngine.AUDIO_THREAD;
 import static legend.core.GameEngine.CONFIG;
 import static legend.core.GameEngine.DISCORD;
+import static legend.core.GameEngine.MODS;
 import static legend.core.GameEngine.PLATFORM;
 import static legend.core.GameEngine.RENDERER;
 import static legend.game.EngineStates.engineStateOnceLoaded_8004dd24;
@@ -220,6 +231,12 @@ public final class Fmv {
      6392, -18205,  27245, -32139,  32138, -27246,  18204,  -6393,
   };
 
+  private static final String[] HD_FMV_EXTENSIONS = { ".mp4", ".mkv", ".webm" };
+  private static final Path MODS_DIR = Path.of("mods");
+  private static final int RETAIL_SKIP_TEXT_FRAMES = 60;
+  private static final int HD_SKIP_TEXT_FRAMES = 240;
+  private static final int MAX_RETAIL_FMV_DIM = 1024;
+
   private static Runnable oldRenderer;
   private static WidescreenMode oldWidescreenMode;
   private static int oldFps;
@@ -233,7 +250,9 @@ public final class Fmv {
   private static WindowEvents.ButtonPressed buttonPressed;
   private static WindowEvents.InputActionPressed inputActionPressed;
   private static WindowEvents.Click click;
-  private static boolean shouldStop;
+  private static volatile boolean shouldStop;
+  private static boolean stopping;
+  private static boolean playingHd;
 
   private static Obj texturedObj;
   private static Texture displayTexture;
@@ -243,15 +262,34 @@ public final class Fmv {
 
   private static RumbleData[] rumbleData;
   private static int rumbleFrames;
+  private static int lastHdRumbleFrame = -1;
 
   private static InputClass currentInputSource;
   private static int skipTextFramesRemained;
+  private static int skipTextDurationFrames = RETAIL_SKIP_TEXT_FRAMES;
   private static String skipText;
   private static InputButton skipButton;
   private static InputKey skipKey;
   private static InputKey skipScancode;
   private static boolean isKeyboardInput;
   private static boolean isControllerInput;
+
+  // Reusable retail decode scratch buffers (cleared on stop)
+  private static final int[] coefficientsScratch = new int[64];
+  private static final VariableLengthCode vlcScratch = new VariableLengthCode();
+  private static final PsxYCbCr_int yccScratch = new PsxYCbCr_int();
+  private static final RGB rgb1Scratch = new RGB(), rgb2Scratch = new RGB(), rgb3Scratch = new RGB(), rgb4Scratch = new RGB();
+  private static int cachedBlockW = -1;
+  private static int cachedBlockH = -1;
+  private static int cachedFrameW = -1;
+  private static int cachedFrameH = -1;
+  private static byte[] initialBlockCodesScratch;
+  private static int[] chromaMacroBlockOffsetLookup;
+  private static int[] lumaBlockOffsetLookup;
+  private static int[] crScratch;
+  private static int[] cbScratch;
+  private static int[] lumaScratch;
+  private static int[] framePixelsScratch;
 
   public static boolean isPlaying;
 
@@ -260,84 +298,157 @@ public final class Fmv {
 
     submapId_800bd808 = -1;
 
+    if(fmvIndex < 0 || fmvIndex >= diskFmvs_80052d7c.length) {
+      LOGGER.warn("Invalid FMV index %d", fmvIndex);
+      isPlaying = false;
+      engineStateOnceLoaded_8004dd24 = afterFmvState;
+      return;
+    }
+
     rumbleData = RumbleData.load(Loader.loadFileSync("SECT/DRGN0.BIN/5721/" + fmvIndex));
     rumbleFrames = 0;
 
+    final String retailFile = diskFmvs_80052d7c[fmvIndex];
     isPlaying = true;
-    Fmv.play(diskFmvs_80052d7c[fmvIndex], true);
 
+    final Path hdVideo = findHdFmv(retailFile);
+    if(hdVideo != null) {
+      try {
+        playHd(hdVideo);
+        engineStateOnceLoaded_8004dd24 = afterFmvState;
+        return;
+      } catch(final Exception e) {
+        LOGGER.warn("Failed to play HD FMV %s, falling back to retail %s", hdVideo, retailFile, e);
+        cleanupHdState();
+      }
+    }
+
+    Fmv.play(retailFile, true);
     engineStateOnceLoaded_8004dd24 = afterFmvState;
   }
 
-  private static void displaySkipText() {
-    if(skipText != null) {
-      renderText(skipText, 10.0f, 10.0f, UI_WHITE);
-    }
-  }
-
-  private static void setSkipText(final String text, final InputClass inputSource) {
-    skipText = text;
-    currentInputSource = inputSource;
-    skipTextFramesRemained = 60;
-  }
-
-  private static void handleSkipText() {
-    if(isKeyboardInput) {
-      if(skipKey != null) {
-        setSkipText(I18n.translate("lod_core.config.fmv.skip_keyboard", PLATFORM.getKeyName(skipKey)), InputClass.KEYBOARD);
-      } else if(skipScancode != null) {
-        setSkipText(I18n.translate("lod_core.config.fmv.skip_keyboard", PLATFORM.getScancodeName(skipScancode)), InputClass.KEYBOARD);
-      }
-
-      isKeyboardInput = false;
-    } else if(isControllerInput) {
-      setSkipText(I18n.translate("lod_core.config.fmv.skip_controller", skipButton.codepoint), InputClass.GAMEPAD);
-      isControllerInput = false;
+  @Nullable
+  private static Path findHdFmv(final String retailPath) {
+    final int slash = Math.max(retailPath.lastIndexOf('/'), retailPath.lastIndexOf('\\'));
+    final String fileName = slash >= 0 ? retailPath.substring(slash + 1) : retailPath;
+    final int dot = fileName.lastIndexOf('.');
+    final String baseName = dot >= 0 ? fileName.substring(0, dot) : fileName;
+    if(baseName.isEmpty()) {
+      return null;
     }
 
-    if(skipTextFramesRemained > 0) {
-      skipTextFramesRemained--;
-      if(skipTextFramesRemained == 0) {
-        skipText = null;
-        currentInputSource = null;
+    final Set<String> candidateNames = new LinkedHashSet<>();
+    candidateNames.add(baseName);
+    candidateNames.add(baseName.toLowerCase(Locale.ROOT));
+
+    final Set<Path> modRoots = new LinkedHashSet<>();
+    for(final ModContainer mod : MODS.getLoadedMods()) {
+      if(mod.modId != null && !mod.modId.isBlank()) {
+        modRoots.add(MODS_DIR.resolve(mod.modId));
       }
     }
+
+    if(Files.isDirectory(MODS_DIR)) {
+      final Set<String> allModIds = MODS.getAllModIds();
+      final List<Path> discoveredDirs = new ArrayList<>();
+      try(final DirectoryStream<Path> stream = Files.newDirectoryStream(MODS_DIR)) {
+        for(final Path entry : stream) {
+          if(!Files.isDirectory(entry)) {
+            continue;
+          }
+          final String dirName = entry.getFileName().toString();
+          if(allModIds.contains(dirName) && !MODS.isLoaded(dirName)) {
+            continue;
+          }
+          discoveredDirs.add(entry);
+        }
+      } catch(final Exception e) {
+        LOGGER.warn("Failed to scan mods directory for HD FMVs", e);
+      }
+      Collections.sort(discoveredDirs);
+      modRoots.addAll(discoveredDirs);
+    }
+
+    for(final Path modRoot : modRoots) {
+      final Path fmvDir = modRoot.resolve("fmv");
+      if(!Files.isDirectory(fmvDir)) {
+        continue;
+      }
+
+      for(final String candidateName : candidateNames) {
+        for(final String ext : HD_FMV_EXTENSIONS) {
+          final Path candidate = fmvDir.resolve(candidateName + ext);
+          if(Files.isRegularFile(candidate)) {
+            return candidate;
+          }
+        }
+      }
+    }
+
+    return null;
   }
 
-  private static boolean isValidSkipInput(final InputClass source) {
-    return skipText != null && currentInputSource == source;
-  }
-
-  private static void play(final String file, final boolean doubleSpeed) {
-    LOGGER.info("Playing FMV %s", file);
+  private static void playHd(final Path hdVideo) throws Exception {
+    LOGGER.info("Playing HD FMV override %s", hdVideo);
 
     shouldStop = false;
-
-    final byte[] data = new byte[2352];
-    final SectorHeader header = new SectorHeader(data);
-    final VideoSector video = new VideoSector(data);
-
-    final int sectorCount = doubleSpeed ? 10 : 5; // (150|75) sectors per second / 15 frames per second
-    final byte[] demuxedRaw = new byte[2016 * sectorCount];
-    final ByteBuffer demuxed = ByteBuffer.wrap(demuxedRaw);
-    final FrameHeader frameHeader = new FrameHeader(demuxedRaw);
-
-    final FileData fileData = Loader.loadFileSync(file);
-    sector = 0;
-    frame = 0;
+    stopping = false;
+    playingHd = true;
     skipText = null;
+    currentInputSource = null;
+    skipTextFramesRemained = 0;
+    skipTextDurationFrames = HD_SKIP_TEXT_FRAMES;
+    isKeyboardInput = false;
+    isControllerInput = false;
+    rumbleFrames = 0;
+    lastHdRumbleFrame = -1;
 
-    oldFps = RENDERER.window().getFpsLimit();
-    oldWidescreenMode = CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get());
-    oldProjectionSize.set(RENDERER.getNativeWidth(), RENDERER.getNativeHeight());
-    oldClearColour.set(clearRed_8007a3a8, clearGreen_800bb104, clearBlue_800babc0);
+    registerSkipListeners();
 
-    CONFIG.setConfig(WIDESCREEN_MODE_CONFIG.get(), WidescreenMode.WIDESCREEN);
-    RENDERER.setProjectionSize(320, 240);
-    RENDERER.api().clearColour(0.0f, 0.0f, 0.0f);
+    try {
+      VideoPlayer.play(hdVideo, () -> {
+        if(shouldStop) {
+          VideoPlayer.requestStop();
+          return;
+        }
 
-    source = AUDIO_THREAD.addSource(new GenericSource(AL_FORMAT_STEREO16, 37800));
-    volume = CONFIG.getConfig(CoreMod.FMV_VOLUME_CONFIG.get()) * CONFIG.getConfig(CoreMod.MASTER_VOLUME_CONFIG.get());
+        final int audioFmvFrame = Math.max(0, (int)(VideoPlayer.getPlaybackTimeSeconds() * 15.0));
+        if(audioFmvFrame > lastHdRumbleFrame) {
+          for(int f = lastHdRumbleFrame + 1; f <= audioFmvFrame; f++) {
+            tickRumble(f);
+          }
+          lastHdRumbleFrame = audioFmvFrame;
+        }
+
+        handleSkipText();
+        displaySkipText();
+      }, Fmv::cleanupHdState, false);
+    } catch(final Exception e) {
+      cleanupHdState();
+      throw e;
+    }
+  }
+
+  private static void cleanupHdState() {
+    removeSkipListeners();
+    stopRumble(0);
+    rumbleData = null;
+    rumbleFrames = 0;
+    lastHdRumbleFrame = -1;
+    skipText = null;
+    currentInputSource = null;
+    skipTextFramesRemained = 0;
+    skipTextDurationFrames = RETAIL_SKIP_TEXT_FRAMES;
+    isKeyboardInput = false;
+    isControllerInput = false;
+    shouldStop = false;
+    stopping = false;
+    playingHd = false;
+    isPlaying = false;
+  }
+
+  private static void registerSkipListeners() {
+    removeSkipListeners();
 
     skipButton = null;
     skipKey = null;
@@ -384,6 +495,126 @@ public final class Fmv {
         setSkipText(I18n.translate("lod_core.config.fmv.skip_mouse"), InputClass.MOUSE);
       }
     });
+  }
+
+  private static void removeSkipListeners() {
+    if(inputActionPressed != null) {
+      RENDERER.events().removeInputActionPressed(inputActionPressed);
+      inputActionPressed = null;
+    }
+
+    if(keyPress != null) {
+      RENDERER.events().removeKeyPress(keyPress);
+      keyPress = null;
+    }
+
+    if(click != null) {
+      RENDERER.events().removeMouseRelease(click);
+      click = null;
+    }
+
+    if(buttonPressed != null) {
+      RENDERER.events().removeButtonPress(buttonPressed);
+      buttonPressed = null;
+    }
+  }
+
+  private static void tickRumble(final int fmvFrame) {
+    if(rumbleData != null) {
+      for(final RumbleData rumble : rumbleData) {
+        if(rumble.frame == fmvFrame) {
+          startRumbleIntensity(0, rumble.initialIntensity);
+          adjustRumbleOverTime(0, rumble.endingIntensity, rumble.duration, 1);
+          rumbleFrames = rumble.duration;
+        }
+      }
+
+      if(rumbleFrames > 0) {
+        rumbleFrames--;
+        if(rumbleFrames == 0) {
+          stopRumble(0);
+        }
+      }
+    }
+  }
+
+  private static void displaySkipText() {
+    if(skipText != null) {
+      renderText(skipText, 10.0f, 10.0f, UI_WHITE);
+    }
+  }
+
+  private static void setSkipText(final String text, final InputClass inputSource) {
+    skipText = text;
+    currentInputSource = inputSource;
+    skipTextFramesRemained = skipTextDurationFrames;
+  }
+
+  private static void handleSkipText() {
+    if(isKeyboardInput) {
+      if(skipKey != null) {
+        setSkipText(I18n.translate("lod_core.config.fmv.skip_keyboard", PLATFORM.getKeyName(skipKey)), InputClass.KEYBOARD);
+      } else if(skipScancode != null) {
+        setSkipText(I18n.translate("lod_core.config.fmv.skip_keyboard", PLATFORM.getScancodeName(skipScancode)), InputClass.KEYBOARD);
+      }
+
+      isKeyboardInput = false;
+    } else if(isControllerInput) {
+      setSkipText(I18n.translate("lod_core.config.fmv.skip_controller", skipButton.codepoint), InputClass.GAMEPAD);
+      isControllerInput = false;
+    }
+
+    if(skipTextFramesRemained > 0) {
+      skipTextFramesRemained--;
+      if(skipTextFramesRemained == 0) {
+        skipText = null;
+        currentInputSource = null;
+      }
+    }
+  }
+
+  private static boolean isValidSkipInput(final InputClass source) {
+    return skipText != null && currentInputSource == source;
+  }
+
+  private static void play(final String file, final boolean doubleSpeed) {
+    LOGGER.info("Playing FMV %s", file);
+
+    shouldStop = false;
+    stopping = false;
+    playingHd = false;
+    skipTextDurationFrames = RETAIL_SKIP_TEXT_FRAMES;
+
+    final byte[] data = new byte[2352];
+    final SectorHeader header = new SectorHeader(data);
+    final VideoSector video = new VideoSector(data);
+
+    final int sectorCount = doubleSpeed ? 10 : 5; // (150|75) sectors per second / 15 frames per second
+    final byte[] demuxedRaw = new byte[2016 * sectorCount];
+    final FrameHeader frameHeader = new FrameHeader(demuxedRaw);
+
+    final FileData fileData = Loader.loadFileSync(file);
+    sector = 0;
+    frame = 0;
+    skipText = null;
+    currentInputSource = null;
+    skipTextFramesRemained = 0;
+    isKeyboardInput = false;
+    isControllerInput = false;
+
+    oldFps = RENDERER.window().getFpsLimit();
+    oldWidescreenMode = CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get());
+    oldProjectionSize.set(RENDERER.getNativeWidth(), RENDERER.getNativeHeight());
+    oldClearColour.set(clearRed_8007a3a8, clearGreen_800bb104, clearBlue_800babc0);
+
+    CONFIG.setConfig(WIDESCREEN_MODE_CONFIG.get(), WidescreenMode.WIDESCREEN);
+    RENDERER.setProjectionSize(320, 240);
+    RENDERER.api().clearColour(0.0f, 0.0f, 0.0f);
+
+    source = AUDIO_THREAD.addSource(new GenericSource(AL_FORMAT_STEREO16, 37800));
+    volume = CONFIG.getConfig(CoreMod.FMV_VOLUME_CONFIG.get()) * CONFIG.getConfig(CoreMod.MASTER_VOLUME_CONFIG.get());
+
+    registerSkipListeners();
 
     oldRenderer = RENDERER.setRenderCallback(() -> {
       if(shouldStop) {
@@ -399,41 +630,78 @@ public final class Fmv {
       // Demultiplex the sectors
       Arrays.fill(demuxedRaw, (byte)0);
       for(int sectorIndex = 0, videoSectorIndex = 0; sectorIndex < sectorCount; sectorIndex++, sector++) {
-        fileData.read(sector * data.length, data, 0, data.length);
+        final int sectorOffset = sector * data.length;
+        if(sectorOffset < 0 || sectorOffset + data.length > fileData.size()) {
+          stop();
+          return;
+        }
+
+        fileData.read(sectorOffset, data, 0, data.length);
 
         if(header.submode.isEof()) {
           stop();
           return;
         }
 
-        if(header.submode.getType() == SectorHeader.TYPE.DATA) {
-          if(sectorIndex == 0) {
+        final int submodeType = data[18] & 0xe;
+        if(submodeType != 2 && submodeType != 4 && submodeType != 8) {
+          continue;
+        }
+
+        final SectorHeader.TYPE sectorType = header.submode.getType();
+        if(sectorType == SectorHeader.TYPE.DATA) {
+          if(videoSectorIndex == 0) {
             demuxedSize = video.getDemuxedSize();
           }
 
-          video.readSector(demuxedRaw, videoSectorIndex++);
+          if(videoSectorIndex < sectorCount) {
+            video.readSector(demuxedRaw, videoSectorIndex++);
+          }
         }
 
-        if(header.submode.getType() == SectorHeader.TYPE.AUDIO) {
+        if(sectorType == SectorHeader.TYPE.AUDIO) {
           final short[] decodedXaAdpcm = XaAdpcm.decode(data, data[19]);
 
-          // Halve the volume
+          // Halve the volume and apply configured FMV/master gain safely
           for(int i = 0; i < decodedXaAdpcm.length; i++) {
-            decodedXaAdpcm[i] >>= 1;
-            decodedXaAdpcm[i] *= volume;
+            decodedXaAdpcm[i] = (short)Math.clamp(Math.round((decodedXaAdpcm[i] >> 1) * volume), Short.MIN_VALUE, Short.MAX_VALUE);
           }
 
-          synchronized(source) {
-            if(source.canBuffer()) {
-              source.bufferOutput(decodedXaAdpcm);
+          if(source != null) {
+            synchronized(source) {
+              if(source.canBuffer()) {
+                source.bufferOutput(decodedXaAdpcm);
+              }
             }
           }
         }
       }
 
-      demuxed.position(10);
-      final int blockW = (frameHeader.getWidth() + 15) / 16;
-      final int blockH = (frameHeader.getHeight() + 15) / 16;
+      if(demuxedSize < 10 || demuxedSize > demuxedRaw.length) {
+        LOGGER.warn("Invalid FMV demuxed size %d (max %d) at sector %d; stopping FMV", demuxedSize, demuxedRaw.length, sector);
+        stop();
+        return;
+      }
+
+      final int frameWidth = frameHeader.getWidth();
+      final int frameHeight = frameHeader.getHeight();
+      final int compressedCodesSize = frameHeader.getCompressedCodesSize() & 0xffff;
+      final int bitstreamStart = 10 + compressedCodesSize;
+
+      if(frameWidth <= 0 || frameHeight <= 0 || frameWidth > MAX_RETAIL_FMV_DIM || frameHeight > MAX_RETAIL_FMV_DIM) {
+        LOGGER.warn("Invalid FMV frame dimensions %dx%d at sector %d; stopping FMV", frameWidth, frameHeight, sector);
+        stop();
+        return;
+      }
+
+      if(bitstreamStart > demuxedSize || (bitstreamStart & 1) != 0) {
+        LOGGER.warn("Invalid FMV bitstream start %d (demuxedSize=%d) at sector %d; stopping FMV", bitstreamStart, demuxedSize, sector);
+        stop();
+        return;
+      }
+
+      final int blockW = (frameWidth + 15) / 16;
+      final int blockH = (frameHeight + 15) / 16;
       final int chromaW = blockW * 8;
       final int chromaH = blockH * 8;
       final int lumaW = blockW * 16;
@@ -441,33 +709,65 @@ public final class Fmv {
 
       final int macroblockCount = blockW * blockH;
       final int uncompressedSize = macroblockCount * 6 * 2;
-      final ByteBuffer initialBlockCodes = ByteBuffer.allocate(uncompressedSize);
+      ensureDecodeScratch(blockW, blockH, frameWidth, frameHeight, chromaW, chromaH, lumaW, lumaH, macroblockCount, uncompressedSize);
 
-      // Decompress initial block codes
+      // Decompress initial block codes with strict bounds checks
+      int srcPos = 10;
+      final int srcEnd = Math.min(demuxedSize, bitstreamStart);
+      int dstPos = 0;
+
       outer:
-      while(initialBlockCodes.position() < uncompressedSize) {
-        final int flags = demuxed.get();
+      while(dstPos < uncompressedSize) {
+        if(srcPos >= srcEnd) {
+          LOGGER.warn("Unexpected EOF while decompressing FMV block codes at frame %d", frame);
+          stop();
+          return;
+        }
+
+        final int flags = demuxedRaw[srcPos++] & 0xff;
         int mask = 1;
 
         for(int bit = 0; bit < 8; bit++) {
           if((flags & mask) == 0) {
-            initialBlockCodes.put(demuxed.get());
+            if(srcPos >= srcEnd) {
+              LOGGER.warn("Unexpected EOF in literal FMV block code at frame %d", frame);
+              stop();
+              return;
+            }
+            initialBlockCodesScratch[dstPos++] = demuxedRaw[srcPos++];
           } else {
-            final int copySize = (demuxed.get() & 0xff) + 3;
-            int copyOffset = demuxed.get() & 0xff;
+            if(srcPos + 2 > srcEnd) {
+              LOGGER.warn("Unexpected EOF in LZSS FMV block code at frame %d", frame);
+              stop();
+              return;
+            }
+            final int copySize = (demuxedRaw[srcPos++] & 0xff) + 3;
+            int copyOffset = demuxedRaw[srcPos++] & 0xff;
 
             if((copyOffset & 0x80) != 0) {
-              copyOffset = (copyOffset & 0x7f) << 8 | demuxed.get() & 0xff;
+              if(srcPos >= srcEnd) {
+                LOGGER.warn("Unexpected EOF in extended LZSS offset at frame %d", frame);
+                stop();
+                return;
+              }
+              copyOffset = (copyOffset & 0x7f) << 8 | demuxedRaw[srcPos++] & 0xff;
             }
 
             copyOffset++;
+            if(copyOffset <= 0 || copyOffset > dstPos) {
+              LOGGER.warn("Invalid LZSS back-reference offset %d (pos=%d) at frame %d", copyOffset, dstPos, frame);
+              stop();
+              return;
+            }
 
-            for(int i = 0; i < copySize; i++) {
-              initialBlockCodes.put(initialBlockCodes.get(initialBlockCodes.position() - copyOffset));
+            final int toCopy = Math.min(copySize, uncompressedSize - dstPos);
+            for(int i = 0; i < toCopy; i++) {
+              initialBlockCodesScratch[dstPos] = initialBlockCodesScratch[dstPos - copyOffset];
+              dstPos++;
             }
           }
 
-          if(initialBlockCodes.position() >= uncompressedSize) {
+          if(dstPos >= uncompressedSize) {
             break outer;
           }
 
@@ -475,112 +775,92 @@ public final class Fmv {
         }
       }
 
-      final int[] chromaMacroBlockOffsetLookup = new int[blockW * blockH];
-      final int[] lumaBlockOffsetLookup = new int[blockW * blockH * 4];
+      // Dequantize and apply inverse discrete cosine transform using reusable scratch arrays
+      final ArrayBitReader bitReader = new ArrayBitReader(demuxedRaw, demuxedSize, true, bitstreamStart);
+      final int halfUncompressed = uncompressedSize / 2;
 
-      // build a table that holds the starting index of every (macro)block
-      // in the output buffer so we don't have to do this calculation during decoding
-      {
-        int macroblockIndex = 0;
-        for(int macroblockX = 0; macroblockX < blockW; macroblockX++) {
-          for(int macroblockY = 0; macroblockY < blockH; macroblockY++) {
-            chromaMacroBlockOffsetLookup[macroblockIndex] = macroblockX * 8 + macroblockY * 8 * chromaW;
-            int blockIndex = 0;
-            for(int blockX = 0; blockX < 2; blockX++) {
-              for(int blockY = 0; blockY < 2; blockY++) {
-                lumaBlockOffsetLookup[macroblockIndex * 4 + blockIndex] = macroblockX * 16 + blockY * 8 + (macroblockY * 16 + blockX * 8) * lumaW;
-                blockIndex++;
+      try {
+        for(int macroblockIndex = 0; macroblockIndex < macroblockCount; macroblockIndex++) {
+          for(int blockIndex = 0; blockIndex < 6; blockIndex++) { // for Cr, Cb, Y1, Y2, Y3, Y4
+            Arrays.fill(coefficientsScratch, 0);
+            int vectorPos = 0;
+
+            final int codeIndex = macroblockIndex * 6 + blockIndex;
+            final int initialCode = (initialBlockCodesScratch[codeIndex] & 0xff) << 8 | initialBlockCodesScratch[codeIndex + halfUncompressed] & 0xff;
+            final int dc = initialCode << 22 >> 22; // 10-bit signed
+            final int blockQuant = initialCode >>> 10; // 6-bit unsigned
+
+            int nonZeroCount;
+            if(dc != 0) {
+              coefficientsScratch[0] = dc * quantizationMatrix[0];
+              nonZeroCount = 1;
+            } else {
+              nonZeroCount = 0;
+            }
+
+            while(getNextVlc(vlcScratch, bitReader)) {
+              vectorPos += vlcScratch.zeroes + 1;
+              if(vectorPos > 63) {
+                throw new MdecException.ReadCorruption("Too many AC coefficients codes (" + vectorPos + ')');
+              }
+
+              if(vlcScratch.coefficient != 0) {
+                final int zigzagPos = reverseZigzag[vectorPos];
+                coefficientsScratch[zigzagPos] = vlcScratch.coefficient * quantizationMatrix[zigzagPos] * blockQuant + 4 >> 3; // (int)Math.round(i / 8.0)
+                nonZeroCount++;
               }
             }
-            macroblockIndex++;
-          }
-        }
-      }
 
-      // Dequantize and apply inverse discrete cosine transform
-      final VariableLengthCode vlc = new VariableLengthCode();
-      final ArrayBitReader bitReader = new ArrayBitReader(demuxedRaw, demuxedSize, true, 10 + frameHeader.getCompressedCodesSize());
-      final int[] cr = new int[chromaW * chromaH];
-      final int[] cb = new int[chromaW * chromaH];
-      final int[] luma = new int[lumaW * lumaH];
-
-      for(int macroblockIndex = 0; macroblockIndex < macroblockCount; macroblockIndex++) {
-        for(int blockIndex = 0; blockIndex < 6; blockIndex++) { // for Cr, Cb, Y1, Y2, Y3, Y4
-          final int[] coefficients = new int[64];
-          int vectorPos = 0;
-
-          final int initialCode = (initialBlockCodes.get(macroblockIndex * 6 + blockIndex) & 0xff) << 8 | initialBlockCodes.get(macroblockIndex * 6 + blockIndex + uncompressedSize / 2) & 0xff;
-          final int dc = initialCode << 22 >> 22; // 10-bit signed
-          final int blockQuant = initialCode >>> 10; // 6-bit unsigned
-
-          int nonZeroCount;
-          if(dc != 0) {
-            coefficients[0] = dc * quantizationMatrix[0];
-            nonZeroCount = 1;
-          } else {
-            nonZeroCount = 0;
-          }
-
-          while(getNextVlc(vlc, bitReader)) {
-            vectorPos += vlc.zeroes + 1;
-
-            if(vlc.coefficient != 0) {
-              final int zigzagPos = reverseZigzag[vectorPos];
-              coefficients[zigzagPos] = vlc.coefficient * quantizationMatrix[zigzagPos] * blockQuant + 4 >> 3; // (int)Math.round(i / 8.0)
-              nonZeroCount++;
+            final int[] outputBuffer;
+            int iOutOffset;
+            final int iOutWidth;
+            switch(blockIndex) {
+              case 0 -> {
+                outputBuffer = crScratch;
+                iOutOffset = chromaMacroBlockOffsetLookup[macroblockIndex];
+                iOutWidth = chromaW;
+              }
+              case 1 -> {
+                outputBuffer = cbScratch;
+                iOutOffset = chromaMacroBlockOffsetLookup[macroblockIndex];
+                iOutWidth = chromaW;
+              }
+              default -> {
+                outputBuffer = lumaScratch;
+                iOutOffset = lumaBlockOffsetLookup[macroblockIndex * 4 + blockIndex - 2];
+                iOutWidth = lumaW;
+              }
             }
-          }
 
-          if(vectorPos > 63) {
-            throw new RuntimeException("Too many AC coefficients codes (" + vectorPos + ')');
-          }
+            if(nonZeroCount == 0) {
+              for(int i = 0; i < 8; i++, iOutOffset += iOutWidth) {
+                Arrays.fill(outputBuffer, iOutOffset, iOutOffset + 8, 0);
+              }
+            } else {
+              idct(coefficientsScratch, 0, coefficientsScratch);
 
-          final int[] outputBuffer;
-          int iOutOffset;
-          final int iOutWidth;
-          switch(blockIndex) {
-            case 0 -> {
-              outputBuffer = cr;
-              iOutOffset = chromaMacroBlockOffsetLookup[macroblockIndex];
-              iOutWidth = chromaW;
-            }
-            case 1 -> {
-              outputBuffer = cb;
-              iOutOffset = chromaMacroBlockOffsetLookup[macroblockIndex];
-              iOutWidth = chromaW;
-            }
-            default -> {
-              outputBuffer = luma;
-              iOutOffset = lumaBlockOffsetLookup[macroblockIndex * 4 + blockIndex - 2];
-              iOutWidth = lumaW;
-            }
-          }
-
-          if(nonZeroCount == 0) {
-            for(int i = 0; i < 8; i++, iOutOffset += iOutWidth) {
-              Arrays.fill(outputBuffer, iOutOffset, iOutOffset + 8, 0);
-            }
-          } else {
-            idct(coefficients, 0, coefficients);
-
-            // TODO: have IDCT write to the destination location directly
-            for(int i = 0, iSrcOfs = 0; i < 8; i++, iSrcOfs += 8, iOutOffset += iOutWidth) {
-              System.arraycopy(coefficients, iSrcOfs, outputBuffer, iOutOffset, 8);
+              // TODO: have IDCT write to the destination location directly
+              for(int i = 0, iSrcOfs = 0; i < 8; i++, iSrcOfs += 8, iOutOffset += iOutWidth) {
+                System.arraycopy(coefficientsScratch, iSrcOfs, outputBuffer, iOutOffset, 8);
+              }
             }
           }
         }
+      } catch(final MdecException.EndOfStream | MdecException.ReadCorruption e) {
+        LOGGER.warn("FMV bitstream error at frame %d: %s; stopping FMV", frame, e.getMessage());
+        stop();
+        return;
       }
 
       // Build YCbCr pixel array
-      final int[] framePixels = new int[frameHeader.getWidth() * frameHeader.getHeight()];
-      readDecodedRgb(chromaW, lumaW, cr, cb, luma, frameHeader.getWidth(), frameHeader.getHeight(), framePixels, 0, frameHeader.getWidth());
+      readDecodedRgb(chromaW, lumaW, crScratch, cbScratch, lumaScratch, frameWidth, frameHeight, framePixelsScratch, 0, frameWidth);
 
-      if(displayTexture == null || displayTexture.width != frameHeader.getWidth() || displayTexture.height != frameHeader.getHeight()) {
+      if(displayTexture == null || displayTexture.width != frameWidth || displayTexture.height != frameHeight) {
         if(displayTexture != null) {
           displayTexture.delete();
         }
 
-        displayTexture = Texture.filteredEmpty("FMV", frameHeader.getWidth(), frameHeader.getHeight());
+        displayTexture = Texture.filteredEmpty("FMV", frameWidth, frameHeight);
       }
 
       if(texturedObj == null) {
@@ -591,17 +871,17 @@ public final class Fmv {
       }
 
       displayTexture.use();
-      displayTexture.data(0, 0, frameHeader.getWidth(), frameHeader.getHeight(), TextureDataType.UBYTE, framePixels);
+      displayTexture.data(0, 0, frameWidth, frameHeight, TextureDataType.UBYTE, framePixelsScratch);
 
       final float windowHeight = RENDERER.getNativeHeight();
       final float windowWidth = windowHeight * RENDERER.getRenderAspectRatio();
 
       final float scaleW = windowWidth / 320.0f;
-      final float scaleH = windowHeight / frameHeader.getHeight();
+      final float scaleH = windowHeight / frameHeight;
       final float scale = Math.min(scaleW, scaleH);
 
       final float w = 320.0f * scale;
-      final float h = frameHeader.getHeight() * scale;
+      final float h = frameHeight * scale;
 
       final float l = (windowWidth - w) / 2.0f;
       final float t = (windowHeight - h) / 2.0f;
@@ -615,20 +895,7 @@ public final class Fmv {
         .texture(displayTexture)
       ;
 
-      if(rumbleData != null) {
-        for(final RumbleData rumble : rumbleData) {
-          if(rumble.frame == frame) {
-            startRumbleIntensity(0, rumble.initialIntensity);
-            adjustRumbleOverTime(0, rumble.endingIntensity, rumble.duration, 1);
-            rumbleFrames = rumble.duration;
-          }
-        }
-
-        rumbleFrames--;
-        if(rumbleFrames == 0) {
-          stopRumble(0);
-        }
-      }
+      tickRumble(frame);
 
       handleSkipText();
       displaySkipText();
@@ -638,8 +905,70 @@ public final class Fmv {
     });
   }
 
+  private static void ensureDecodeScratch(final int blockW, final int blockH, final int frameWidth, final int frameHeight, final int chromaW, final int chromaH, final int lumaW, final int lumaH, final int macroblockCount, final int uncompressedSize) {
+    if(cachedBlockW != blockW || cachedBlockH != blockH) {
+      cachedBlockW = blockW;
+      cachedBlockH = blockH;
+
+      initialBlockCodesScratch = new byte[uncompressedSize];
+      chromaMacroBlockOffsetLookup = new int[macroblockCount];
+      lumaBlockOffsetLookup = new int[macroblockCount * 4];
+      crScratch = new int[chromaW * chromaH];
+      cbScratch = new int[chromaW * chromaH];
+      lumaScratch = new int[lumaW * lumaH];
+
+      // Build a table holding the starting index of every (macro)block in the output buffers
+      int macroblockIndex = 0;
+      for(int macroblockX = 0; macroblockX < blockW; macroblockX++) {
+        for(int macroblockY = 0; macroblockY < blockH; macroblockY++) {
+          chromaMacroBlockOffsetLookup[macroblockIndex] = macroblockX * 8 + macroblockY * 8 * chromaW;
+          int blockIndex = 0;
+          for(int blockX = 0; blockX < 2; blockX++) {
+            for(int blockY = 0; blockY < 2; blockY++) {
+              lumaBlockOffsetLookup[macroblockIndex * 4 + blockIndex] = macroblockX * 16 + blockY * 8 + (macroblockY * 16 + blockX * 8) * lumaW;
+              blockIndex++;
+            }
+          }
+          macroblockIndex++;
+        }
+      }
+    }
+
+    if(cachedFrameW != frameWidth || cachedFrameH != frameHeight) {
+      cachedFrameW = frameWidth;
+      cachedFrameH = frameHeight;
+      framePixelsScratch = new int[frameWidth * frameHeight];
+    }
+  }
+
+  private static void clearDecodeScratch() {
+    cachedBlockW = -1;
+    cachedBlockH = -1;
+    cachedFrameW = -1;
+    cachedFrameH = -1;
+    initialBlockCodesScratch = null;
+    chromaMacroBlockOffsetLookup = null;
+    lumaBlockOffsetLookup = null;
+    crScratch = null;
+    cbScratch = null;
+    lumaScratch = null;
+    framePixelsScratch = null;
+  }
+
   public static void stop() {
     isPlaying = false;
+    if(playingHd) {
+      playingHd = false;
+      VideoPlayer.stop();
+      cleanupHdState();
+      return;
+    }
+
+    if(stopping) {
+      return;
+    }
+    stopping = true;
+
     RENDERER.setRenderCallback(() -> {
       if(texturedObj != null) {
         texturedObj.delete();
@@ -651,25 +980,7 @@ public final class Fmv {
         displayTexture = null;
       }
 
-      if(inputActionPressed != null) {
-        RENDERER.events().removeInputActionPressed(inputActionPressed);
-        inputActionPressed = null;
-      }
-
-      if(keyPress != null) {
-        RENDERER.events().removeKeyPress(keyPress);
-        keyPress = null;
-      }
-
-      if(click != null) {
-        RENDERER.events().removeMouseRelease(click);
-        click = null;
-      }
-
-      if(buttonPressed != null) {
-        RENDERER.events().removeButtonPress(buttonPressed);
-        buttonPressed = null;
-      }
+      removeSkipListeners();
 
       CONFIG.setConfig(WIDESCREEN_MODE_CONFIG.get(), oldWidescreenMode);
       RENDERER.setRenderCallback(oldRenderer);
@@ -682,11 +993,22 @@ public final class Fmv {
 
       oldRenderer = null;
 
-      AUDIO_THREAD.removeSource(source);
-      source = null;
+      if(source != null) {
+        AUDIO_THREAD.removeSource(source);
+        source = null;
+      }
 
+      clearDecodeScratch();
       stopRumble(0);
       rumbleData = null;
+      rumbleFrames = 0;
+      skipText = null;
+      currentInputSource = null;
+      skipTextFramesRemained = 0;
+      isKeyboardInput = false;
+      isControllerInput = false;
+      shouldStop = false;
+      stopping = false;
     });
   }
 
@@ -694,6 +1016,9 @@ public final class Fmv {
     final int value = bitReader.peekUnsignedBits(BitStreamCode.LONGEST_BITSTREAM_CODE_17BITS);
 
     final ZeroRunLengthAc ac = AC_VARIABLE_LENGTH_CODES_MPEG1.lookup(value);
+    if(ac == null) {
+      throw new MdecException.ReadCorruption("Invalid AC VLC code: " + value);
+    }
     bitReader.skipBits(ac.getBitLength());
 
     if(ac.isEndOfBlock()) {
@@ -744,8 +1069,8 @@ public final class Fmv {
   }
 
   private static void readDecodedRgb(final int chromaW, final int lumaW, final int[] cr, final int[] cb, final int[] luma, final int destW, final int destH, final int[] dest, final int outStart, final int outStride) {
-    final PsxYCbCr_int psxycc = new PsxYCbCr_int();
-    final RGB rgb1 = new RGB(), rgb2 = new RGB(), rgb3 = new RGB(), rgb4 = new RGB();
+    final PsxYCbCr_int psxycc = yccScratch;
+    final RGB rgb1 = rgb1Scratch, rgb2 = rgb2Scratch, rgb3 = rgb3Scratch, rgb4 = rgb4Scratch;
 
     final int W_x2 = lumaW * 2, iOutStride_x2 = outStride * 2;
 

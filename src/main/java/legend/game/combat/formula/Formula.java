@@ -2,6 +2,7 @@ package legend.game.combat.formula;
 
 import legend.game.combat.bent.BattleEntity27c;
 
+import java.lang.reflect.Array;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -36,7 +37,21 @@ public class Formula<InitialType, TerminalType> {
       current = current.next();
     }
 
-    final TerminalType[] results = (TerminalType[])new Object[states.length];
+    Class<?> componentType = null;
+    for(final State state : states) {
+      if(state.value != null) {
+        if(componentType == null) {
+          componentType = state.value.getClass();
+        } else {
+          while(!componentType.isInstance(state.value)) {
+            componentType = componentType.getSuperclass();
+          }
+        }
+      }
+    }
+
+    @SuppressWarnings("unchecked")
+    final TerminalType[] results = (TerminalType[])Array.newInstance(componentType != null ? componentType : Object.class, states.length);
     for(int i = 0; i < states.length; i++) {
       results[i] = (TerminalType)states[i].value;
     }

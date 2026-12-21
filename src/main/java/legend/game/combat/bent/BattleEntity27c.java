@@ -10,6 +10,7 @@ import legend.game.characters.Element;
 import legend.game.characters.ElementSet;
 import legend.game.characters.StatCollection;
 import legend.game.characters.StatType;
+import legend.game.combat.AdditionCounterAmount;
 import legend.game.combat.Battle;
 import legend.game.combat.types.AttackType;
 import legend.game.combat.types.BattleObject;
@@ -20,6 +21,7 @@ import legend.game.combat.types.battlestate.Status04;
 import legend.game.combat.types.battlestate.StatusConditions20;
 import legend.game.inventory.ItemStack;
 import legend.game.inventory.SpellStats0c;
+import legend.game.modding.coremod.CoreMod;
 import legend.game.modding.events.battle.ActiveItemEvent;
 import legend.game.modding.events.battle.ActiveSpellEvent;
 import legend.game.modding.events.battle.RegisterBattleEntityStatsEvent;
@@ -37,6 +39,7 @@ import org.legendofdragoon.modloader.registries.RegistryId;
 import java.util.HashSet;
 import java.util.Set;
 
+import static legend.core.GameEngine.CONFIG;
 import static legend.core.GameEngine.EVENTS;
 import static legend.core.GameEngine.REGISTRIES;
 import static legend.core.GameEngine.RENDERER;
@@ -490,7 +493,7 @@ public abstract class BattleEntity27c extends BattleObject {
 
       case GUARD -> this.guard_54;
 
-      case HIT_COUNTER_FRAME_THRESHOLD -> this.hitCounterFrameThreshold_7e;
+      case HIT_COUNTER_FRAME_THRESHOLD -> CONFIG.getConfig(CoreMod.ADDITION_COUNTER_AMOUNT_CONFIG.get()) == AdditionCounterAmount.NONE ? 0 : this.hitCounterFrameThreshold_7e;
       case _62 -> this._80;
       case _63 -> this._82;
       case MIDDLE_OFFSET_X -> this.middleOffsetX_84;
@@ -586,19 +589,19 @@ public abstract class BattleEntity27c extends BattleObject {
         this.powerMagicDefenceTurns_bb = value >>> 8 & 0xff;
       }
       case TEMP_ATTACK_HIT -> {
-        this.tempAttackHit_bc = value & 0xff;
+        this.tempAttackHit_bc = (byte)value;
         this.tempAttackHitTurns_bd = value >>> 8 & 0xff;
       }
       case TEMP_MAGIC_HIT -> {
-        this.tempMagicHit_be = value & 0xff;
+        this.tempMagicHit_be = (byte)value;
         this.tempMagicHitTurns_bf = value >>> 8 & 0xff;
       }
       case TEMP_ATTACK_AVOID -> {
-        this.tempAttackAvoid_c0 = value & 0xff;
+        this.tempAttackAvoid_c0 = (byte)value;
         this.tempAttackAvoidTurns_c1 = value >>> 8 & 0xff;
       }
       case TEMP_MAGIC_AVOID -> {
-        this.tempMagicAvoid_c2 = value & 0xff;
+        this.tempMagicAvoid_c2 = (byte)value;
         this.tempMagicAvoidTurns_c3 = value >>> 8 & 0xff;
       }
       case TEMP_PHYSICAL_IMMUNITY -> {

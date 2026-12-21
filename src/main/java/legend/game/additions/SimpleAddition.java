@@ -32,10 +32,10 @@ public abstract class SimpleAddition extends Addition {
     int sp = 0;
 
     for(int hit = 0; hit < this.hits.length; hit++) {
-      sp += (int)(this.hits[hit].sp_05 * multi);
+      sp += this.hits[hit].sp_05;
     }
 
-    return sp;
+    return (int)(sp * multi);
   }
 
   @Override

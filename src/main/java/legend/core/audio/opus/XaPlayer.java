@@ -1,5 +1,6 @@
 package legend.core.audio.opus;
 
+import legend.core.audio.AdpcmHelper;
 import legend.core.audio.AudioSource;
 import legend.game.modding.coremod.CoreMod;
 import legend.game.unpacker.FileData;
@@ -12,6 +13,7 @@ import org.lwjgl.util.opus.OpusFile;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
+import java.util.Arrays;
 
 import static legend.core.GameEngine.CONFIG;
 import static org.lwjgl.openal.AL10.AL_FORMAT_MONO16;
@@ -35,7 +37,7 @@ public final class XaPlayer extends AudioSource {
   private long sampleCount;
   private long samplesRead;
 
-  private float playerVolume;
+  private volatile float playerVolume;
 
   public XaPlayer() {
     super(8);
@@ -55,6 +57,7 @@ public final class XaPlayer extends AudioSource {
 
   public void loadXa(final FileData fileData) {
     synchronized(this.playbackLock) {
+      this.unloadOpusFile();
       this.opusFileData = BufferUtils.createByteBuffer(fileData.size());
       this.opusFileData.put(fileData.getBytes());
       this.opusFileData.rewind();
@@ -64,12 +67,22 @@ public final class XaPlayer extends AudioSource {
         final IntBuffer error = stack.mallocInt(1);
         this.opusFile = OpusFile.op_open_memory(this.opusFileData, error);
 
-        if(error.get(0) != 0) {
+        if(error.get(0) != 0 || this.opusFile == NULL) {
           LOGGER.error("Error opening Opus XA file: 0x%x", error.get(0));
+          this.unloadOpusFile();
+          this.setActive(false);
+          return;
         }
       }
 
       final int newChannelCount = OpusFile.op_channel_count(this.opusFile, -1);
+
+      if(newChannelCount <= 0 || newChannelCount > 2) {
+        LOGGER.error("Unsupported Opus XA channel count: %d", newChannelCount);
+        this.unloadOpusFile();
+        this.setActive(false);
+        return;
+      }
 
       if(this.channelCount != newChannelCount) {
         this.channelCount = newChannelCount;
@@ -80,20 +93,25 @@ public final class XaPlayer extends AudioSource {
 
       this.sampleCount = OpusFile.op_pcm_total(this.opusFile, -1) * newChannelCount;
 
-      if(this.sampleCount < this.samplesPerTick * 4) {
+      if(this.sampleCount < (long)this.samplesPerTick * 4 * newChannelCount) {
+        this.unloadOpusFile();
+        this.setActive(false);
         throw new RuntimeException("XA file is less than 4 buffers in length (40ms)");
       }
 
       this.setActive(true);
 
+      boolean bufferedAny = false;
       if(this.canBuffer()) {
-        for(int i = 0; i < 4; i++) {
-          this.readFile();
-          this.bufferOutput(this.format, this.pcm, 48_000);
+        for(int i = 0; i < 4 && this.opusFile != NULL; i++) {
+          if(this.readFile()) {
+            this.bufferOutput(this.format, this.pcm, 48_000);
+            bufferedAny = true;
+          }
         }
       }
 
-      if(this.isActive()) {
+      if(this.isInitialized() && (this.isActive() || bufferedAny)) {
         this.play();
       }
     }
@@ -107,30 +125,62 @@ public final class XaPlayer extends AudioSource {
         return;
       }
 
-      this.readFile();
-      this.bufferOutput(this.format, this.pcm, 48_000);
+      if(this.readFile()) {
+        this.bufferOutput(this.format, this.pcm, 48_000);
+      }
       super.tick();
     }
   }
 
-  private void readFile() {
+  private boolean readFile() {
     this.pcmBuffer.clear();
-    OpusFile.op_read(this.opusFile, this.pcmBuffer, null);
+    int totalSamplesRead = 0;
+    boolean eof = false;
 
-    this.pcmBuffer.rewind();
-    this.pcmBuffer.get(this.pcm);
+    while(this.pcmBuffer.hasRemaining()) {
+      final int samplesPerChannelRead = OpusFile.op_read(this.opusFile, this.pcmBuffer, null);
+      if(samplesPerChannelRead == 0) {
+        eof = true;
+        break;
+      }
 
-    for(int i = 0; i < this.pcm.length; i++) {
-      this.pcm[i] *= this.playerVolume;
+      if(samplesPerChannelRead < 0) {
+        LOGGER.error("Error reading Opus XA file: %d", samplesPerChannelRead);
+        eof = true;
+        break;
+      }
+
+      final int samplesReadNow = Math.min(samplesPerChannelRead * this.channelCount, this.pcmBuffer.remaining());
+      totalSamplesRead += samplesReadNow;
+      this.pcmBuffer.position(totalSamplesRead);
     }
 
-    this.samplesRead += this.pcm.length;
+    if(totalSamplesRead == 0) {
+      Arrays.fill(this.pcm, (short)0);
+      this.setActive(false);
+      this.unloadOpusFile();
+      return false;
+    }
 
-    this.setActive(this.samplesRead <= this.sampleCount);
+    this.pcmBuffer.rewind();
+    this.pcmBuffer.get(this.pcm, 0, totalSamplesRead);
+    if(totalSamplesRead < this.pcm.length) {
+      Arrays.fill(this.pcm, totalSamplesRead, this.pcm.length, (short)0);
+    }
+
+    for(int i = 0; i < totalSamplesRead; i++) {
+      this.pcm[i] = AdpcmHelper.clampSample(Math.round(this.pcm[i] * this.playerVolume));
+    }
+
+    this.samplesRead += totalSamplesRead;
+
+    this.setActive(!eof && this.samplesRead < this.sampleCount);
 
     if(!this.isActive()) {
       this.unloadOpusFile();
     }
+
+    return true;
   }
 
   public void unloadOpusFile() {
@@ -138,8 +188,8 @@ public final class XaPlayer extends AudioSource {
       if(this.opusFile != NULL) {
         OpusFile.op_free(this.opusFile);
         this.opusFile = NULL;
-        this.opusFileData = null;
       }
+      this.opusFileData = null;
     }
   }
 

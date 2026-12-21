@@ -1,5 +1,6 @@
 package legend.game.submap;
 
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import legend.core.IoHelper;
 import legend.core.MathHelper;
 import legend.core.gte.GsCOORDINATE2;
@@ -45,7 +46,7 @@ public class CollisionGeometry {
 
   private boolean playerCollisionLatch_800cbe34;
 
-  private final int[] collisionPrimitiveIndices_800cbe48 = new int[8];
+  private final IntArrayList collisionPrimitiveIndices_800cbe48 = new IntArrayList();
 
   public float playerRotationAfterCollision_800d1a84;
   /** Converted to an int so we can count how many frames it should be active for 60 FPS */
@@ -268,7 +269,7 @@ public class CollisionGeometry {
 
   @Method(0x800e9018L)
   public int getCollisionPrimitiveAtPoint(final float x, final float y, final float z, final boolean checkSteepness, final boolean checkY) {
-    int collisionPrimitiveIndexCount = 0;
+    this.collisionPrimitiveIndices_800cbe48.clear();
 
     //LAB_800e9040
     for(int collisionPrimitiveIndex = 0; collisionPrimitiveIndex < this.primitiveCount_0c; collisionPrimitiveIndex++) {
@@ -314,8 +315,7 @@ public class CollisionGeometry {
 
           //LAB_800e90f0
           if(!found) {
-            this.collisionPrimitiveIndices_800cbe48[collisionPrimitiveIndexCount] = collisionPrimitiveIndex;
-            collisionPrimitiveIndexCount++;
+            this.collisionPrimitiveIndices_800cbe48.add(collisionPrimitiveIndex);
           }
         }
       }
@@ -324,12 +324,13 @@ public class CollisionGeometry {
     }
 
     //LAB_800e9114
+    final int collisionPrimitiveIndexCount = this.collisionPrimitiveIndices_800cbe48.size();
     if(collisionPrimitiveIndexCount == 0) {
       return -1;
     }
 
     if(collisionPrimitiveIndexCount == 1) {
-      return this.collisionPrimitiveIndices_800cbe48[0];
+      return this.collisionPrimitiveIndices_800cbe48.getInt(0);
     }
 
     //LAB_800e9134
@@ -338,7 +339,7 @@ public class CollisionGeometry {
 
     //LAB_800e9164
     for(int i = 0; i < collisionPrimitiveIndexCount; i++) {
-      final int collisionPrimitiveIndex = this.collisionPrimitiveIndices_800cbe48[i];
+      final int collisionPrimitiveIndex = this.collisionPrimitiveIndices_800cbe48.getInt(i);
       final CollisionPrimitiveInfo0c collisionInfo = this.primitiveInfo_14[collisionPrimitiveIndex];
 
       float collisionY;
@@ -425,6 +426,10 @@ public class CollisionGeometry {
 
     //LAB_800e9710
     if(currentPrimitiveIndex == -1) {
+      if(!this.collisionLoaded_800f7f14 || this.primitiveCount_0c == 0) {
+        return -1;
+      }
+
       final int closestPrimitiveIndex = this.getClosestCollisionPrimitive(x, y, z);
 
       //LAB_800e975c
@@ -436,7 +441,11 @@ public class CollisionGeometry {
       //LAB_800e9870
       movement.x = Math.round(middle.x - x);
       movement.z = Math.round(middle.z - z);
-      movement.y = -(normal.x * middle.x + normal.z * middle.z + this.primitiveInfo_14[closestPrimitiveIndex]._08) / normal.y;
+      if(normal.y != 0.0f) {
+        movement.y = -(normal.x * middle.x + normal.z * middle.z + this.primitiveInfo_14[closestPrimitiveIndex]._08) / normal.y;
+      } else {
+        movement.y = middle.y;
+      }
 
       //LAB_800ea390
       //LAB_800ea3b4
@@ -467,6 +476,11 @@ public class CollisionGeometry {
 
       if(nearBoundary == -1) {
         final Vector3f normal = this.normals_08[destinationPrimitiveIndex];
+
+        if(normal.y == 0.0f) {
+          movement.y = y;
+          return destinationPrimitiveIndex;
+        }
 
         // This allows the sObj to move up/down a moderate slope
         if(Math.abs(y + (normal.x * endX + normal.z * endZ + destinationPrimitive._08) / normal.y) < 50) {
@@ -578,14 +592,19 @@ public class CollisionGeometry {
       //LAB_800ea234
       final Vector3f normal = this.normals_08[slidingPrimitiveIndex];
 
-      // Stop movement up/down a steep slope
-      if(Math.abs(y + (normal.x * offsetX + normal.z * offsetZ + this.primitiveInfo_14[slidingPrimitiveIndex]._08) / normal.y) >= 50) {
-        return -1;
+      if(normal.y != 0.0f) {
+        // Stop movement up/down a steep slope
+        if(Math.abs(y + (normal.x * offsetX + normal.z * offsetZ + this.primitiveInfo_14[slidingPrimitiveIndex]._08) / normal.y) >= 50) {
+          return -1;
+        }
+
+        movement.y = -(normal.x * offsetX + normal.z * offsetZ + this.primitiveInfo_14[slidingPrimitiveIndex]._08) / normal.y;
+      } else {
+        movement.y = y;
       }
 
       movement.x = offsetX - x;
       movement.z = offsetZ - z;
-      movement.y = -(normal.x * offsetX + normal.z * offsetZ + this.primitiveInfo_14[slidingPrimitiveIndex]._08) / normal.y;
 
       return slidingPrimitiveIndex;
     }
@@ -595,17 +614,19 @@ public class CollisionGeometry {
     }
 
     final Vector3f normal = this.normals_08[destinationPrimitiveIndex];
-
-    // Stop movement up/down a steep slope
-    if(Math.abs(y + (normal.x * endX + normal.z * endZ + this.primitiveInfo_14[destinationPrimitiveIndex]._08) / normal.y) >= 50) {
-      return -1;
-    }
-
-    //LAB_800e9df4
     final CollisionPrimitiveInfo0c struct = this.primitiveInfo_14[destinationPrimitiveIndex];
 
-    //LAB_800e9e64
-    movement.y = -(normal.x * (x + movement.x) + normal.z * (z + movement.z) + struct._08) / normal.y;
+    if(normal.y != 0.0f) {
+      // Stop movement up/down a steep slope
+      if(Math.abs(y + (normal.x * endX + normal.z * endZ + struct._08) / normal.y) >= 50) {
+        return -1;
+      }
+
+      //LAB_800e9e64
+      movement.y = -(normal.x * (x + movement.x) + normal.z * (z + movement.z) + struct._08) / normal.y;
+    } else {
+      movement.y = y;
+    }
 
     //LAB_800ea390
     //LAB_800ea3b4

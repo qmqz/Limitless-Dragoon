@@ -62,6 +62,7 @@ import static org.lwjgl.sdl.SDLVideo.SDL_GetDisplayBounds;
 import static org.lwjgl.sdl.SDLVideo.SDL_GetDisplays;
 import static org.lwjgl.sdl.SDLVideo.SDL_GetPrimaryDisplay;
 import static org.lwjgl.sdl.SDLVideo.SDL_GetWindowSize;
+import static org.lwjgl.sdl.SDLVideo.SDL_GetWindowSizeInPixels;
 import static org.lwjgl.sdl.SDLVideo.SDL_RestoreWindow;
 import static org.lwjgl.sdl.SDLVideo.SDL_SetWindowBordered;
 import static org.lwjgl.sdl.SDLVideo.SDL_SetWindowFullscreen;
@@ -83,6 +84,18 @@ import static org.lwjgl.system.MemoryUtil.NULL;
 public class SdlWindow extends Window {
   private static final Logger LOGGER = LogManager.getFormatterLogger(SdlWindow.class);
 
+  public enum VsyncMode {
+    OFF(0),
+    ON(1),
+    ADAPTIVE(-1);
+
+    public final int swapInterval;
+
+    VsyncMode(final int swapInterval) {
+      this.swapInterval = swapInterval;
+    }
+  }
+
   private final SdlPlatformManager manager;
   private final long window;
   private final long context;
@@ -91,6 +104,7 @@ public class SdlWindow extends Window {
 
   private int width;
   private int height;
+  private VsyncMode vsyncMode = VsyncMode.OFF;
   boolean hasFocus;
   private boolean shouldClose;
 
@@ -137,7 +151,7 @@ public class SdlWindow extends Window {
     }
 
     SDL_SetWindowMinimumSize(this.window, 320, 240);
-    SDL_GL_SetSwapInterval(0);
+    this.setVsyncMode(this.vsyncMode);
 
     this.pointerCursor = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_POINTER);
 
@@ -265,11 +279,40 @@ public class SdlWindow extends Window {
     return this.window;
   }
 
+  public void setVsyncMode(final VsyncMode mode) {
+    if(mode == VsyncMode.ADAPTIVE) {
+      if(SDL_GL_SetSwapInterval(VsyncMode.ADAPTIVE.swapInterval)) {
+        this.vsyncMode = VsyncMode.ADAPTIVE;
+        return;
+      }
+      LOGGER.warn("Adaptive VSync not supported (%s); falling back to standard VSync", SDL_GetError());
+      if(SDL_GL_SetSwapInterval(VsyncMode.ON.swapInterval)) {
+        this.vsyncMode = VsyncMode.ON;
+      } else {
+        LOGGER.warn("Failed to enable VSync: %s", SDL_GetError());
+      }
+      return;
+    }
+
+    if(SDL_GL_SetSwapInterval(mode.swapInterval)) {
+      this.vsyncMode = mode;
+    } else {
+      LOGGER.warn("Failed to set VSync mode %s (interval=%d): %s", mode, mode.swapInterval, SDL_GetError());
+    }
+  }
+
+  public VsyncMode getVsyncMode() {
+    return this.vsyncMode;
+  }
+
   void updateSize() {
     try(final MemoryStack stack = MemoryStack.stackPush()) {
       final IntBuffer x = stack.mallocInt(1);
       final IntBuffer y = stack.mallocInt(1);
-      SDL_GetWindowSize(this.window, x, y);
+      if(!SDL_GetWindowSizeInPixels(this.window, x, y)) {
+        LOGGER.warn("SDL_GetWindowSizeInPixels failed (%s); falling back to SDL_GetWindowSize", SDL_GetError());
+        SDL_GetWindowSize(this.window, x, y);
+      }
 
       this.width = x.get(0);
       this.height = y.get(0);

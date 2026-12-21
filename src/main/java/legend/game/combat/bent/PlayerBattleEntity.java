@@ -225,7 +225,7 @@ public class PlayerBattleEntity extends BattleEntity27c {
     //LAB_800f2c6c
     //LAB_800f2c70
     //LAB_800f2ccc
-    return round((this.level_04 + 5) * attack * 5 / (float)target.getEffectiveDefence());
+    return round((this.level_04 + 5) * attack * 5 / (float)Math.max(1, target.getEffectiveDefence()));
   }
 
   /**
@@ -246,7 +246,7 @@ public class PlayerBattleEntity extends BattleEntity27c {
 
     //LAB_800f2f5c
     //LAB_800f2fb4
-    return (this.level_04 + 5) * matk * 5 / target.getEffectiveMagicDefence();
+    return (this.level_04 + 5) * matk * 5 / Math.max(1, target.getEffectiveMagicDefence());
   }
 
   @Override
@@ -290,6 +290,10 @@ public class PlayerBattleEntity extends BattleEntity27c {
       if(this.tempMpPerMagicalHitTurns_d3 == 0) {
         this.tempMpPerMagicalHit_d2 = 0;
       }
+    }
+
+    if(CONFIG.getConfig(CoreMod.DISABLE_STATUS_EFFECTS_CONFIG.get())) {
+      this.status_0e &= 0xff00;
     }
 
     super.turnFinished();
@@ -464,12 +468,10 @@ public class PlayerBattleEntity extends BattleEntity27c {
     int disableStatusFlag = 0x0;
     if(statIndex == BattleEntityStat.STATUS || statIndex == BattleEntityStat.EQUIPMENT_STATUS_RESIST) {
       disableStatusFlag = CONFIG.getConfig(CoreMod.DISABLE_STATUS_EFFECTS_CONFIG.get()) ? 0xff : 0x0;
-      if(disableStatusFlag == 0xff) {
-        this.status_0e &= 0xff00;
-      }
     }
 
     switch(statIndex) {
+      case STATUS -> out.set(this.status_0e & ~disableStatusFlag);
       case LEVEL -> out.set(this.level_04);
       case DLEVEL -> out.set(this.dlevel_06);
 
@@ -589,6 +591,7 @@ public class PlayerBattleEntity extends BattleEntity27c {
       case GUARD_HEAL_RAW -> this.stats.getStat(GUARD_HEAL_STAT.get()).setRaw(value);
 
       case HAS_TRANSFORMED_BEFORE -> this.character.hasTransformed = value != 0;
+      case STATUS -> this.status_0e = CONFIG.getConfig(CoreMod.DISABLE_STATUS_EFFECTS_CONFIG.get()) ? value & 0xff00 : value;
 
       default -> super.setStat(statIndex, value);
     }

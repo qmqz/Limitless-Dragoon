@@ -11,21 +11,56 @@ import legend.game.scripting.ScriptState;
 import legend.game.types.TmdAnimationFile;
 import legend.game.unpacker.FileData;
 import legend.lodmod.LodMod;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static legend.game.DrgnFiles.loadDrgnFile;
 import static legend.game.Scus94491BpeSegment.simpleRand;
+import static legend.game.Scus94491BpeSegment_800b.battleFlags_800bc960;
 import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
 import static legend.game.combat.bent.BattleEntity27c.FLAG_DEAD;
 import static legend.game.combat.bent.BattleEntity27c.FLAG_MONSTER;
 import static legend.game.combat.bent.BattleEntity27c.FLAG_TAKE_FORCED_TURN;
 
 public class BattleStateEf4 {
+  private static final Logger LOGGER = LogManager.getFormatterLogger(BattleStateEf4.class);
+  public static final Object BATTLE_FLAGS_LOCK = new Object();
+
   private long turnOrderSeed;
+  private boolean turnOrderSeedInitialized;
   private final Random turnOrderRng = new Random();
+  private volatile AtomicBoolean assetLoadToken = new AtomicBoolean(false);
+
+  public static int getBattleFlags() {
+    synchronized(BATTLE_FLAGS_LOCK) {
+      return battleFlags_800bc960;
+    }
+  }
+
+  public static void setBattleFlags(final int flags) {
+    synchronized(BATTLE_FLAGS_LOCK) {
+      battleFlags_800bc960 = flags;
+    }
+  }
+
+  public static void orBattleFlags(final int mask) {
+    synchronized(BATTLE_FLAGS_LOCK) {
+      battleFlags_800bc960 |= mask;
+    }
+  }
+
+  public AtomicBoolean getAssetLoadToken() {
+    return this.assetLoadToken;
+  }
+
+  public boolean isAssetLoadCancelled() {
+    return this.assetLoadToken.get();
+  }
 
   public int _180;
   /**
@@ -394,7 +429,12 @@ public class BattleStateEf4 {
   }
 
   public void clear() {
+    this.assetLoadToken.set(true);
+    this.assetLoadToken = new AtomicBoolean(false);
+    this.turnOrderSeed = 0L;
+    this.turnOrderSeedInitialized = false;
     this.monsterCount_800c6768 = 0;
+    Arrays.fill(this.monsterBents_e50, null);
     this.allBents_e0c.clear();
     this.playerBents_e40.clear();
     this.aliveBents_e78.clear();
@@ -403,6 +443,15 @@ public class BattleStateEf4 {
   }
 
   public void addMonster(final ScriptState<MonsterBattleEntity> state) {
+    if(state == null) {
+      return;
+    }
+
+    if(this.monsterCount_800c6768 >= this.monsterBents_e50.length) {
+      LOGGER.error("Cannot add monster %s: battle monster limit (%d) reached", state.name, this.monsterBents_e50.length);
+      return;
+    }
+
     this.addGenericBent(state);
     state.innerStruct_00.typeBentSlot_276 = this.monsterCount_800c6768;
     this.monsterBents_e50[this.monsterCount_800c6768] = state;
@@ -410,16 +459,30 @@ public class BattleStateEf4 {
   }
 
   public void removeMonster(final MonsterBattleEntity monster) {
+    if(monster == null) {
+      return;
+    }
+
+    final int slot = monster.typeBentSlot_276;
+    if(slot < 0 || slot >= this.monsterCount_800c6768) {
+      LOGGER.warn("Ignoring removeMonster for invalid slot %d (monsterCount=%d)", slot, this.monsterCount_800c6768);
+      return;
+    }
+
     this.removeGenericBent(monster);
 
     //LAB_800cb11c
     this.monsterCount_800c6768--;
 
     //LAB_800cb168
-    for(int i = monster.typeBentSlot_276; i < this.monsterCount_800c6768; i++) {
+    for(int i = slot; i < this.monsterCount_800c6768; i++) {
       this.monsterBents_e50[i] = this.monsterBents_e50[i + 1];
-      this.monsterBents_e50[i].innerStruct_00.typeBentSlot_276 = i;
+      if(this.monsterBents_e50[i] != null && this.monsterBents_e50[i].innerStruct_00 != null) {
+        this.monsterBents_e50[i].innerStruct_00.typeBentSlot_276 = i;
+      }
     }
+
+    this.monsterBents_e50[this.monsterCount_800c6768] = null;
   }
 
   public void addPlayer(final ScriptState<PlayerBattleEntity> state) {
@@ -615,6 +678,9 @@ public class BattleStateEf4 {
   }
 
   public void calculateInitialTurnValues() {
+    this.turnOrderSeed = gameState_800babc8 != null ? gameState_800babc8.timestamp_a0 : 0L;
+    this.turnOrderSeedInitialized = true;
+
     for(int i = 0; i < this.allBents_e0c.size(); i++) {
       final ScriptState<? extends BattleEntity27c> bentState = this.allBents_e0c.get(i);
       final BattleEntity27c bent = bentState.innerStruct_00;
@@ -650,9 +716,20 @@ public class BattleStateEf4 {
     return this.turnOrderSeed;
   }
 
+  private void ensureTurnOrderSeedInitialized() {
+    if(!this.turnOrderSeedInitialized) {
+      this.turnOrderSeed = gameState_800babc8 != null ? gameState_800babc8.timestamp_a0 : 0L;
+      this.turnOrderSeedInitialized = true;
+    }
+  }
+
   @Method(0x800c7ea0L)
   public ScriptState<? extends BattleEntity27c> getCurrentTurnBent() {
-    this.turnOrderSeed = gameState_800babc8.timestamp_a0;
+    if(this.aliveBents_e78.isEmpty()) {
+      return null;
+    }
+
+    this.ensureTurnOrderSeedInitialized();
     this.turnOrderRng.setSeed(this.turnOrderSeed);
 
     //LAB_800c7ee4
@@ -680,6 +757,8 @@ public class BattleStateEf4 {
           gameState_800babc8.turnCount_b8++;
         }
 
+        this.turnOrderSeed = this.turnOrderRng.nextLong();
+
         //LAB_800c7f9c
         return state;
       }
@@ -695,8 +774,14 @@ public class BattleStateEf4 {
       //LAB_800c8028
     }
 
+    this.turnOrderSeed = this.turnOrderRng.nextLong();
+
     //LAB_800c8040
-    return this.alivePlayerBents_eac.getFirst();
+    if(!this.alivePlayerBents_eac.isEmpty()) {
+      return this.alivePlayerBents_eac.getFirst();
+    }
+
+    return this.aliveBents_e78.getFirst();
   }
 
   @Method(0x800ca31cL)
@@ -722,71 +807,93 @@ public class BattleStateEf4 {
 
   @Method(0x800ca9b4L)
   public void deallocateLoadedGlobalAssets() {
-    //LAB_800ca9d8
-    for(int assetIndex = 0; assetIndex < 0x100; assetIndex++) {
-      final BattleAsset08 asset = this.assets_580[assetIndex];
-      if(asset.state_04 >= 2) {
-        asset.state_04 = 0;
+    synchronized(this.assets_580) {
+      // Cancel all in-flight async callbacks belonging to this battle before resetting slots
+      this.assetLoadToken.set(true);
+      this.assetLoadToken = new AtomicBoolean(false);
+
+      //LAB_800ca9d8
+      for(int assetIndex = 0; assetIndex < 0x100; assetIndex++) {
+        final BattleAsset08 asset = this.assets_580[assetIndex];
+        if(asset.state_04 != 0) {
+          asset.data_00 = null;
+          asset.state_04 = 0;
+        }
       }
     }
   }
 
   @Method(0x800caa20L)
   public int getFreeGlobalAssetIndex() {
-    this.currentAssetIndex_800c66b4++;
-    if(this.currentAssetIndex_800c66b4 >= 0x100) {
-      this.currentAssetIndex_800c66b4 = 0;
-    }
-
-    //LAB_800caa44
-    //LAB_800caa64
-    for(int i = this.currentAssetIndex_800c66b4; i < 0x100; i++) {
-      final BattleAsset08 asset = this.assets_580[i];
-
-      if(asset.state_04 == 0) {
-        //LAB_800caacc
-        this.currentAssetIndex_800c66b4 = i;
-        asset.data_00 = null;
-        asset.state_04 = 1;
-        return i;
+    synchronized(this.assets_580) {
+      this.currentAssetIndex_800c66b4++;
+      if(this.currentAssetIndex_800c66b4 >= 0x100) {
+        this.currentAssetIndex_800c66b4 = 0;
       }
-    }
 
-    //LAB_800caa88
-    //LAB_800caaa4
-    for(int i = 0; i < this.currentAssetIndex_800c66b4; i++) {
-      final BattleAsset08 asset = this.assets_580[i];
+      //LAB_800caa44
+      //LAB_800caa64
+      for(int i = this.currentAssetIndex_800c66b4; i < 0x100; i++) {
+        final BattleAsset08 asset = this.assets_580[i];
 
-      if(asset.state_04 == 0) {
-        //LAB_800caacc
-        this.currentAssetIndex_800c66b4 = i;
-        asset.data_00 = null;
-        asset.state_04 = 1;
-        return i;
+        if(asset.state_04 == 0) {
+          //LAB_800caacc
+          this.currentAssetIndex_800c66b4 = i;
+          asset.data_00 = null;
+          asset.state_04 = 1;
+          return i;
+        }
       }
-    }
 
-    //LAB_800caac4
-    throw new RuntimeException("Failed to find free slot");
+      //LAB_800caa88
+      //LAB_800caaa4
+      for(int i = 0; i < this.currentAssetIndex_800c66b4; i++) {
+        final BattleAsset08 asset = this.assets_580[i];
+
+        if(asset.state_04 == 0) {
+          //LAB_800caacc
+          this.currentAssetIndex_800c66b4 = i;
+          asset.data_00 = null;
+          asset.state_04 = 1;
+          return i;
+        }
+      }
+
+      //LAB_800caac4
+      throw new RuntimeException("Failed to find free slot");
+    }
   }
 
   @Method(0x800caae4L)
   public int loadGlobalAsset(final FileData fileData, final int state) {
-    final int index = this.getFreeGlobalAssetIndex();
+    synchronized(this.assets_580) {
+      final int index = this.getFreeGlobalAssetIndex();
 
-    final BattleAsset08 asset = this.assets_580[index];
-    asset.data_00 = fileData;
-    asset.state_04 = state;
+      final BattleAsset08 asset = this.assets_580[index];
+      asset.data_00 = fileData;
+      asset.state_04 = state;
 
-    //LAB_800cab3c
-    return index;
+      //LAB_800cab3c
+      return index;
+    }
   }
 
   @Method(0x800cac38L)
   public int loadGlobalAsset(final int drgnIndex, final int fileIndex) {
-    final int index = this.getFreeGlobalAssetIndex();
+    final int index;
+    final AtomicBoolean token;
+    synchronized(this.assets_580) {
+      index = this.getFreeGlobalAssetIndex();
+      token = this.assetLoadToken;
+    }
 
-    loadDrgnFile(drgnIndex, fileIndex).thenAccept(data -> this.globalAssetLoaded(data, index));
+    loadDrgnFile(drgnIndex, fileIndex).thenAccept(data -> {
+      if(token.get()) {
+        return;
+      }
+
+      this.globalAssetLoaded(data, index);
+    });
 
     //LAB_800cac98
     return index;
@@ -794,11 +901,17 @@ public class BattleStateEf4 {
 
   @Method(0x800cacb0L)
   public void globalAssetLoaded(final FileData data, final int assetIndex) {
-    final BattleAsset08 asset = this.assets_580[assetIndex];
+    if(assetIndex < 0 || assetIndex >= this.assets_580.length) {
+      return;
+    }
 
-    if(asset.state_04 == 1) {
-      asset.data_00 = data;
-      asset.state_04 = 2;
+    synchronized(this.assets_580) {
+      final BattleAsset08 asset = this.assets_580[assetIndex];
+
+      if(asset.state_04 == 1) {
+        asset.data_00 = data;
+        asset.state_04 = 2;
+      }
     }
 
     //LAB_800cad04
@@ -806,18 +919,26 @@ public class BattleStateEf4 {
 
   @Method(0x800cad50L)
   public BattleAsset08 getGlobalAsset(final int assetIndex) {
-    return this.assets_580[assetIndex];
+    synchronized(this.assets_580) {
+      return this.assets_580[assetIndex];
+    }
   }
 
   @Method(0x800cad64L)
   public void deallocateGlobalAsset(final int assetIndex) {
-    final BattleAsset08 asset = this.assets_580[assetIndex];
-
-    if(asset.state_04 != 1) {
-      asset.data_00 = null;
+    if(assetIndex < 0 || assetIndex >= this.assets_580.length) {
+      return;
     }
 
-    //LAB_800cada8
-    asset.state_04 = 0;
+    synchronized(this.assets_580) {
+      final BattleAsset08 asset = this.assets_580[assetIndex];
+
+      if(asset.state_04 != 1) {
+        asset.data_00 = null;
+      }
+
+      //LAB_800cada8
+      asset.state_04 = 0;
+    }
   }
 }

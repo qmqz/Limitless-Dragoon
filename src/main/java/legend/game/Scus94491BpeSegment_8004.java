@@ -188,9 +188,13 @@ public final class Scus94491BpeSegment_8004 {
 
   @Nullable
   public static Function<RunningScript, FlowControl> getScriptFunction(final int index) {
-    Function<RunningScript, FlowControl> function = scriptSubFunctions_8004e29c.get(index);
+    if(index < 0) {
+      return null;
+    }
 
-    if(function == null && engineStateFunctions_8004e29c != null) {
+    Function<RunningScript, FlowControl> function = index < scriptSubFunctions_8004e29c.size() ? scriptSubFunctions_8004e29c.get(index) : null;
+
+    if(function == null && engineStateFunctions_8004e29c != null && index < engineStateFunctions_8004e29c.size()) {
       function = engineStateFunctions_8004e29c.get(index);
     }
 

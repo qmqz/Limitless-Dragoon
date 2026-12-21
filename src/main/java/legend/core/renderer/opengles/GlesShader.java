@@ -1,6 +1,7 @@
 package legend.core.renderer.opengles;
 
 import legend.core.memory.types.IntRef;
+import legend.core.renderer.GlCommonBase;
 import legend.core.renderer.Shader;
 import legend.core.renderer.ShaderManager;
 import legend.core.renderer.ShaderOptions;
@@ -224,12 +225,18 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
 
   @Override
   public void use() {
+    if(RENDERER.api() instanceof final GlCommonBase base && !base.markProgramActive(this.shader)) {
+      return;
+    }
     glUseProgram(this.shader);
   }
 
   @Override
   public void delete() {
     if(this.shader != -1) {
+      if(RENDERER.api() instanceof final GlCommonBase base) {
+        base.invalidateProgram(this.shader);
+      }
       glDeleteProgram(this.shader);
       this.shader = -1;
     }

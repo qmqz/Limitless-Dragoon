@@ -933,7 +933,7 @@ public class BattleHud {
       final FloatingNumberC4 num = this.floatingNumbers_800c6b5c[i];
 
       if(num.state_00 == 0) {
-        this.addFloatingNumber(i, 0, 0, number, x, y, 60 / vsyncMode_8007a3b8 * 5, 0);
+        this.addFloatingNumber(i, 0, 0, number, x, y, 60 / Math.max(1, vsyncMode_8007a3b8) * 5, 0);
         num.xOffset = 0;
         num.yOffset = 0;
         break;
@@ -1017,7 +1017,7 @@ public class BattleHud {
     num._10 = clutCol;
 
     if(clutCol == 2 && ticks == 0) {
-      ticks = 60 / vsyncMode_8007a3b8 * 2;
+      ticks = 60 / Math.max(1, vsyncMode_8007a3b8) * 2;
     }
 
     //LAB_800f35dc
@@ -1228,7 +1228,7 @@ public class BattleHud {
                   num.translucent_08 = true;
                   num.shade_0c = 0x60;
 
-                  final int ticksRemaining = 60 / vsyncMode_8007a3b8 / 2;
+                  final int ticksRemaining = Math.max(1, 60 / Math.max(1, vsyncMode_8007a3b8) / 2);
                   num.ticksRemaining_14 = ticksRemaining;
                   num._18 = 96 / ticksRemaining;
                 } else {
@@ -1325,7 +1325,7 @@ public class BattleHud {
     Transformations.toScreenspace(new Vector3f(x, y, z), bent.model_148.coord2_14, screenCoords);
 
     //LAB_800f4394
-    this.addFloatingNumberForBent(bentIndex, 0, 2, damage, this.clampX(screenCoords.x + centreScreenX_1f8003dc), this.clampY(screenCoords.y + centreScreenY_1f8003de), 60 / vsyncMode_8007a3b8 / 4, colour);
+    this.addFloatingNumberForBent(bentIndex, 0, 2, damage, this.clampX(screenCoords.x + centreScreenX_1f8003dc), this.clampY(screenCoords.y + centreScreenY_1f8003de), 60 / Math.max(1, vsyncMode_8007a3b8) / 4, colour);
   }
 
   private void onListClose() {
@@ -1458,7 +1458,7 @@ public class BattleHud {
         int cameraPositionIndex;
         for(cameraPositionIndicesIndex = 0; cameraPositionIndicesIndex < 4; cameraPositionIndicesIndex++) {
           addCameraPositionIndex = true;
-          cameraPositionIndex = encounter.cameraPosIndices[cameraPositionIndicesIndex];
+          cameraPositionIndex = encounter.getCameraPosIndex(cameraPositionIndicesIndex);
 
           //LAB_800f646c
           for(int i = 0; i < 4; i++) { // don't add duplicate indices
@@ -1470,7 +1470,7 @@ public class BattleHud {
           }
 
           if(addCameraPositionIndex) {
-            previousIndicesList[this.countCameraPositionIndicesIndices_800c6ba0] = encounter.cameraPosIndices[cameraPositionIndicesIndex];
+            previousIndicesList[this.countCameraPositionIndicesIndices_800c6ba0] = cameraPositionIndex;
             this.cameraPositionIndicesIndices_800c6c30[this.countCameraPositionIndicesIndices_800c6ba0] = cameraPositionIndicesIndex;
 
             if(this.currentCameraPositionIndicesIndex_800c66b0 == cameraPositionIndicesIndex) {
@@ -1523,7 +1523,7 @@ public class BattleHud {
           this.battle.cameraScriptMainTableJumpIndex_800c6748 = 33;
           this.battleMenu_800c6c34.state_00 = 5;
           this.currentCameraPositionIndicesIndex_800c66b0 = this.cameraPositionIndicesIndices_800c6c30[this.currentCameraPositionIndicesIndicesIndex_800c6ba1];
-          this.battleMenu_800c6c34.cameraPositionSwitchTicksRemaining_44 = 60 / vsyncMode_8007a3b8 + 2;
+          this.battleMenu_800c6c34.cameraPositionSwitchTicksRemaining_44 = 60 / Math.max(1, vsyncMode_8007a3b8) + 2;
           this.toggleHighlight(false);
           break;
         }
@@ -1838,7 +1838,14 @@ public class BattleHud {
    */
   @Method(0x800f7768L)
   public int handleTargeting(final int targetType, final boolean targetAll) {
-    final int count;
+    if(this.battle.targetBents_800c71f0 == null || targetType < 0 || targetType >= this.battle.targetBents_800c71f0.length) {
+      this.battleMenu_800c6c34.displayTargetArrowAndName_4c = false;
+      this.battleMenu_800c6c34.target_48 = -1;
+      return -1;
+    }
+
+    final List<? extends ScriptState<? extends BattleEntity27c>> targets = this.battle.targetBents_800c71f0[targetType];
+    int count;
 
     this.battleMenu_800c6c34.displayTargetArrowAndName_4c = true;
 
@@ -1855,6 +1862,15 @@ public class BattleHud {
       //LAB_800f77f0
       count = battleState_8006e398.getAliveBentCount();
     }
+
+    if(targets == null || targets.isEmpty() || count <= 0) {
+      this.battleMenu_800c6c34.targetedSlot_800c697c = 0;
+      this.battleMenu_800c6c34.target_48 = -1;
+      this.battleMenu_800c6c34.displayTargetArrowAndName_4c = false;
+      return -1;
+    }
+
+    count = Math.min(count, targets.size());
 
     //LAB_800f77f4
     if(PLATFORM.isActionPressed(INPUT_ACTION_MENU_UP.get()) || PLATFORM.isActionPressed(INPUT_ACTION_MENU_RIGHT.get())) {
@@ -1887,7 +1903,7 @@ public class BattleHud {
     int targetIndex;
     ScriptState<? extends BattleEntity27c> target = null;
     for(targetIndex = 0; targetIndex < count; targetIndex++) {
-      target = this.battle.targetBents_800c71f0[targetType].get(this.battleMenu_800c6c34.targetedSlot_800c697c);
+      target = targets.get(this.battleMenu_800c6c34.targetedSlot_800c697c);
 
       if(target != null && !target.hasFlag(FLAG_CANT_TARGET)) {
         break;
@@ -1909,8 +1925,15 @@ public class BattleHud {
 
     //LAB_800f7960
     if(targetIndex == count) {
-      target = this.battle.targetBents_800c71f0[targetType].get(this.battleMenu_800c6c34.targetedSlot_800c697c);
+      target = targets.get(this.battleMenu_800c6c34.targetedSlot_800c697c);
       this.battleMenu_800c6c34.targetedSlot_800c697c = 0;
+    }
+
+    if(target == null) {
+      this.battleMenu_800c6c34.targetedSlot_800c697c = 0;
+      this.battleMenu_800c6c34.target_48 = -1;
+      this.battleMenu_800c6c34.displayTargetArrowAndName_4c = false;
+      return -1;
     }
 
     //LAB_800f7998
@@ -2009,7 +2032,7 @@ public class BattleHud {
     final Vector2f screenCoords = new Vector2f();
     Transformations.toScreenspace(new Vector3f(x, y, z), bent.model_148.coord2_14, screenCoords);
 
-    this.addFloatingNumberForBent(bentIndex, 0, 2, damage, this.clampX(screenCoords.x + centreScreenX_1f8003dc), this.clampY(screenCoords.y + centreScreenY_1f8003de), xOffset, yOffset, 60 / vsyncMode_8007a3b8 / 4, 0, r, g, b);
+    this.addFloatingNumberForBent(bentIndex, 0, 2, damage, this.clampX(screenCoords.x + centreScreenX_1f8003dc), this.clampY(screenCoords.y + centreScreenY_1f8003de), xOffset, yOffset, 60 / Math.max(1, vsyncMode_8007a3b8) / 4, 0, r, g, b);
   }
 
   public boolean addFloatingNumberForBent(final int bentIndex, final int onHitTextType, final int onHitClutCol, final int rawDamage, final float x, final float y, final int xOffset, final int yOffset, final int ticks, final int colour, final float r, final float g, final float b) {
@@ -2032,6 +2055,19 @@ public class BattleHud {
   @Method(0x800f8aa4L)
   public void renderDamage(final int bentIndex, final int damage) {
     this.addFloatingNumberForBent(bentIndex, damage, 8);
+  }
+
+  public void addMissForBent(final int bentIndex) {
+    this.addFloatingNumberForBent(bentIndex, -1, 14);
+  }
+
+  /**
+   * Upstream #2634: Optional "Miss" popup display when a status attack fails to land.
+   */
+  public void addStatusMissForBent(final int bentIndex, final boolean showMissText) {
+    if(showMissText) {
+      this.addMissForBent(bentIndex);
+    }
   }
 
   @Method(0x800f8cd8L)
@@ -2187,11 +2223,11 @@ public class BattleHud {
         this.type3FloatingDigits[i].delete();
         this.type3FloatingDigits[i] = null;
       }
+    }
 
-      if(this.miss != null) {
-        this.miss.delete();
-        this.miss = null;
-      }
+    if(this.miss != null) {
+      this.miss.delete();
+      this.miss = null;
     }
   }
 }

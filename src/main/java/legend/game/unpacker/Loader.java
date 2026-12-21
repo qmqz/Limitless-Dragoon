@@ -1,7 +1,9 @@
 package legend.game.unpacker;
 
-import it.unimi.dsi.fastutil.ints.Int2IntArrayMap;
 import it.unimi.dsi.fastutil.ints.Int2IntMap;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.ints.IntSet;
 import legend.core.Async;
 import legend.core.DebugHelper;
 import org.apache.logging.log4j.LogManager;
@@ -14,8 +16,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.StreamSupport;
@@ -29,26 +36,163 @@ public final class Loader {
 
   private static final AtomicInteger LOADING_COUNT = new AtomicInteger();
 
+  private static final long DEFAULT_CACHE_BUDGET_BYTES = 64L * 1024 * 1024; // 64 MB
+  private static final long DEFAULT_MAX_CACHE_ENTRY_BYTES = 8L * 1024 * 1024; // 8 MB
+
+  private static final CopyOnWriteArrayList<Path> OVERRIDE_ROOTS = new CopyOnWriteArrayList<>();
+  private static final Object CACHE_LOCK = new Object();
+  private static final LinkedHashMap<Path, byte[]> FILE_CACHE = new LinkedHashMap<>(64, 0.75f, true);
+  private static long cacheBudgetBytes = DEFAULT_CACHE_BUDGET_BYTES;
+  private static long maxCacheEntryBytes = DEFAULT_MAX_CACHE_ENTRY_BYTES;
+  private static long cachedBytes;
+
+  /**
+   * Registers a mod override root directory checked before {@link Unpacker#ROOT}.
+   * Most recently registered roots take precedence. Clears the byte cache so subsequent
+   * reads observe overridden assets immediately.
+   */
+  public static void registerOverrideRoot(final Path root) {
+    final Path normalized = root.toAbsolutePath().normalize();
+    OVERRIDE_ROOTS.remove(normalized);
+    OVERRIDE_ROOTS.add(0, normalized);
+    clearCache();
+  }
+
+  public static void removeOverrideRoot(final Path root) {
+    if(OVERRIDE_ROOTS.remove(root.toAbsolutePath().normalize())) {
+      clearCache();
+    }
+  }
+
+  public static void clearOverrideRoots() {
+    OVERRIDE_ROOTS.clear();
+    clearCache();
+  }
+
+  public static List<Path> getOverrideRoots() {
+    return Collections.unmodifiableList(OVERRIDE_ROOTS);
+  }
+
+  public static void setCacheBudgetBytes(final long budgetBytes) {
+    synchronized(CACHE_LOCK) {
+      cacheBudgetBytes = Math.max(0L, budgetBytes);
+      evictToBudgetLocked();
+    }
+  }
+
+  public static long getCacheBudgetBytes() {
+    synchronized(CACHE_LOCK) {
+      return cacheBudgetBytes;
+    }
+  }
+
+  public static long getCacheUsedBytes() {
+    synchronized(CACHE_LOCK) {
+      return cachedBytes;
+    }
+  }
+
+  public static int getCacheEntryCount() {
+    synchronized(CACHE_LOCK) {
+      return FILE_CACHE.size();
+    }
+  }
+
+  public static void setMaxCacheEntryBytes(final long maxEntryBytes) {
+    synchronized(CACHE_LOCK) {
+      maxCacheEntryBytes = Math.max(0L, maxEntryBytes);
+    }
+  }
+
+  public static void invalidate(final Path path) {
+    final Path key = path.toAbsolutePath().normalize();
+    synchronized(CACHE_LOCK) {
+      final byte[] removed = FILE_CACHE.remove(key);
+      if(removed != null) {
+        cachedBytes -= removed.length;
+      }
+    }
+  }
+
+  public static void clearCache() {
+    synchronized(CACHE_LOCK) {
+      FILE_CACHE.clear();
+      cachedBytes = 0L;
+    }
+  }
+
+  private static void evictToBudgetLocked() {
+    if(cachedBytes <= cacheBudgetBytes) {
+      return;
+    }
+    final Iterator<Map.Entry<Path, byte[]>> it = FILE_CACHE.entrySet().iterator();
+    while(cachedBytes > cacheBudgetBytes && it.hasNext()) {
+      final Map.Entry<Path, byte[]> entry = it.next();
+      cachedBytes -= entry.getValue().length;
+      it.remove();
+    }
+  }
+
+  private static Path resolveRelative(final String relativePath) {
+    if(!OVERRIDE_ROOTS.isEmpty()) {
+      for(final Path root : OVERRIDE_ROOTS) {
+        final Path candidate = root.resolve(relativePath).normalize();
+        if(candidate.startsWith(root) && Files.exists(candidate)) {
+          return candidate;
+        }
+      }
+    }
+    return Unpacker.ROOT.resolve(relativePath);
+  }
+
   public static Path resolve(final String name) {
-    return Unpacker.ROOT.resolve(fixPath(name));
+    return resolveRelative(fixPath(name));
   }
 
   public static Path resolve(final Path name) {
-    return Unpacker.ROOT.resolve(name);
+    if(name.isAbsolute()) {
+      return name;
+    }
+    return resolveRelative(fixPath(name.toString()));
+  }
+
+  public static Path resolveRetail(final String name) {
+    return Unpacker.ROOT.resolve(fixPath(name));
   }
 
   public static FileData loadFileSync(final Path path) {
+    final Path key = path.toAbsolutePath().normalize();
+    synchronized(CACHE_LOCK) {
+      final byte[] cached = FILE_CACHE.get(key);
+      if(cached != null) {
+        LOGGER.debug("Cache hit for file %s (%d bytes)", path, cached.length);
+        return new FileData(cached.clone());
+      }
+    }
+
     LOGGER.info("Loading file %s", path);
 
     try {
-      return new FileData(Files.readAllBytes(path));
+      final byte[] bytes = Files.readAllBytes(path);
+      synchronized(CACHE_LOCK) {
+        if(cacheBudgetBytes > 0L && bytes.length <= maxCacheEntryBytes && bytes.length <= cacheBudgetBytes) {
+          final byte[] previous = FILE_CACHE.put(key, bytes);
+          if(previous != null) {
+            cachedBytes -= previous.length;
+          }
+          cachedBytes += bytes.length;
+          evictToBudgetLocked();
+          return new FileData(bytes.clone());
+        }
+      }
+      return new FileData(bytes);
     } catch(final IOException e) {
       throw new RuntimeException("Failed to load file " + path, e);
     }
   }
 
   public static FileData loadFileSync(final String name) {
-    return loadFileSync(Unpacker.ROOT.resolve(fixPath(name)));
+    return loadFileSync(resolve(name));
   }
 
   public static CompletableFuture<FileData> loadFile(final Path path) {
@@ -157,7 +301,7 @@ public final class Loader {
   }
 
   public static List<FileData> loadDirectorySync(final String name) {
-    return loadDirectorySync(Unpacker.ROOT.resolve(fixPath(name)));
+    return loadDirectorySync(resolve(name));
   }
 
   public static List<FileData> loadDirectorySync(final Path dir) {
@@ -167,10 +311,17 @@ public final class Loader {
 
     if(Files.exists(mrg)) {
       try(final BufferedReader reader = Files.newBufferedReader(mrg)) {
-        final Int2IntMap fileMap = new Int2IntArrayMap();
-        final Int2IntMap virtualSizeMap = new Int2IntArrayMap();
+        final Int2IntMap fileMap = new Int2IntOpenHashMap();
+        fileMap.defaultReturnValue(-1);
+        final Int2IntMap virtualSizeMap = new Int2IntOpenHashMap();
+        int maxVirtual = -1;
 
-        reader.lines().forEach(line -> {
+        String line;
+        while((line = reader.readLine()) != null) {
+          if(line.isBlank()) {
+            continue;
+          }
+
           final String[] parts = MRG_ENTRY.split(line);
 
           if(parts.length != 3) {
@@ -178,49 +329,55 @@ public final class Loader {
           }
 
           final int virtual = Integer.parseInt(parts[0]);
+          if(virtual < 0) {
+            throw new RuntimeException("Invalid negative MRG virtual index " + virtual + " in " + dir);
+          }
+          if(virtual > maxVirtual) {
+            maxVirtual = virtual;
+          }
 
           // Indicates no file
           if(parts[1].isBlank()) {
             fileMap.put(virtual, -1);
             virtualSizeMap.put(virtual, 0);
-            return;
+            continue;
           }
 
           final int real = Integer.parseInt(parts[1]);
+          if(real < -1) {
+            throw new RuntimeException("Invalid negative MRG real index " + real + " in " + dir);
+          }
           fileMap.put(virtual, real);
           virtualSizeMap.put(virtual, Integer.parseInt(parts[2]));
-        });
+        }
 
-        final List<FileData> files = new ArrayList<>();
+        final List<FileData> files = maxVirtual < 0
+          ? new ArrayList<>()
+          : new ArrayList<>(Collections.nCopies(maxVirtual + 1, null));
 
-        // Add real files
+        // Add real files indexed directly by virtual slot
         for(final var entry : fileMap.int2IntEntrySet()) {
           final int virtual = entry.getIntKey();
           final int real = entry.getIntValue();
 
-          // No file
-          if(real == -1) {
-            files.add(null);
+          if(real == -1 || virtual != real) {
             continue;
           }
 
           try {
             final Path file = dir.resolve(String.valueOf(real));
             if(Files.isRegularFile(file)) {
-              if(virtual == real) {
-                files.add(new FileData(Files.readAllBytes(file)));
-              } else {
-                files.add(null);
-              }
+              files.set(virtual, new FileData(Files.readAllBytes(file)));
             } else if(Files.isDirectory(file)) {
-              files.add(new FileData(new byte[0]));
+              files.set(virtual, new FileData(new byte[0]));
             }
           } catch(final IOException e) {
             throw new RuntimeException("Failed to load directory " + dir, e);
           }
         }
 
-        // Add virtual files
+        // Resolve virtual files with cycle and missing-target detection
+        final IntSet visited = new IntOpenHashSet();
         for(final var entry : fileMap.int2IntEntrySet()) {
           final int virtual = entry.getIntKey();
           int real = entry.getIntValue();
@@ -229,14 +386,31 @@ public final class Loader {
             continue;
           }
 
-          // Resolve to the realest file
-          while(fileMap.get(real) != real) {
-            real = fileMap.get(real);
+          visited.clear();
+          visited.add(virtual);
+
+          while(real != -1) {
+            if(!fileMap.containsKey(real)) {
+              throw new RuntimeException("MRG entry " + virtual + " references missing entry " + real + " in " + dir);
+            }
+            if(!visited.add(real)) {
+              throw new RuntimeException("Cycle detected in MRG file " + dir + " starting at entry " + virtual + " (revisited " + real + ")");
+            }
+            final int next = fileMap.get(real);
+            if(next == real) {
+              break;
+            }
+            real = next;
+          }
+
+          if(real == -1) {
+            continue;
           }
 
           final Path file = dir.resolve(String.valueOf(real));
-          if(Files.isRegularFile(file)) {
-            files.set(virtual, FileData.virtual(files.get(real), virtualSizeMap.get(virtual), real));
+          final FileData realData = real >= 0 && real < files.size() ? files.get(real) : null;
+          if(realData != null && Files.isRegularFile(file)) {
+            files.set(virtual, FileData.virtual(realData, virtualSizeMap.get(virtual), real));
           }
         }
 
@@ -281,11 +455,11 @@ public final class Loader {
   }
 
   public static boolean exists(final String name) {
-    return Files.exists(Unpacker.ROOT.resolve(fixPath(name)));
+    return Files.exists(resolve(name));
   }
 
   public static boolean isDirectory(final String name) {
-    return Files.isDirectory(Unpacker.ROOT.resolve(fixPath(name)));
+    return Files.isDirectory(resolve(name));
   }
 
   private static String fixPath(String name) {

@@ -17,7 +17,7 @@ import static legend.core.GameEngine.RENDERER;
 import static legend.game.DrgnFiles.loadDrgnDir;
 import static legend.game.Graphics.centreScreenX_1f8003dc;
 import static legend.game.Graphics.centreScreenY_1f8003de;
-import static legend.game.Graphics.vsyncMode_8007a3b8;
+import static legend.game.Graphics.vsyncFrameScale;
 
 public class ChapterTitleCard {
   private enum ChapterTitleState {
@@ -224,6 +224,7 @@ public class ChapterTitleCard {
       case RENDER:
         //LAB_800e27e8
         final int currentTick = this.chapterTitleAnimationTick_800c670a;
+        final int frameScale = vsyncFrameScale();
 
         //LAB_800e284c
         if(currentTick == 0) {
@@ -237,7 +238,7 @@ public class ChapterTitleCard {
           this.chapterTitleNumberOffset_800c6714.set(32.0f, 16.0f);
           this.chapterTitleNameOffset_800c671c.set(64.0f, 16.0f);
           this.chapterTitleAnimationTick_800c670a++;
-        } else if(currentTick == 33 * (3 - vsyncMode_8007a3b8)) {
+        } else if(currentTick == 33 * frameScale) {
           //LAB_800e3070
           this.chapterTitleIsTranslucent_800c6724 = false;
           this.chapterTitleNameOffset_800c671c.set(0.0f, 0.0f);
@@ -245,62 +246,62 @@ public class ChapterTitleCard {
           this.chapterTitleBrightness_800c6728 = 1.0f;
           this.chapterTitleAnimationTick_800c670a++;
           this.chapterTitleDropShadowOffset_800c670c.set(1.0f, 0.0f);
-        } else if(currentTick == 34 * (3 - vsyncMode_8007a3b8)) {
+        } else if(currentTick == 34 * frameScale) {
           //LAB_800e30c0
-          this.chapterTitleDropShadowOffset_800c670c.x = this.chapterTitleDropShadowOffset_800c670c.x + 1.0f / (3 - vsyncMode_8007a3b8);
+          this.chapterTitleDropShadowOffset_800c670c.x = this.chapterTitleDropShadowOffset_800c670c.x + 1.0f / frameScale;
 
           if(this.chapterTitleDropShadowOffset_800c670c.x >= 3) {
             this.chapterTitleDropShadowOffset_800c670c.y = 1.0f;
             this.chapterTitleAnimationTick_800c670a++;
           }
-        } else if(currentTick == 35 * (3 - vsyncMode_8007a3b8)) {
+        } else if(currentTick == 35 * frameScale) {
           //LAB_800e30f8
           this.chapterTitleAnimationPauseTicksRemaining_800c673c--;
 
-          if(this.chapterTitleAnimationPauseTicksRemaining_800c673c == 0) {
-            this.chapterTitleAnimationTick_800c670a = 201;
+          if(this.chapterTitleAnimationPauseTicksRemaining_800c673c <= 0) {
+            this.chapterTitleAnimationTick_800c670a = 201 * frameScale;
           }
-        } else if(currentTick == 233 * (3 - vsyncMode_8007a3b8)) {
+        } else if(currentTick == 233 * frameScale) {
           //LAB_800e376c
           this.chapterTitleCardMrg_800c6710 = null;
           this.chapterTitleState_800c6708 = ChapterTitleState.COMPLETE;
-        } else if(currentTick > 35 * (3 - vsyncMode_8007a3b8)) {
+        } else if(currentTick > 35 * frameScale) {
           //LAB_800e2828
-          if(currentTick < 233 * (3 - vsyncMode_8007a3b8)) {
-            if(currentTick >= 201 * (3 - vsyncMode_8007a3b8)) {
+          if(currentTick < 233 * frameScale) {
+            if(currentTick >= 201 * frameScale) {
               //LAB_800e311c
-              if(currentTick == 212 * (3 - vsyncMode_8007a3b8)) {
+              if(currentTick == 212 * frameScale) {
                 new Tim(this.chapterTitleCardMrg_800c6710.get(1)).uploadToGpu();
                 new Tim(this.chapterTitleCardMrg_800c6710.get(9)).uploadToGpu();
 
                 //LAB_800e3248
                 //LAB_800e3254
-              } else if(currentTick == 216 * (3 - vsyncMode_8007a3b8)) {
+              } else if(currentTick == 216 * frameScale) {
                 new Tim(this.chapterTitleCardMrg_800c6710.get(2)).uploadToGpu();
                 new Tim(this.chapterTitleCardMrg_800c6710.get(10)).uploadToGpu();
 
                 //LAB_800e3384
                 //LAB_800e3390
-              } else if(currentTick == 220 * (3 - vsyncMode_8007a3b8)) {
+              } else if(currentTick == 220 * frameScale) {
                 new Tim(this.chapterTitleCardMrg_800c6710.get(3)).uploadToGpu();
                 new Tim(this.chapterTitleCardMrg_800c6710.get(11)).uploadToGpu();
 
                 //LAB_800e34c0
                 //LAB_800e34cc
-              } else if(currentTick == 224 * (3 - vsyncMode_8007a3b8)) {
+              } else if(currentTick == 224 * frameScale) {
                 new Tim(this.chapterTitleCardMrg_800c6710.get(4)).uploadToGpu();
                 new Tim(this.chapterTitleCardMrg_800c6710.get(12)).uploadToGpu();
 
                 //LAB_800e35fc
                 //LAB_800e3608
-              } else if(currentTick == 228 * (3 - vsyncMode_8007a3b8)) {
+              } else if(currentTick == 228 * frameScale) {
                 new Tim(this.chapterTitleCardMrg_800c6710.get(5)).uploadToGpu();
                 new Tim(this.chapterTitleCardMrg_800c6710.get(13)).uploadToGpu();
               }
 
               //LAB_800e3744
               this.chapterTitleIsTranslucent_800c6724 = true;
-              this.chapterTitleBrightness_800c6728 = this.chapterTitleBrightness_800c6728 - 4.0f / 128.0f / (3 - vsyncMode_8007a3b8);
+              this.chapterTitleBrightness_800c6728 = this.chapterTitleBrightness_800c6728 - 4.0f / 128.0f / frameScale;
             }
 
             //LAB_800e3790
@@ -308,31 +309,31 @@ public class ChapterTitleCard {
           }
         } else if(currentTick > 0) {
           //LAB_800e29d4
-          if(currentTick == 4 * (3 - vsyncMode_8007a3b8)) {
+          if(currentTick == 4 * frameScale) {
             new Tim(this.chapterTitleCardMrg_800c6710.get(4)).uploadToGpu();
             new Tim(this.chapterTitleCardMrg_800c6710.get(12)).uploadToGpu();
 
             //LAB_800e2afc
             //LAB_800e2b08
-          } else if(currentTick == 8 * (3 - vsyncMode_8007a3b8)) {
+          } else if(currentTick == 8 * frameScale) {
             new Tim(this.chapterTitleCardMrg_800c6710.get(3)).uploadToGpu();
             new Tim(this.chapterTitleCardMrg_800c6710.get(11)).uploadToGpu();
 
             //LAB_800e2c38
             //LAB_800e2c44
-          } else if(currentTick == 12 * (3 - vsyncMode_8007a3b8)) {
+          } else if(currentTick == 12 * frameScale) {
             new Tim(this.chapterTitleCardMrg_800c6710.get(2)).uploadToGpu();
             new Tim(this.chapterTitleCardMrg_800c6710.get(10)).uploadToGpu();
 
             //LAB_800e2d74
             //LAB_800e2d80
-          } else if(currentTick == 16 * (3 - vsyncMode_8007a3b8)) {
+          } else if(currentTick == 16 * frameScale) {
             new Tim(this.chapterTitleCardMrg_800c6710.get(1)).uploadToGpu();
             new Tim(this.chapterTitleCardMrg_800c6710.get(9)).uploadToGpu();
 
             //LAB_800e2eb0
             //LAB_800e2ebc
-          } else if(currentTick == 20 * (3 - vsyncMode_8007a3b8)) {
+          } else if(currentTick == 20 * frameScale) {
             new Tim(this.chapterTitleCardMrg_800c6710.get(0)).uploadToGpu();
             new Tim(this.chapterTitleCardMrg_800c6710.get(8)).uploadToGpu();
 
@@ -340,13 +341,13 @@ public class ChapterTitleCard {
           }
 
           //LAB_800e2ff8
-          this.chapterTitleBrightness_800c6728 = this.chapterTitleBrightness_800c6728 + 4.0f / 128.0f / (3 - vsyncMode_8007a3b8);
-          this.chapterTitleNumberOffset_800c6714.x = this.chapterTitleNumberOffset_800c6714.x - 1.0f / (3 - vsyncMode_8007a3b8);
-          this.chapterTitleNameOffset_800c671c.x = this.chapterTitleNameOffset_800c671c.x - 2.0f / (3 - vsyncMode_8007a3b8);
+          this.chapterTitleBrightness_800c6728 = this.chapterTitleBrightness_800c6728 + 4.0f / 128.0f / frameScale;
+          this.chapterTitleNumberOffset_800c6714.x = this.chapterTitleNumberOffset_800c6714.x - 1.0f / frameScale;
+          this.chapterTitleNameOffset_800c671c.x = this.chapterTitleNameOffset_800c671c.x - 2.0f / frameScale;
 
           // Decrement Y-offset every other tick
-          this.chapterTitleNumberOffset_800c6714.y = this.chapterTitleNumberOffset_800c6714.y - 0.5f / (3 - vsyncMode_8007a3b8);
-          this.chapterTitleNameOffset_800c671c.y = this.chapterTitleNameOffset_800c671c.y - 0.5f / (3 - vsyncMode_8007a3b8);
+          this.chapterTitleNumberOffset_800c6714.y = this.chapterTitleNumberOffset_800c6714.y - 0.5f / frameScale;
+          this.chapterTitleNameOffset_800c671c.y = this.chapterTitleNameOffset_800c671c.y - 0.5f / frameScale;
 
           //LAB_800e3038
           //LAB_800e3064

@@ -15,9 +15,10 @@ import org.legendofdragoon.scripting.Translator;
 import org.legendofdragoon.scripting.tokens.Script;
 
 import javax.annotation.Nullable;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
-import java.util.LinkedList;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -37,6 +38,7 @@ public class ScriptState<T extends ScriptedObject> {
 
   public static final int STORAGE_COUNT = 63;
   public static final int REGISTRY_ID_COUNT = 100;
+  private static final int MAX_OPS_PER_FRAME = 100_000;
 
   public static final int FLAG_1_0000 = 0x1_0000;
   public static final int FLAG_FILE_NOT_SET = 0x2_0000;
@@ -64,7 +66,8 @@ public class ScriptState<T extends ScriptedObject> {
   public BiConsumer<ScriptState<T>, T> destructor_0c;
   /** If the callback returns non-zero, it's set to null */
   public TempTicker<T> tempTicker_10;
-  private final LinkedList<ScriptStackFrame> callStack = new LinkedList<>();
+  /** Stored bottom-to-top so top of stack is {@code size() - 1}. */
+  private final ArrayList<ScriptStackFrame> callStack = new ArrayList<>();
   /**
    * <ul>
    *   <li>0 - my script index</li>
@@ -138,7 +141,7 @@ public class ScriptState<T extends ScriptedObject> {
   private final float[] storagef_44 = new float[STORAGE_COUNT];
   private final boolean[] isFloat = new boolean[STORAGE_COUNT];
   public final RegistryId[] registryIds = new RegistryId[REGISTRY_ID_COUNT];
-  private final Deque<Integer> stack = new LinkedList<>();
+  private final Deque<Integer> stack = new ArrayDeque<>();
 
   private final ScriptLifecycleEvent tickEvent;
 
@@ -344,8 +347,16 @@ public class ScriptState<T extends ScriptedObject> {
     //LAB_80015cdc
     while(childIndex >= 0) {
       final ScriptState<?> childState = this.manager.getState(childIndex);
+      if(childState == null) {
+        LOGGER.warn(SCRIPT_MARKER, "Script %d referenced missing child script %d during deallocateChildren", this.index, childIndex);
+        break;
+      }
       final int childChildIndex = childState.getStor(6);
       childState.deallocate();
+      if(childChildIndex == childIndex) {
+        LOGGER.warn(SCRIPT_MARKER, "Script %d encountered cyclic child link at %d during deallocateChildren", this.index, childIndex);
+        break;
+      }
       childIndex = childChildIndex;
     }
 
@@ -374,7 +385,7 @@ public class ScriptState<T extends ScriptedObject> {
     //LAB_80015e0c
     System.arraycopy(this.storage_44, 8, childScript.storage_44, 8, STORAGE_COUNT - 8);
     System.arraycopy(this.storagef_44, 8, childScript.storagef_44, 8, STORAGE_COUNT - 8);
-    System.arraycopy(this.isFloat, 0, childScript.isFloat, 0, STORAGE_COUNT);
+    System.arraycopy(this.isFloat, 8, childScript.isFloat, 8, STORAGE_COUNT - 8);
     System.arraycopy(this.registryIds, 0, childScript.registryIds, 0, REGISTRY_ID_COUNT);
 
     childScript.setStor(5, this.index);
@@ -382,8 +393,9 @@ public class ScriptState<T extends ScriptedObject> {
     this.setStor(6, childScript.index);
 
     childScript.callStack.clear();
-    for(int i = this.callStack.size() - 1; i >= 0; i--) {
-      childScript.pushFrame(this.callStack.get(i).copy());
+    childScript.callStack.ensureCapacity(this.callStack.size());
+    for(int i = 0; i < this.callStack.size(); i++) {
+      childScript.callStack.add(this.callStack.get(i).copy());
     }
 
     //LAB_80015e4c
@@ -400,10 +412,19 @@ public class ScriptState<T extends ScriptedObject> {
     LOGGER.info("Consuming script %d child %d", this.index, childIndex);
 
     final ScriptState<?> child = this.manager.getState(childIndex);
+    if(child == null) {
+      throw new IllegalStateException("Script %d child %d is null".formatted(this.index, childIndex));
+    }
     if(child.hasFlag(FLAG_PARENT_SCRIPT)) { // Is parent
       this.setFlag(FLAG_PARENT_SCRIPT);
-      this.setStor(6, child.getStor(6));
-      this.manager.getState(child.getStor(6)).setStor(5, this.index);
+      final int grandChildIndex = child.getStor(6);
+      this.setStor(6, grandChildIndex);
+      final ScriptState<?> grandChild = this.manager.getState(grandChildIndex);
+      if(grandChild != null) {
+        grandChild.setStor(5, this.index);
+      } else {
+        LOGGER.warn(SCRIPT_MARKER, "Script %d child %d referenced missing grandchild %d", this.index, childIndex, grandChildIndex);
+      }
     } else {
       //LAB_80015ef0
       this.setStor(6, -1);
@@ -414,7 +435,7 @@ public class ScriptState<T extends ScriptedObject> {
     //LAB_80015f14
     System.arraycopy(child.storage_44, 8, this.storage_44, 8, STORAGE_COUNT - 8);
     System.arraycopy(child.storagef_44, 8, this.storagef_44, 8, STORAGE_COUNT - 8);
-    System.arraycopy(child.isFloat, 0, this.isFloat, 0, STORAGE_COUNT);
+    System.arraycopy(child.isFloat, 8, this.isFloat, 8, STORAGE_COUNT - 8);
     System.arraycopy(child.registryIds, 0, this.registryIds, 0, REGISTRY_ID_COUNT);
 
     this.callStack.clear();
@@ -422,33 +443,53 @@ public class ScriptState<T extends ScriptedObject> {
     child.deallocate();
 
     //LAB_80015f54
-    return this.frame().offset;
+    final ScriptStackFrame currentFrame = this.frame();
+    return currentFrame != null ? currentFrame.offset : 0;
   }
 
   public ScriptStackFrame frame() {
-    return this.callStack.peek();
+    return this.callStack.isEmpty() ? null : this.callStack.get(this.callStack.size() - 1);
   }
 
   public ScriptStackFrame frame(final int index) {
-    return this.callStack.get(index);
+    if(index < 0 || index >= this.callStack.size()) {
+      return null;
+    }
+
+    return this.callStack.get(this.callStack.size() - 1 - index);
   }
 
   public ScriptStackFrame replaceFrame(final ScriptStackFrame frame) {
-    this.callStack.set(0, frame);
+    if(this.callStack.isEmpty()) {
+      this.callStack.add(frame);
+    } else {
+      this.callStack.set(this.callStack.size() - 1, frame);
+    }
+
     return frame;
   }
 
   public ScriptStackFrame pushFrame(final ScriptStackFrame frame) {
-    this.callStack.push(frame);
+    this.callStack.add(frame);
     return frame;
   }
 
   public ScriptStackFrame pushFrame() {
-    return this.pushFrame(this.frame().copy());
+    final ScriptStackFrame current = this.frame();
+    if(current == null) {
+      throw new IllegalStateException("Cannot push frame onto empty call stack in " + this);
+    }
+
+    return this.pushFrame(current.copy());
   }
 
   public ScriptStackFrame popFrame() {
-    return this.callStack.pop();
+    if(this.callStack.isEmpty()) {
+      LOGGER.warn(SCRIPT_MARKER, "Attempted to pop empty call stack in %s", this);
+      return null;
+    }
+
+    return this.callStack.remove(this.callStack.size() - 1);
   }
 
   public int callStackDepth() {
@@ -461,16 +502,29 @@ public class ScriptState<T extends ScriptedObject> {
     this.postLifecycleEvent(ScriptLifecycleEvent.Lifecycle.PRE_SCRIPT_VM_TICK);
 
     if(!this.hasAnyFlag(FLAG_FILE_NOT_SET | FLAG_CHILD_SCRIPT) && !this.paused) {
-      this.context.commandOffset_0c = this.frame().offset;
+      final ScriptStackFrame startFrame = this.frame();
+      if(startFrame == null) {
+        LOGGER.warn(SCRIPT_MARKER, "Script %s has empty call stack; skipping frame", this);
+        this.postLifecycleEvent(ScriptLifecycleEvent.Lifecycle.POST_SCRIPT_VM_TICK);
+        return;
+      }
+
+      this.context.commandOffset_0c = startFrame.offset;
       this.context.opOffset_08 = this.context.commandOffset_0c;
 
       if(scriptLog[this.index]) {
         LOGGER.info(SCRIPT_MARKER, "Exec script index %d", this.index);
       }
 
+      int executedOps = 0;
       FlowControl ret;
       //LAB_80016018
       do {
+        if(++executedOps > MAX_OPS_PER_FRAME) {
+          LOGGER.error("Script %s exceeded %d instructions in a single frame at offset %#x; aborting frame to prevent infinite loop", this, MAX_OPS_PER_FRAME, this.context.opOffset_08 * 4);
+          break;
+        }
+
         final int opCommand = this.context.getOp();
         this.context.opIndex_10 = OpType.byOpcode(opCommand & 0xff);
         this.context.paramCount_14 = opCommand >>> 8 & 0xff;
@@ -526,10 +580,22 @@ public class ScriptState<T extends ScriptedObject> {
       } while(ret == FlowControl.CONTINUE && !this.paused);
 
       //LAB_800165f4
-      this.frame().offset = this.context.opOffset_08;
+      final ScriptStackFrame endFrame = this.frame();
+      if(endFrame != null) {
+        endFrame.offset = this.context.opOffset_08;
+      }
     }
 
     this.postLifecycleEvent(ScriptLifecycleEvent.Lifecycle.POST_SCRIPT_VM_TICK);
+  }
+
+  private ScriptState<?> requireScriptState(final int targetIndex, final String context) {
+    final ScriptState<?> state = this.manager.getState(targetIndex);
+    if(state == null) {
+      throw new IllegalStateException("Script %d referenced null/out-of-bounds script %d in %s".formatted(this.index, targetIndex, context));
+    }
+
+    return state;
   }
 
   private Param parseParam() {
@@ -553,14 +619,14 @@ public class ScriptState<T extends ScriptedObject> {
 
     if(type == 0x3) { // Push script[script[script[this].storage[cmd0]].storage[cmd1]].storage[cmd2]
       final int otherScriptIndex1 = this.getStor(cmd0);
-      final int otherScriptIndex2 = this.manager.getState(otherScriptIndex1).getStor(cmd1);
-      return this.paramPool.acquire(ScriptStorageParam.class).init(this.manager.getState(otherScriptIndex2), cmd2);
+      final int otherScriptIndex2 = this.requireScriptState(otherScriptIndex1, "param type 0x3 (level 1)").getStor(cmd1);
+      return this.paramPool.acquire(ScriptStorageParam.class).init(this.requireScriptState(otherScriptIndex2, "param type 0x3 (level 2)"), cmd2);
     }
 
     if(type == 0x4) { // Push script[script[this].storage[cmd0]].storage[cmd1 + script[this].storage[cmd2]]
       final int otherScriptIndex = this.getStor(cmd0);
       final int storageIndex = cmd1 + this.getStor(cmd2);
-      return this.paramPool.acquire(ScriptStorageParam.class).init(this.manager.getState(otherScriptIndex), storageIndex);
+      return this.paramPool.acquire(ScriptStorageParam.class).init(this.requireScriptState(otherScriptIndex, "param type 0x4"), storageIndex);
     }
 
     if(type == 0x5) { // Push gameVar[cmd0]
@@ -603,7 +669,7 @@ public class ScriptState<T extends ScriptedObject> {
     }
 
     if(type == 0xd) { // Push script[script[this].storage[cmd0]].storage[cmd1 + cmd2]
-      return this.paramPool.acquire(ScriptStorageParam.class).init(this.manager.getState(this.getStor(cmd0)), cmd1 + cmd2);
+      return this.paramPool.acquire(ScriptStorageParam.class).init(this.requireScriptState(this.getStor(cmd0), "param type 0xd"), cmd1 + cmd2);
     }
 
     if(type == 0xe) { // Push gameVar[cmd0 + cmd1]
@@ -675,7 +741,7 @@ public class ScriptState<T extends ScriptedObject> {
 
       if(cmd0 == 2) {
         final int scriptIndex = this.frame().file.getOp(packed >>> 16);
-        return this.paramPool.acquire(ScriptStorageParam.class).init(this.manager.getState(scriptIndex), storIndex);
+        return this.paramPool.acquire(ScriptStorageParam.class).init(this.requireScriptState(scriptIndex, "param type 0x24"), storIndex);
       }
 
       return this.paramPool.acquire(ScriptStorageParam.class).init(this, storIndex);
@@ -699,7 +765,7 @@ public class ScriptState<T extends ScriptedObject> {
 
       if(cmd0 == 2) {
         final int scriptIndex = this.frame().file.getOp(packed >>> 16);
-        return new ScriptStateRegistryIdParam(this.manager.getState(scriptIndex), regIndex);
+        return new ScriptStateRegistryIdParam(this.requireScriptState(scriptIndex, "param type 0x26"), regIndex);
       }
 
       return new ScriptStateRegistryIdParam(this, regIndex);
@@ -1134,9 +1200,11 @@ public class ScriptState<T extends ScriptedObject> {
   @Method(0x80016b04L)
   public FlowControl scriptMod2() {
     if(this.context.params_20[0].isFloat() || this.context.params_20[1].isFloat()) {
-      this.context.params_20[1].set(this.context.params_20[0].getFloat() % this.context.params_20[1].getFloat());
+      final float divisor = this.context.params_20[1].getFloat();
+      this.context.params_20[1].set(divisor == 0.0f ? 0.0f : this.context.params_20[0].getFloat() % divisor);
     } else {
-      this.context.params_20[1].set(this.context.params_20[0].get() % this.context.params_20[1].get());
+      final int divisor = this.context.params_20[1].get();
+      this.context.params_20[1].set(divisor == 0 ? 0 : this.context.params_20[0].get() % divisor);
     }
     return FlowControl.CONTINUE;
   }
@@ -1178,7 +1246,7 @@ public class ScriptState<T extends ScriptedObject> {
   @Method(0x80016bbcL)
   public FlowControl scriptSquareRoot() {
     if(this.context.params_20[0].isFloat()) {
-      this.context.params_20[1].set((float)Math.sqrt(this.context.params_20[0].get()));
+      this.context.params_20[1].set((float)Math.sqrt(this.context.params_20[0].getFloat()));
     } else {
       this.context.params_20[1].set((int)Math.sqrt(this.context.params_20[0].get()));
     }
@@ -1221,6 +1289,7 @@ public class ScriptState<T extends ScriptedObject> {
       final Function<RunningScript, FlowControl> function = getScriptFunction(this.context.opParam_18);
 
       if(function == null) {
+        LOGGER.warn(SCRIPT_MARKER, "Script %d (%s) called missing subfunc %d at offset %#x", this.index, this.name, this.context.opParam_18, this.context.opOffset_08 * 4);
         return FlowControl.PAUSE_AND_REWIND;
       }
 
@@ -1341,6 +1410,11 @@ public class ScriptState<T extends ScriptedObject> {
    */
   @Method(0x80016f28L)
   public FlowControl scriptJumpReturn() {
+    if(this.callStack.size() <= 1) {
+      LOGGER.warn(SCRIPT_MARKER, "Script %d attempted to return from base call stack frame", this.index);
+      return FlowControl.PAUSE_AND_REWIND;
+    }
+
     this.popFrame();
     this.context.commandOffset_0c = this.frame().offset;
     return FlowControl.CONTINUE;
@@ -1364,13 +1438,18 @@ public class ScriptState<T extends ScriptedObject> {
 
   @Method(0x80017138L)
   public FlowControl scriptDeallocateChildren() {
-    this.context.scriptState_04.deallocateWithChildren();
+    this.context.scriptState_04.deallocateChildren();
     return FlowControl.PAUSE_AND_REWIND;
   }
 
   @Method(0x80017160L)
   public FlowControl scriptDeallocateOther() {
-    final ScriptState<?> state = this.manager.getState(this.context.params_20[0].get());
+    final int targetIndex = this.context.params_20[0].get();
+    final ScriptState<?> state = this.manager.getState(targetIndex);
+    if(state == null) {
+      LOGGER.warn(SCRIPT_MARKER, "Script %d attempted to deallocate missing script %d", this.index, targetIndex);
+      return FlowControl.CONTINUE;
+    }
     state.deallocateWithChildren();
     return state == this.context.scriptState_04 ? FlowControl.PAUSE_AND_REWIND : FlowControl.CONTINUE;
   }
@@ -1380,7 +1459,12 @@ public class ScriptState<T extends ScriptedObject> {
   public FlowControl scriptForkAndJump() {
     LOGGER.info(SCRIPT_MARKER, "Script %d forking script %s and jumping to %s", this.context.scriptState_04.index, this.context.params_20[0], this.context.params_20[1]);
 
-    final ScriptState<?> stateThatWasForked = this.manager.getState(this.context.params_20[0].get());
+    final int targetIndex = this.context.params_20[0].get();
+    final ScriptState<?> stateThatWasForked = this.manager.getState(targetIndex);
+    if(stateThatWasForked == null) {
+      LOGGER.warn(SCRIPT_MARKER, "Script %d attempted to fork missing script %d", this.index, targetIndex);
+      return FlowControl.CONTINUE;
+    }
     stateThatWasForked.fork();
     this.context.params_20[1].jump(stateThatWasForked);
     stateThatWasForked.setStor(32, this.context.params_20[2].get());
@@ -1392,9 +1476,17 @@ public class ScriptState<T extends ScriptedObject> {
   public FlowControl scriptForkAndReenter() {
     LOGGER.info(SCRIPT_MARKER, "Script %d forking script %s and re-entering at offset %s", this.context.scriptState_04.index, this.context.params_20[0], this.context.params_20[1]);
 
-    final ScriptState<?> stateThatWasForked = this.manager.getState(this.context.params_20[0].get());
+    final int targetIndex = this.context.params_20[0].get();
+    final ScriptState<?> stateThatWasForked = this.manager.getState(targetIndex);
+    if(stateThatWasForked == null) {
+      LOGGER.warn(SCRIPT_MARKER, "Script %d attempted to fork missing script %d", this.index, targetIndex);
+      return FlowControl.CONTINUE;
+    }
     stateThatWasForked.fork();
-    stateThatWasForked.frame().offset = stateThatWasForked.frame().file.getEntry(this.context.params_20[1].get());
+    final ScriptStackFrame forkedFrame = stateThatWasForked.frame();
+    if(forkedFrame != null) {
+      forkedFrame.offset = forkedFrame.file.getEntry(this.context.params_20[1].get());
+    }
     stateThatWasForked.setStor(32, this.context.params_20[2].get());
     return FlowControl.CONTINUE;
   }
@@ -1433,6 +1525,12 @@ public class ScriptState<T extends ScriptedObject> {
   }
 
   public FlowControl scriptPop() {
+    if(this.stack.isEmpty()) {
+      LOGGER.warn(SCRIPT_MARKER, "Script %d attempted to pop empty value stack", this.index);
+      this.context.params_20[0].set(0);
+      return FlowControl.CONTINUE;
+    }
+
     this.context.params_20[0].set(this.stack.pop());
     return FlowControl.CONTINUE;
   }
@@ -1474,8 +1572,9 @@ public class ScriptState<T extends ScriptedObject> {
     }
 
     LOGGER.error("Call stack:");
-    for(int i = 0; i < this.callStack.size(); i++) {
-      LOGGER.error("  %d: %s %#x", i, this.callStack.get(i).file.name, this.callStack.get(i).offset * 4);
+    for(int i = this.callStack.size() - 1; i >= 0; i--) {
+      final ScriptStackFrame stackFrame = this.callStack.get(i);
+      LOGGER.error("  %d: %s %#x", this.callStack.size() - 1 - i, stackFrame.file.name, stackFrame.offset * 4);
     }
 
     LOGGER.error("Disassembly:");
@@ -1487,18 +1586,25 @@ public class ScriptState<T extends ScriptedObject> {
   }
 
   private void dumpDisassembly() {
-    final Script tokens = this.manager.disassemble(this.name, this.frame().file.data);
+    final ScriptStackFrame currentFrame = this.frame();
+    if(currentFrame == null) {
+      return;
+    }
+
+    final Script tokens = this.manager.disassemble(this.name, currentFrame.file.data);
     final String decompiled = new Translator().translate(tokens, this.manager.meta(), false, false, true);
 
+    final String targetHex = Integer.toHexString(this.context.opOffset_08 * 4);
     final String[] split = decompiled.split("\n");
     for(int i = 0; i < split.length; i++) {
-      if(split[i].startsWith(Integer.toHexString(this.context.opOffset_08 * 4))) {
+      final String line = split[i];
+      if(line.equals(targetHex) || (line.startsWith(targetHex) && line.length() > targetHex.length() && (Character.isWhitespace(line.charAt(targetHex.length())) || line.charAt(targetHex.length()) == ':'))) {
         for(int n = Math.max(0, i - 5); n < i; n++) {
           LOGGER.error("  %s", split[n]);
         }
 
-        LOGGER.error("  %s", split[i]);
-        LOGGER.error("  %s", "~".repeat(split[i].length()));
+        LOGGER.error("  %s", line);
+        LOGGER.error("  %s", "~".repeat(line.length()));
 
         for(int n = i + 1; n < Math.min(split.length - 1, i + 6); n++) {
           LOGGER.error("  %s", split[n]);

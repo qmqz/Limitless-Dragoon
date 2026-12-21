@@ -245,6 +245,7 @@ public class SnowEffect {
   public void deallocate() {
     if(this.particle != null) {
       this.particle.delete();
+      this.particle = null;
     }
   }
 }

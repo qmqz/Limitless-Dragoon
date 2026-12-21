@@ -79,7 +79,8 @@ import static legend.game.Graphics.centreScreenY_1f8003de;
 import static legend.game.Graphics.orderingTableBits_1f8003c0;
 import static legend.game.Graphics.setProjectionPlaneDistance;
 import static legend.game.Graphics.tmdGp0Tpage_1f8003ec;
-import static legend.game.Graphics.vsyncMode_8007a3b8;
+import static legend.game.Graphics.vsyncAnimScale;
+import static legend.game.Graphics.vsyncFrameScale;
 import static legend.game.Graphics.worldToScreenMatrix_800c3548;
 import static legend.game.Models.animateModel;
 import static legend.game.Models.applyModelRotationAndScale;
@@ -432,7 +433,6 @@ public class RetailSubmap extends Submap {
     254, // Valley of Corrupted Gravity - Rocks bug
     255, // Valley of Corrupted Gravity - Rocks bug
     256, // Valley of Corrupted Gravity - Rocks bug
-    256, // Valley of Corrupted Gravity - Rocks bug
     285, // Queen Fury - crows nest (GH#2750)
     327, // First map after starting chapter 3 - screen is black on load (GH#2204)
     379, // Neet entrance
@@ -489,13 +489,15 @@ public class RetailSubmap extends Submap {
       this.backgroundTexture = null;
     }
 
-    for(int i = 0; i < this.foregroundTextures.length; i++) {
-      if(this.foregroundTextures[i] != null) {
-        this.foregroundTextures[i].delete();
+    if(this.foregroundTextures != null) {
+      for(int i = 0; i < this.foregroundTextures.length; i++) {
+        if(this.foregroundTextures[i] != null) {
+          this.foregroundTextures[i].delete();
+        }
       }
-    }
 
-    this.foregroundTextures = null;
+      this.foregroundTextures = null;
+    }
 
     for(final EnvironmentRenderingMetrics24 metrics : this.envRenderMetrics_800cb710) {
       if(metrics.obj != null) {
@@ -661,7 +663,8 @@ public class RetailSubmap extends Submap {
   private void calculateTextureLocations() {
     this.uvAdjustments.clear();
 
-    final boolean[] usedSlots = new boolean[this.pxls.size() * 2];
+    final int maxSlots = 20;
+    final boolean[] usedSlots = new boolean[maxSlots];
     final Set<Tim> visited = new HashSet<>();
 
     outer:
@@ -674,13 +677,20 @@ public class RetailSubmap extends Submap {
 
       final Tim tim = this.pxls.get(pxlIndex);
 
-      if(!visited.contains(tim)) {
+      if(tim != null && !visited.contains(tim)) {
         visited.add(tim);
 
-        final int neededSlots = tim.getImageRect().w / 16;
+        final int imageWidth = tim.getImageRect().w;
+        if(imageWidth <= 0) {
+          LOGGER.warn("Skipping zero-width sobj texture %d", pxlIndex);
+          this.uvAdjustments.add(UvAdjustmentMetrics14.NONE);
+          continue;
+        }
+
+        final int neededSlots = (imageWidth + 15) / 16;
 
         // We increment by neededSlots so that wide textures only land on even slots
-        for(int slotIndex = 0; slotIndex < 20; slotIndex += neededSlots) {
+        for(int slotIndex = 0; slotIndex + neededSlots <= maxSlots; slotIndex += neededSlots) {
           boolean free = true;
           for(int i = 0; i < neededSlots; i++) {
             if(usedSlots[slotIndex + i]) {
@@ -1126,7 +1136,7 @@ public class RetailSubmap extends Submap {
     foreground.startY = foreground.destY;
     foreground.destX = x;
     foreground.destY = y;
-    foreground.ticksTotal = 3 - vsyncMode_8007a3b8;
+    foreground.ticksTotal = vsyncFrameScale();
     foreground.ticks = 0;
 
     if(!foreground.positionWasSet) {
@@ -1165,11 +1175,13 @@ public class RetailSubmap extends Submap {
       }
 
       //LAB_800e77b4
-      return this.envRenderMetrics_800cb710[textureIndex].z_20;
+      return textureIndex >= 0 && textureIndex < this.envRenderMetrics_800cb710.length
+        ? this.envRenderMetrics_800cb710[textureIndex].z_20
+        : -1;
     }
 
     //LAB_800e77d8
-    if(textureIndex >= this.envRenderMetrics_800cb710.length) {
+    if(textureIndex < 0 || textureIndex >= this.envRenderMetrics_800cb710.length) {
       return -1;
     }
 
@@ -1243,6 +1255,11 @@ public class RetailSubmap extends Submap {
     //LAB_800e7a60
     //LAB_800e7a7c
     for(int i = 0; i < sobjMatrices.length; i++) {
+      if(sobjMatrices[i] == null) {
+        sobjScreenZs[i] = 0xfffb;
+        continue;
+      }
+
       sobjScreenZs[i] = (worldToScreenMatrix_800c3548.m02 * sobjMatrices[i].transfer.x +
         worldToScreenMatrix_800c3548.m12 * sobjMatrices[i].transfer.y +
         worldToScreenMatrix_800c3548.m22 * sobjMatrices[i].transfer.z + worldToScreenMatrix_800c3548.transfer.z) / (1 << 16 - orderingTableBits_1f8003c0);
@@ -1277,11 +1294,18 @@ public class RetailSubmap extends Submap {
         int negativeZCount = 0;
 
         //LAB_800e7c0c
-        for(int sobjIndex = this.maxSobj_800cbd64 - 1; sobjIndex >= this.minSobj_800cbd60; sobjIndex--) {
+        final int maxSobj = Math.min(this.maxSobj_800cbd64, sobjMatrices.length);
+        final int minSobj = Math.max(0, this.minSobj_800cbd60);
+        for(int sobjIndex = maxSobj - 1; sobjIndex >= minSobj; sobjIndex--) {
+          final MV sobjMatrix = sobjMatrices[sobjIndex];
+          if(sobjMatrix == null) {
+            continue;
+          }
+
           final float screenDeltaZ = this.cutoutScreenZs_800cbc90[i] +
-            this.cutoutWorldToScreenZTransformVectors_800cbb90[i].x * sobjMatrices[sobjIndex].transfer.x +
-            this.cutoutWorldToScreenZTransformVectors_800cbb90[i].y * sobjMatrices[sobjIndex].transfer.y +
-            this.cutoutWorldToScreenZTransformVectors_800cbb90[i].z * sobjMatrices[sobjIndex].transfer.z;
+            this.cutoutWorldToScreenZTransformVectors_800cbb90[i].x * sobjMatrix.transfer.x +
+            this.cutoutWorldToScreenZTransformVectors_800cbb90[i].y * sobjMatrix.transfer.y +
+            this.cutoutWorldToScreenZTransformVectors_800cbb90[i].z * sobjMatrix.transfer.z;
           final float sobjScreenZ = sobjScreenZs[sobjIndex];
 
           if(sobjScreenZ != 0xfffb) {
@@ -1303,7 +1327,7 @@ public class RetailSubmap extends Submap {
         //LAB_800e7cd8
         if(positiveZCount == 0) {
           //LAB_800e7cf8
-          envZs[i] = Math.max(maxZ - 50, 40);
+          envZs[i] = negativeZCount == 0 ? metrics.z_20 : Math.max(minZ - 50, 40);
           continue;
         }
 
@@ -1452,7 +1476,7 @@ public class RetailSubmap extends Submap {
     applyModelRotationAndScale(this.submapModel_800d4bf8);
 
     if(!CONFIG.getConfig(REDUCE_MOTION_FLASHING_CONFIG.get())) {
-      animateModel(this.submapModel_800d4bf8, 4 / vsyncMode_8007a3b8);
+      animateModel(this.submapModel_800d4bf8, vsyncAnimScale());
     }
 
     this.renderSubmapModel(this.submapModel_800d4bf8, matrix);
@@ -1571,13 +1595,16 @@ public class RetailSubmap extends Submap {
   @Method(0x8001c874L)
   private int getCurrentSubmapMusic() {
     if(submapId_800bd808 == 56) { // Moon
-      for(int i = 0; ; i++) {
+      for(int i = 0; i < moonMusic_8004ff10.length; i++) {
         final MoonMusic08 moonMusic = moonMusic_8004ff10[i];
 
         if(moonMusic.submapCut_00 == this.cut) {
           return moonMusic.musicIndex_04;
         }
       }
+
+      LOGGER.warn("No moon music entry found for cut %d", this.cut);
+      return -1;
     }
 
     //LAB_8001c8bc

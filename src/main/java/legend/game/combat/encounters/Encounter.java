@@ -22,7 +22,9 @@ public class Encounter extends RegistryEntry {
   public final int escapeChance;
   public final int playerOpeningCamera;
   public final int monsterOpeningCamera;
+  private final int[] defaultCameraPosIndices = new int[4];
   public final int[] cameraPosIndices = new int[4];
+  private int[] activeCameraPosIndices;
   public final int postCombatSubmapCut;
   public final int postCombatSubmapScene;
 
@@ -41,10 +43,11 @@ public class Encounter extends RegistryEntry {
     this.escapeChance = escapeChance;
     this.playerOpeningCamera = playerOpeningCamera;
     this.monsterOpeningCamera = monsterOpeningCamera;
-    this.cameraPosIndices[0] = cameraPosIndex0;
-    this.cameraPosIndices[1] = cameraPosIndex1;
-    this.cameraPosIndices[2] = cameraPosIndex2;
-    this.cameraPosIndices[3] = cameraPosIndex3;
+    this.defaultCameraPosIndices[0] = cameraPosIndex0;
+    this.defaultCameraPosIndices[1] = cameraPosIndex1;
+    this.defaultCameraPosIndices[2] = cameraPosIndex2;
+    this.defaultCameraPosIndices[3] = cameraPosIndex3;
+    System.arraycopy(this.defaultCameraPosIndices, 0, this.cameraPosIndices, 0, 4);
     this.postCombatSubmapCut = postCombatSubmapCut;
     this.postCombatSubmapScene = postCombatSubmapScene;
     this.introWaitTicks = introWaitTicks;
@@ -53,7 +56,7 @@ public class Encounter extends RegistryEntry {
     final IntSet uniqueIds = new IntOpenHashSet();
 
     for(final Monster monster : monsters) {
-      uniqueIds.add(monster.id);
+      uniqueIds.add(monster.id & 0x1ff);
     }
 
     if(uniqueIds.size() > 3) {
@@ -78,6 +81,20 @@ public class Encounter extends RegistryEntry {
     postBattleAction_800bc974 = CorePostBattleActions.GAME_OVER.get().inst();
   }
 
+  public int[] copyCameraPosIndices() {
+    return this.defaultCameraPosIndices.clone();
+  }
+
+  public int getCameraPosIndex(final int slot) {
+    final int[] indices = this.activeCameraPosIndices != null ? this.activeCameraPosIndices : this.defaultCameraPosIndices;
+    return indices[slot];
+  }
+
+  public void resetCameraPosIndices() {
+    this.activeCameraPosIndices = null;
+    System.arraycopy(this.defaultCameraPosIndices, 0, this.cameraPosIndices, 0, 4);
+  }
+
   public int get(final int index) {
     return switch(index) {
       case 1 -> this.musicIndex;
@@ -85,23 +102,25 @@ public class Encounter extends RegistryEntry {
       case 3 -> this.postCombatSubmapScene;
       case 4 -> this.playerOpeningCamera;
       case 5 -> this.monsterOpeningCamera;
-      case 6 -> this.cameraPosIndices[0];
-      case 7 -> this.cameraPosIndices[1];
-      case 8 -> this.cameraPosIndices[2];
-      case 9 -> this.cameraPosIndices[3];
+      case 6 -> this.getCameraPosIndex(0);
+      case 7 -> this.getCameraPosIndex(1);
+      case 8 -> this.getCameraPosIndex(2);
+      case 9 -> this.getCameraPosIndex(3);
       case 10 -> this.postCombatSubmapCut;
       default -> throw new IllegalArgumentException("Unknown stage data index " + index);
     };
   }
 
   public void set(final int index, final int value) {
-    switch(index) {
-      case 6 -> this.cameraPosIndices[0] = value;
-      case 7 -> this.cameraPosIndices[1] = value;
-      case 8 -> this.cameraPosIndices[2] = value;
-      case 9 -> this.cameraPosIndices[3] = value;
-      default -> throw new IllegalArgumentException("Unknown stage data index " + index);
+    if(index < 6 || index > 9) {
+      throw new IllegalArgumentException("Unknown stage data index " + index);
     }
+
+    if(this.activeCameraPosIndices == null) {
+      this.activeCameraPosIndices = this.defaultCameraPosIndices.clone();
+    }
+
+    this.activeCameraPosIndices[index - 6] = value;
   }
 
   public static class Monster {

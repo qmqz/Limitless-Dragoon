@@ -16,7 +16,7 @@ import static legend.core.GameEngine.GPU;
 import static legend.core.GameEngine.RENDERER;
 import static legend.game.Graphics.centreScreenX_1f8003dc;
 import static legend.game.Graphics.centreScreenY_1f8003de;
-import static legend.game.Graphics.vsyncMode_8007a3b8;
+import static legend.game.Graphics.vsyncFrameScale;
 
 public class TheEndEffectDatab0 {
   private final FileData clutData_800d4bd4;
@@ -100,7 +100,7 @@ public class TheEndEffectDatab0 {
   public void tickFlameClutAnimation() {
     //LAB_800eec1c
     for(int i = 0; i < 16; i++) {
-      this.currClut_50[i] += this.clutStep_10[i] / (3 - vsyncMode_8007a3b8);
+      this.currClut_50[i] += this.clutStep_10[i] / vsyncFrameScale();
 
       final float maxColour = this.finalClut_90[i];
       if(maxColour < this.currClut_50[i]) {
@@ -117,7 +117,7 @@ public class TheEndEffectDatab0 {
 
   @Method(0x800ee9e0L)
   public void render() {
-    if(this.tick_08 == 500 * (3 - vsyncMode_8007a3b8)) {
+    if(this.tick_08 == 500 * vsyncFrameScale()) {
       this.shouldRender_00 = true;
       this.shouldBrighten_02 = true;
       this.shouldTickClut_06 = true;
@@ -138,7 +138,7 @@ public class TheEndEffectDatab0 {
     if(this.shouldRender_00) {
       if(this.shouldAdjustBrightness_04) {
         if(this.shouldBrighten_02) {
-          this.brightness_0c += (1.0f / 96.0f) / (3 - vsyncMode_8007a3b8);
+          this.brightness_0c += (1.0f / 96.0f) / vsyncFrameScale();
 
           if(this.brightness_0c > 1.0f) {
             this.brightness_0c = 1.0f;
@@ -146,7 +146,7 @@ public class TheEndEffectDatab0 {
           }
         } else {
           //LAB_800eead8
-          this.brightness_0c -= (1.0f / 96.0f) / (3 - vsyncMode_8007a3b8);
+          this.brightness_0c -= (1.0f / 96.0f) / vsyncFrameScale();
 
           if(this.brightness_0c < 0.5f) {
             this.brightness_0c = 0.5f;
@@ -168,7 +168,7 @@ public class TheEndEffectDatab0 {
     if(this.shouldTickClut_06) {
       this.tickFlameClutAnimation();
 
-      if(this.tick_08 == 561 * (3 - vsyncMode_8007a3b8)) {
+      if(this.tick_08 == 561 * vsyncFrameScale()) {
         this.shouldTickClut_06 = false;
       }
     }
@@ -181,6 +181,7 @@ public class TheEndEffectDatab0 {
   public void deallocate() {
     if(this.text != null) {
       this.text.delete();
+      this.text = null;
     }
   }
 }

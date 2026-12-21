@@ -1,15 +1,13 @@
 package legend.core.renderer.opengles;
 
-import legend.core.gpu.Rect4i;
 import legend.core.lang.RawText;
 import legend.core.renderer.BufferUsage;
+import legend.core.renderer.CompressedTextureLoader;
 import legend.core.renderer.DepthComparator;
 import legend.core.renderer.FrameBuffer;
 import legend.core.renderer.FrameBufferAttachment;
+import legend.core.renderer.GlCommonBase;
 import legend.core.renderer.Mesh;
-import legend.core.renderer.QueuedModel;
-import legend.core.renderer.RenderApi;
-import legend.core.renderer.RenderBatch;
 import legend.core.renderer.Shader;
 import legend.core.renderer.ShaderOptions;
 import legend.core.renderer.ShaderUniformBuffer;
@@ -19,26 +17,26 @@ import legend.core.renderer.TextureDataType;
 import legend.core.renderer.TextureInternalFormat;
 import legend.core.renderer.Translucency;
 import legend.core.renderer.VertexOrder;
-import legend.core.renderer.WidescreenMode;
 import legend.game.ui.GameOverlay;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.lwjgl.opengles.GLES;
+import org.lwjgl.opengles.GLESCapabilities;
 import org.lwjgl.opengles.GLDebugMessageCallback;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.Buffer;
-import java.nio.FloatBuffer;
 import java.nio.file.Path;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
-import static legend.core.GameEngine.CONFIG;
-import static legend.game.modding.coremod.CoreMod.WIDESCREEN_MODE_CONFIG;
+import static org.lwjgl.opengles.EXTTextureFilterAnisotropic.GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT;
 import static org.lwjgl.opengles.GLES20.GL_ALWAYS;
 import static org.lwjgl.opengles.GLES20.GL_ARRAY_BUFFER_BINDING;
 import static org.lwjgl.opengles.GLES20.GL_BLEND;
+import static org.lwjgl.opengles.GLES20.GL_COLOR_ATTACHMENT0;
 import static org.lwjgl.opengles.GLES20.GL_COLOR_BUFFER_BIT;
 import static org.lwjgl.opengles.GLES20.GL_CULL_FACE;
 import static org.lwjgl.opengles.GLES20.GL_CURRENT_PROGRAM;
@@ -49,6 +47,7 @@ import static org.lwjgl.opengles.GLES20.GL_ELEMENT_ARRAY_BUFFER_BINDING;
 import static org.lwjgl.opengles.GLES20.GL_EQUAL;
 import static org.lwjgl.opengles.GLES20.GL_FRAMEBUFFER;
 import static org.lwjgl.opengles.GLES20.GL_FRAMEBUFFER_BINDING;
+import static org.lwjgl.opengles.GLES20.GL_FRAMEBUFFER_COMPLETE;
 import static org.lwjgl.opengles.GLES20.GL_FUNC_ADD;
 import static org.lwjgl.opengles.GLES20.GL_FUNC_REVERSE_SUBTRACT;
 import static org.lwjgl.opengles.GLES20.GL_GEQUAL;
@@ -63,18 +62,25 @@ import static org.lwjgl.opengles.GLES20.GL_SHADING_LANGUAGE_VERSION;
 import static org.lwjgl.opengles.GLES20.GL_SRC_ALPHA;
 import static org.lwjgl.opengles.GLES20.GL_STENCIL_BUFFER_BIT;
 import static org.lwjgl.opengles.GLES20.GL_TEXTURE;
+import static org.lwjgl.opengles.GLES20.GL_TEXTURE_2D;
 import static org.lwjgl.opengles.GLES20.GL_TEXTURE_BINDING_2D;
 import static org.lwjgl.opengles.GLES20.GL_VENDOR;
 import static org.lwjgl.opengles.GLES20.GL_VERSION;
+import static org.lwjgl.opengles.GLES20.GL_VIEWPORT;
 import static org.lwjgl.opengles.GLES20.glBindFramebuffer;
 import static org.lwjgl.opengles.GLES20.glBlendEquation;
 import static org.lwjgl.opengles.GLES20.glBlendFunc;
+import static org.lwjgl.opengles.GLES20.glCheckFramebufferStatus;
 import static org.lwjgl.opengles.GLES20.glClear;
 import static org.lwjgl.opengles.GLES20.glClearColor;
+import static org.lwjgl.opengles.GLES20.glDeleteFramebuffers;
 import static org.lwjgl.opengles.GLES20.glDepthFunc;
 import static org.lwjgl.opengles.GLES20.glDepthMask;
 import static org.lwjgl.opengles.GLES20.glDisable;
 import static org.lwjgl.opengles.GLES20.glEnable;
+import static org.lwjgl.opengles.GLES20.glFramebufferTexture2D;
+import static org.lwjgl.opengles.GLES20.glGenFramebuffers;
+import static org.lwjgl.opengles.GLES20.glGetFloat;
 import static org.lwjgl.opengles.GLES20.glGetInteger;
 import static org.lwjgl.opengles.GLES20.glGetIntegerv;
 import static org.lwjgl.opengles.GLES20.glGetString;
@@ -93,42 +99,45 @@ import static org.lwjgl.opengles.GLES32.GL_PROGRAM;
 import static org.lwjgl.opengles.GLES32.glDebugMessageCallback;
 import static org.lwjgl.opengles.GLES32.glDebugMessageControl;
 import static org.lwjgl.opengles.GLES32.glGetObjectLabel;
+import static org.lwjgl.opengles.GLES32.glObjectLabel;
 
-public class GlesApi implements RenderApi {
+public class GlesApi extends GlCommonBase {
   private static final Logger LOGGER = LogManager.getFormatterLogger(GlesApi.class);
 
   // OpenGL ES 3.2 spec constants not exposed by LWJGL 3.4.3 org.lwjgl.opengles.*
   static final int GL_VERTEX_ARRAY = 0x8074;
   private static final int GL_CONTEXT_FLAGS = 0x821E;
 
-  private boolean backfaceCulling;
-
-  private RenderBatch batch;
-  private boolean widescreen;
-  private float widthMultiplier;
-  private float heightMultiplier;
-  private int renderWidth;
-  private int renderHeight;
-
-  private final Rect4i tempScissorRect = new Rect4i();
-  private final Rect4i activeScissorRect = new Rect4i();
-
-  private boolean depthTest;
-  private int depthComparator;
-
-  private Translucency translucency;
-
   private boolean wireframeWarningShown;
+  private int copyFbo;
+  private final int[] viewportScratch = new int[4];
 
-  private boolean debugEnabled;
   @Nullable
   private GLDebugMessageCallback debugCallback;
 
   @Override
   public void init() {
+    this.resetCachedBindings();
     LOGGER.info("OpenGLES version: %s", glGetString(GL_VERSION));
     LOGGER.info("GLSL version: %s", glGetString(GL_SHADING_LANGUAGE_VERSION));
     LOGGER.info("Device manufacturer: %s", glGetString(GL_VENDOR));
+
+    final GLESCapabilities caps = GLES.getCapabilities();
+    this.supportsBc1 = caps.GL_EXT_texture_compression_s3tc || caps.GL_EXT_texture_compression_dxt1;
+    this.supportsBc1Srgb = caps.GL_EXT_texture_compression_s3tc_srgb;
+    this.supportsBc3 = caps.GL_EXT_texture_compression_s3tc;
+    this.supportsBc3Srgb = caps.GL_EXT_texture_compression_s3tc_srgb;
+    this.supportsBc7 = caps.GL_EXT_texture_compression_bptc;
+    this.supportsBc7Srgb = caps.GL_EXT_texture_compression_bptc;
+    this.supportsAstcLdr = caps.GL_KHR_texture_compression_astc_ldr || caps.GL_OES_texture_compression_astc;
+
+    if(caps.GL_EXT_texture_filter_anisotropic) {
+      this.supportsAnisotropy = true;
+      this.hardwareMaxAnisotropy = glGetFloat(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+    } else {
+      this.supportsAnisotropy = false;
+      this.hardwareMaxAnisotropy = 1.0f;
+    }
 
     final int[] flags = new int[1];
     glGetIntegerv(GL_CONTEXT_FLAGS, flags);
@@ -149,7 +158,7 @@ public class GlesApi implements RenderApi {
 
       this.freeDebugCallback();
       this.debugCallback = GLDebugMessageCallback.create((source, type, id, severity, length, message, userParam) -> {
-        final String shaderName = this.getObjectName(GL_CURRENT_PROGRAM,  GL_PROGRAM);
+        final String shaderName = this.getObjectName(GL_CURRENT_PROGRAM, GL_PROGRAM);
         final String textureName = this.getObjectName(GL_TEXTURE_BINDING_2D, GL_TEXTURE);
         final String framebufferName = this.getObjectName(GL_FRAMEBUFFER_BINDING, GL_FRAMEBUFFER);
         final String vertexArrayName = this.getObjectName(GL_VERTEX_ARRAY_BINDING, GL_VERTEX_ARRAY);
@@ -164,19 +173,11 @@ public class GlesApi implements RenderApi {
           default -> Level.INFO;
         };
 
-        LOGGER.log(logLevel, "GL %s %d: %s", logLevel, id, msgText);
-        LOGGER.log(logLevel, "Active shader: %s", shaderName);
-        LOGGER.log(logLevel, "Active texture: %s", textureName);
-        LOGGER.log(logLevel, "Active framebuffer: %s", framebufferName);
-        LOGGER.log(logLevel, "Active VAO: %s", vertexArrayName);
-        LOGGER.log(logLevel, "Active VBO: %s", arrayBufferName);
-        LOGGER.log(logLevel, "Active EBO: %s", elementArrayBufferName);
-
-        LOGGER.log(logLevel, "", new Throwable());
-
-        if(severity == GL_DEBUG_SEVERITY_HIGH || severity == GL_DEBUG_SEVERITY_MEDIUM) {
-          GameOverlay.addNotification(5, new RawText("GL %s %d: %s".formatted(logLevel, id, msgText)));
-        }
+        logDebugMessage(
+          LOGGER, logLevel, id, msgText, shaderName, textureName, framebufferName,
+          vertexArrayName, arrayBufferName, elementArrayBufferName,
+          severity == GL_DEBUG_SEVERITY_HIGH || severity == GL_DEBUG_SEVERITY_MEDIUM
+        );
       });
 
       // Attach it to the active driver instance
@@ -184,9 +185,19 @@ public class GlesApi implements RenderApi {
     }
   }
 
+  @Override
   public void shutdown() {
+    if(this.copyFbo != 0) {
+      try {
+        glDeleteFramebuffers(this.copyFbo);
+      } catch(final IllegalStateException e) {
+        LOGGER.debug("Skipping copy FBO deletion: no active OpenGLES context", e);
+      }
+      this.copyFbo = 0;
+    }
     this.freeDebugCallback();
     this.debugEnabled = false;
+    this.resetCachedBindings();
   }
 
   private void freeDebugCallback() {
@@ -206,26 +217,12 @@ public class GlesApi implements RenderApi {
 
   private String getObjectName(final int bindingType, final int objectType) {
     final int id = glGetInteger(bindingType);
-
-    if(id == 0) {
-      return "NONE";
-    }
-
-    final String name = glGetObjectLabel(objectType, id);
-
-    if(name.isEmpty()) {
-      return "UNKNOWN";
-    }
-
-    return name;
+    return resolveDebugObjectName(id, id == 0 ? "" : glGetObjectLabel(objectType, id));
   }
 
   @Override
-  public void resize(final int renderWidth, final int renderHeight) {
-    this.renderWidth = renderWidth;
-    this.renderHeight = renderHeight;
-
-    glLineWidth(Math.max(1, renderHeight / 480.0f));
+  protected void glSetLineWidth(final float width) {
+    glLineWidth(width);
   }
 
   @Override
@@ -250,7 +247,66 @@ public class GlesApi implements RenderApi {
 
   @Override
   public Texture makeTexture(@Nullable final Buffer buffer, final String name, final int w, final int h, final TextureInternalFormat internalFormat, final TextureDataFormat dataFormat, final TextureDataType dataType, final boolean minFilter, final boolean magFilter, final boolean wrapS, final boolean wrapT) {
-    return new GlesTexture(buffer, name, w, h, internalFormat, dataFormat, dataType, minFilter, magFilter, wrapS, wrapT);
+    return new GlesTexture(buffer, name, w, h, internalFormat, dataFormat, dataType, minFilter, magFilter, wrapS, wrapT, false, 1.0f);
+  }
+
+  @Override
+  public Texture makeTexture(@Nullable final Buffer buffer, final String name, final int w, final int h, final TextureInternalFormat internalFormat, final TextureDataFormat dataFormat, final TextureDataType dataType, final boolean minFilter, final boolean magFilter, final boolean wrapS, final boolean wrapT, final boolean generateMipmaps, final float maxAnisotropy) {
+    return new GlesTexture(buffer, name, w, h, internalFormat, dataFormat, dataType, minFilter, magFilter, wrapS, wrapT, generateMipmaps, maxAnisotropy);
+  }
+
+  @Override
+  public Texture makeCompressedTexture(final CompressedTextureLoader.CompressedTexture compressed, final String name, final boolean minFilter, final boolean magFilter, final boolean wrapS, final boolean wrapT, final float maxAnisotropy) {
+    return new GlesTexture(compressed, name, minFilter, magFilter, wrapS, wrapT, maxAnisotropy, this);
+  }
+
+  @Override
+  public Texture makeR16uiTexture(final String name, final int w, final int h) {
+    return new GlesTexture(name, w, h);
+  }
+
+  @Override
+  public boolean beginCopyToTexture(final Texture target, final int[] savedState) {
+    if(!(target instanceof final GlesTexture glesTarget) || glesTarget.isCompressed()) {
+      return false;
+    }
+
+    savedState[0] = glGetInteger(GL_FRAMEBUFFER_BINDING);
+    glGetIntegerv(GL_VIEWPORT, this.viewportScratch);
+    savedState[1] = this.viewportScratch[0];
+    savedState[2] = this.viewportScratch[1];
+    savedState[3] = this.viewportScratch[2];
+    savedState[4] = this.viewportScratch[3];
+
+    if(this.copyFbo == 0) {
+      this.copyFbo = glGenFramebuffers();
+      glBindFramebuffer(GL_FRAMEBUFFER, this.copyFbo);
+      if(this.debugEnabled) {
+        glObjectLabel(GL_FRAMEBUFFER, this.copyFbo, "Persistent texture copy FBO");
+      }
+    } else {
+      glBindFramebuffer(GL_FRAMEBUFFER, this.copyFbo);
+    }
+
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, glesTarget.id, 0);
+    if(this.debugEnabled) {
+      final int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+      if(status != GL_FRAMEBUFFER_COMPLETE) {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, savedState[0]);
+        throw new RuntimeException("Persistent copy FBO incomplete for " + target.name + ": 0x" + Integer.toHexString(status));
+      }
+    }
+    return true;
+  }
+
+  @Override
+  public void endCopyToTexture(final int[] savedState) {
+    if(this.copyFbo != 0) {
+      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, savedState[0]);
+    glViewport(savedState[1], savedState[2], savedState[3], savedState[4]);
   }
 
   @Override
@@ -274,7 +330,7 @@ public class GlesApi implements RenderApi {
   }
 
   @Override
-  public void clear(final boolean colour, final boolean depth, final boolean stencil) {
+  protected void glClearBuffers(final boolean colour, final boolean depth, final boolean stencil) {
     int mask = 0;
 
     if(colour) {
@@ -313,35 +369,25 @@ public class GlesApi implements RenderApi {
   }
 
   @Override
-  public void initBatch(final RenderBatch batch) {
-    this.batch = batch;
-    this.widescreen = WIDESCREEN_MODE_CONFIG.isValid() && CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get()) == WidescreenMode.WIDESCREEN;
-    this.widthMultiplier = (float)this.renderWidth / batch.nativeWidth;
-    this.heightMultiplier = (float)this.renderHeight / batch.nativeHeight;
-
-    this.backfaceCulling(false);
-  }
-
-  @Override
-  public void backfaceCulling(final boolean enable) {
-    if(this.backfaceCulling != enable) {
-      this.backfaceCulling = enable;
-
-      if(enable) {
-        glEnable(GL_CULL_FACE);
-      } else {
-        glDisable(GL_CULL_FACE);
-      }
+  protected void glSetCullFace(final boolean enable) {
+    if(enable) {
+      glEnable(GL_CULL_FACE);
+    } else {
+      glDisable(GL_CULL_FACE);
     }
   }
 
   @Override
-  public void enableDepthTest(final DepthComparator comparator) {
-    if(!this.depthTest) {
+  protected void glSetDepthTest(final boolean enable) {
+    if(enable) {
       glEnable(GL_DEPTH_TEST);
-      this.depthTest = true;
+    } else {
+      glDisable(GL_DEPTH_TEST);
     }
+  }
 
+  @Override
+  protected void glSetDepthFunc(final DepthComparator comparator) {
     final int value = switch(comparator) {
       case NEVER -> GL_NEVER;
       case LESS -> GL_LESS;
@@ -352,74 +398,42 @@ public class GlesApi implements RenderApi {
       case GREATER_OR_EQUAL -> GL_GEQUAL;
       case ALWAYS -> GL_ALWAYS;
     };
+    glDepthFunc(value);
+  }
 
-    if(this.depthComparator != value) {
-      glDepthFunc(value);
-      this.depthComparator = value;
+  @Override
+  protected void glSetDepthMask(final boolean write) {
+    glDepthMask(write);
+  }
+
+  @Override
+  protected void glSetBlend(final boolean enable) {
+    if(enable) {
+      glEnable(GL_BLEND);
+    } else {
+      glDisable(GL_BLEND);
     }
   }
 
   @Override
-  public void disableDepthTest() {
-    if(this.depthTest) {
-      glDisable(GL_DEPTH_TEST);
-      this.depthTest = false;
-    }
-  }
-
-  @Override
-  public void scissor(final QueuedModel<?, ?> model, final FloatBuffer scissorBuffer, final ShaderUniformBuffer scissorUniform) {
-    final Rect4i worldScissor = model.worldScissor();
-    final Rect4i modelScissor = model.modelScissor();
-
-    this.tempScissorRect.set(worldScissor.x, this.renderHeight - (worldScissor.y + worldScissor.h), worldScissor.w, worldScissor.h);
-
-    if(modelScissor.w != 0 || modelScissor.h != 0) {
-      if(this.widescreen) {
-        this.tempScissorRect.subregion(Math.round((modelScissor.x + this.batch.widescreenOrthoOffsetX) * this.heightMultiplier), this.renderHeight - Math.round((modelScissor.y + modelScissor.h) * this.heightMultiplier), Math.round(modelScissor.w * this.heightMultiplier), Math.round(modelScissor.h * this.heightMultiplier));
-      } else {
-        this.tempScissorRect.subregion(Math.round((modelScissor.x + this.batch.widescreenOrthoOffsetX) * this.widthMultiplier), this.renderHeight - Math.round((modelScissor.y + modelScissor.h) * this.heightMultiplier), Math.round(modelScissor.w * this.widthMultiplier), Math.round(modelScissor.h * this.heightMultiplier));
-      }
-    }
-
-    this.applyScissor(scissorBuffer, scissorUniform);
-  }
-
-  @Override
-  public void translucency(@Nullable final Translucency translucency) {
-    if(this.translucency != translucency) {
-      if(this.translucency == null) {
-        // Do not update the depth mask so that we don't prevent things further away than this from rendering
-        glDepthMask(false);
-        glEnable(GL_BLEND);
-      } else if(translucency == null) {
-        // Update the depth mask so nothing further away than this will render
-        glDepthMask(true);
-        glDisable(GL_BLEND);
+  protected void glSetBlendMode(final Translucency translucency) {
+    switch(translucency) {
+      case HALF_B_PLUS_HALF_F -> {
+        glBlendEquation(GL_FUNC_ADD);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
       }
 
-      switch(translucency) {
-        case HALF_B_PLUS_HALF_F -> {
-          glBlendEquation(GL_FUNC_ADD);
-          glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        }
-
-        case B_PLUS_F -> {
-          glBlendEquation(GL_FUNC_ADD);
-          glBlendFunc(GL_ONE, GL_ONE);
-        }
-
-        case B_MINUS_F -> {
-          glBlendEquation(GL_FUNC_REVERSE_SUBTRACT);
-          glBlendFunc(GL_ONE, GL_ONE);
-        }
-
-        case null -> { }
-
-        default -> throw new RuntimeException(translucency + " not yet supported");
+      case B_PLUS_F -> {
+        glBlendEquation(GL_FUNC_ADD);
+        glBlendFunc(GL_ONE, GL_ONE);
       }
 
-      this.translucency = translucency;
+      case B_MINUS_F -> {
+        glBlendEquation(GL_FUNC_REVERSE_SUBTRACT);
+        glBlendFunc(GL_ONE, GL_ONE);
+      }
+
+      default -> throw new RuntimeException(translucency + " not yet supported");
     }
   }
 
@@ -429,22 +443,6 @@ public class GlesApi implements RenderApi {
       this.wireframeWarningShown = true;
       LOGGER.warn("Wireframe not supported in OpenGLES");
       GameOverlay.addNotification(3, new RawText("Wireframe not supported in OpenGLES"));
-    }
-  }
-
-  @Override
-  public boolean debugEnabled() {
-    return this.debugEnabled;
-  }
-
-  private void applyScissor(final FloatBuffer scissorBuffer, final ShaderUniformBuffer scissorUniform) {
-    if(!this.activeScissorRect.equals(this.tempScissorRect)) {
-      scissorBuffer.put(0, this.tempScissorRect.x);
-      scissorBuffer.put(1, this.tempScissorRect.y);
-      scissorBuffer.put(2, this.tempScissorRect.w);
-      scissorBuffer.put(3, this.tempScissorRect.h);
-      scissorUniform.set(scissorBuffer);
-      this.activeScissorRect.set(this.tempScissorRect);
     }
   }
 }

@@ -24,6 +24,7 @@ import org.legendofdragoon.modloader.registries.RegistryId;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.ToIntFunction;
 
 import static legend.core.GameEngine.CONFIG;
 import static legend.core.GameEngine.DEFAULT_FONT;
@@ -48,6 +49,12 @@ public class TurnOrderMod {
   }
 
   private static final FontOptions FONT = new FontOptions().size(0.45f);
+  public static final int MAX_PREVIEW_TURNS = 6;
+  public static final int MAX_TURN_ITERATIONS = 32 * MAX_PREVIEW_TURNS;
+  public static final int TURN_THRESHOLD = 0xd9;
+  private static final int BOX_BASE_HEIGHT = 14;
+  private static final int BOX_ROW_HEIGHT = 8;
+  private static final int BOX_BOTTOM_PADDING = 5;
 
   private UiBox background;
   private boolean visible;
@@ -90,54 +97,47 @@ public class TurnOrderMod {
 
   @EventListener
   public void onTurnStarted(final BattleEntityTurnEvent<?> event) {
+    if(battleState_8006e398 == null) {
+      return;
+    }
+
     this.visible = true;
 
     this.sortedBents.clear();
     this.turns.clear();
-    int processedBents = 0;
 
-    for(int bentIndex = 0; bentIndex < battleState_8006e398.getAliveBentCount(); bentIndex++) {
-      this.turns.add(new TurnOrder(battleState_8006e398.aliveBents_e78.get(bentIndex).innerStruct_00));
+    final int aliveCount = Math.min(battleState_8006e398.getAliveBentCount(), battleState_8006e398.aliveBents_e78.size());
+    for(int bentIndex = 0; bentIndex < aliveCount; bentIndex++) {
+      final ScriptState<? extends BattleEntity27c> state = battleState_8006e398.aliveBents_e78.get(bentIndex);
+      if(state != null && state.innerStruct_00 != null) {
+        this.turns.add(new TurnOrder(state.innerStruct_00));
+      }
     }
 
     this.random.setSeed(battleState_8006e398.getTurnOrderSeed());
+    simulateTurnOrder(
+      this.turns,
+      this.sortedBents,
+      turn -> turn.bent.stats.getStat(LodMod.SPEED_STAT.get()).get(),
+      this.random,
+      MAX_PREVIEW_TURNS,
+      MAX_TURN_ITERATIONS
+    );
 
-    while(!this.turns.isEmpty() && processedBents < 6) {
-      int highestTurnValue = 0;
-      int highestIndex = 0;
-      for(int i = 0; i < this.turns.size(); i++) {
-        final TurnOrder turnOrder = this.turns.get(i);
-        final int turnValue = turnOrder.turnValue;
-
-        if(highestTurnValue <= turnValue) {
-          highestTurnValue = turnValue;
-          highestIndex = i;
-        }
-      }
-
-      if(highestTurnValue > 0xd9) {
-        final TurnOrder turnOrder = this.turns.get(highestIndex);
-        turnOrder.turnValue -= 0xd9;
-        this.sortedBents.add(turnOrder);
-        processedBents++;
-      }
-
-      for(int i = 0; i < this.turns.size(); i++) {
-        final TurnOrder turnOrder = this.turns.get(i);
-        turnOrder.turnValue += Math.round(turnOrder.bent.stats.getStat(LodMod.SPEED_STAT.get()).get() * (this.random.nextFloat() * 0.2f + 0.9f));
-      }
-    }
-
-    for(int bentIndex = 0; bentIndex < battleState_8006e398.getAliveBentCount(); bentIndex++) {
+    int prefixCount = 0;
+    for(int bentIndex = 0; bentIndex < aliveCount; bentIndex++) {
       final ScriptState<? extends BattleEntity27c> state = battleState_8006e398.aliveBents_e78.get(bentIndex);
 
-      if(state.hasAnyFlag(FLAG_400 | FLAG_CURRENT_TURN)) {
-        this.sortedBents.addFirst(new TurnOrder(state.innerStruct_00));
+      if(state != null && state.innerStruct_00 != null && state.hasAnyFlag(FLAG_400 | FLAG_CURRENT_TURN)) {
+        if(addFirstUnique(this.sortedBents, new TurnOrder(state.innerStruct_00), prefixCount)) {
+          prefixCount++;
+        }
       }
     }
 
-    if(battleState_8006e398.getForcedTurnBent() != null) {
-      this.sortedBents.addFirst(TurnOrder.interrupt(battleState_8006e398.getForcedTurnBent().innerStruct_00));
+    final ScriptState<? extends BattleEntity27c> forcedTurn = battleState_8006e398.getForcedTurnBent();
+    if(forcedTurn != null && forcedTurn.innerStruct_00 != null) {
+      addFirstUnique(this.sortedBents, TurnOrder.interrupt(forcedTurn.innerStruct_00), prefixCount);
     }
 
     final float x = 5.5f;
@@ -148,13 +148,116 @@ public class TurnOrderMod {
       longestName = Math.max(textWidth, longestName);
     }
 
-    final float boxWidth = Math.max(longestName + x + 15.0f, 50.0f);
-    this.background.setSize(Math.round(boxWidth), 67);
+    if(this.background != null) {
+      final float boxWidth = Math.max(longestName + x + 15.0f, 50.0f);
+      this.background.setSize(Math.round(boxWidth), computeBoxHeight(this.sortedBents.size()));
+    }
+  }
+
+  public static int simulateTurnOrder(
+    final List<TurnOrder> turns,
+    final List<TurnOrder> sortedBents,
+    final ToIntFunction<TurnOrder> speedGetter,
+    final Random rng,
+    final int maxTurns,
+    final int maxIterations
+  ) {
+    sortedBents.clear();
+    if(turns.isEmpty()) {
+      return 0;
+    }
+
+    final int[] turnValues = new int[turns.size()];
+    final int[] speeds = new int[turns.size()];
+    for(int i = 0; i < turns.size(); i++) {
+      final TurnOrder turn = turns.get(i);
+      turnValues[i] = turn.turnValue;
+      speeds[i] = speedGetter.applyAsInt(turn);
+    }
+
+    final List<Integer> orderIndices = new ArrayList<>(Math.max(0, maxTurns));
+    final int iterations = simulateTurnValues(turnValues, speeds, rng, maxTurns, maxIterations, orderIndices);
+
+    for(int i = 0; i < turns.size(); i++) {
+      turns.get(i).turnValue = turnValues[i];
+    }
+
+    for(final int idx : orderIndices) {
+      sortedBents.add(turns.get(idx));
+    }
+
+    return iterations;
+  }
+
+  public static int simulateTurnValues(
+    final int[] turnValues,
+    final int[] speeds,
+    final Random rng,
+    final int maxTurns,
+    final int maxIterations,
+    final List<Integer> outTurnIndices
+  ) {
+    outTurnIndices.clear();
+    final int count = Math.min(turnValues.length, speeds.length);
+    if(count == 0) {
+      return 0;
+    }
+
+    int processedBents = 0;
+    int iterations = 0;
+
+    while(processedBents < maxTurns && iterations < maxIterations) {
+      iterations++;
+      int highestTurnValue = 0;
+      int highestIndex = 0;
+      for(int i = 0; i < count; i++) {
+        final int turnValue = turnValues[i];
+
+        if(highestTurnValue <= turnValue) {
+          highestTurnValue = turnValue;
+          highestIndex = i;
+        }
+      }
+
+      if(highestTurnValue > TURN_THRESHOLD) {
+        turnValues[highestIndex] -= TURN_THRESHOLD;
+        outTurnIndices.add(highestIndex);
+        processedBents++;
+        // Match BattleStateEf4.getCurrentTurnBent()'s per-turn seed advance so preview tracks future turns accurately
+        rng.setSeed(rng.nextLong());
+      } else {
+        for(int i = 0; i < count; i++) {
+          final int effectiveSpeed = Math.max(1, speeds[i]);
+          turnValues[i] += Math.round(effectiveSpeed * (rng.nextFloat() * 0.2f + 0.9f));
+        }
+      }
+    }
+
+    return iterations;
+  }
+
+  public static boolean addFirstUnique(final List<TurnOrder> sortedBents, final TurnOrder entry, final int prefixLength) {
+    final int limit = Math.min(prefixLength, sortedBents.size());
+    for(int i = 0; i < limit; i++) {
+      if(sortedBents.get(i).bent == entry.bent) {
+        if(entry.interrupt) {
+          sortedBents.set(i, entry);
+        }
+        return false;
+      }
+    }
+
+    sortedBents.addFirst(entry);
+    return true;
+  }
+
+  public static int computeBoxHeight(final int entryCount) {
+    return BOX_BASE_HEIGHT + Math.max(0, entryCount) * BOX_ROW_HEIGHT + BOX_BOTTOM_PADDING;
   }
 
   @EventListener
   public void onRender(final RenderEvent event) {
-    if(this.visible && currentEngineState_8004dd04 instanceof final Battle battle && !battle.isBattleDisabled() && CONFIG.getConfig(SHOW_TURN_ORDER.get())) {
+    if(this.visible && this.background != null && currentEngineState_8004dd04 instanceof final Battle battle && !battle.isBattleDisabled() && CONFIG.getConfig(SHOW_TURN_ORDER.get())) {
       final float xOffset = RENDERER.getWidescreenOrthoOffsetX();
       final float x = 5.5f;
 
@@ -195,16 +298,33 @@ public class TurnOrderMod {
   }
 
   private static boolean isTargeted(final Battle battle, final TurnOrder turn) {
+    if(battleState_8006e398 == null || battle.hud == null || battle.hud.battleMenu_800c6c34 == null) {
+      return false;
+    }
+
     final BattleMenuStruct58 menu = battle.hud.battleMenu_800c6c34;
     boolean targeted = false;
 
     if(menu.displayTargetArrowAndName_4c) {
       if(menu.combatantIndex_54 == -1) { // target all
-        targeted = (menu.targetType_50 == 0 && turn.bent instanceof PlayerBattleEntity) || (menu.targetType_50 == 1 && turn.bent instanceof MonsterBattleEntity);
+        targeted = menu.targetType_50 == 2
+          || (menu.targetType_50 == 0 && turn.bent instanceof PlayerBattleEntity)
+          || (menu.targetType_50 == 1 && turn.bent instanceof MonsterBattleEntity);
       } else if(menu.targetType_50 == 0) { // player
-        targeted = turn.bent == battleState_8006e398.playerBents_e40.get(menu.combatantIndex_54).innerStruct_00;
+        if(menu.combatantIndex_54 >= 0 && menu.combatantIndex_54 < battleState_8006e398.playerBents_e40.size()) {
+          final ScriptState<PlayerBattleEntity> target = battleState_8006e398.playerBents_e40.get(menu.combatantIndex_54);
+          targeted = target != null && turn.bent == target.innerStruct_00;
+        }
       } else if(menu.targetType_50 == 1) { // monster
-        targeted = turn.bent == battleState_8006e398.aliveMonsterBents_ebc.get(menu.combatantIndex_54).innerStruct_00;
+        if(menu.combatantIndex_54 >= 0 && menu.combatantIndex_54 < battleState_8006e398.aliveMonsterBents_ebc.size()) {
+          final ScriptState<MonsterBattleEntity> target = battleState_8006e398.aliveMonsterBents_ebc.get(menu.combatantIndex_54);
+          targeted = target != null && turn.bent == target.innerStruct_00;
+        }
+      } else if(menu.targetType_50 == 2) { // all / single alive bent
+        if(menu.combatantIndex_54 >= 0 && menu.combatantIndex_54 < battleState_8006e398.aliveBents_e78.size()) {
+          final ScriptState<? extends BattleEntity27c> target = battleState_8006e398.aliveBents_e78.get(menu.combatantIndex_54);
+          targeted = target != null && turn.bent == target.innerStruct_00;
+        }
       }
     }
     return targeted;

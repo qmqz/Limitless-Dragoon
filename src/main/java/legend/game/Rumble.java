@@ -60,7 +60,7 @@ public final class Rumble {
   public static void startRumbleMode(final int pad, final int mode) {
     LOGGER.debug("startRumbleMode %x %x", pad, mode);
 
-    if(!CONFIG.getConfig(CoreMod.RUMBLE_CONFIG.get())) {
+    if(PLATFORM == null || CONFIG == null || !CONFIG.getConfig(CoreMod.RUMBLE_CONFIG.get())) {
       return;
     }
 
@@ -68,18 +68,18 @@ public final class Rumble {
       case 0 -> stopRumble(pad);
       case 1 -> PLATFORM.rumble(0.25f, 0);
       case 2 -> {
-        if(currentEngineState_8004dd04.is(LodEngineStateTypes.SUBMAP.get())) {
+        if(currentEngineState_8004dd04 != null && currentEngineState_8004dd04.is(LodEngineStateTypes.SUBMAP.get())) {
           PLATFORM.rumble(0.3f, 0);
-        } else if(currentEngineState_8004dd04.is(LodEngineStateTypes.BATTLE.get())) {
+        } else if(currentEngineState_8004dd04 != null && currentEngineState_8004dd04.is(LodEngineStateTypes.BATTLE.get())) {
           PLATFORM.rumble(0.75f - rumbleDampener_800bee80, 0);
         } else {
           PLATFORM.rumble(0.75f, 0);
         }
       }
       case 3 -> {
-        if(currentEngineState_8004dd04.is(LodEngineStateTypes.SUBMAP.get())) {
+        if(currentEngineState_8004dd04 != null && currentEngineState_8004dd04.is(LodEngineStateTypes.SUBMAP.get())) {
           PLATFORM.rumble(0.4f, 0);
-        } else if(currentEngineState_8004dd04.is(LodEngineStateTypes.BATTLE.get())) {
+        } else if(currentEngineState_8004dd04 != null && currentEngineState_8004dd04.is(LodEngineStateTypes.BATTLE.get())) {
           PLATFORM.rumble(1.0f - rumbleDampener_800bee80, 0);
         } else {
           PLATFORM.rumble(1.0f, 0);
@@ -92,7 +92,7 @@ public final class Rumble {
   public static void startRumbleIntensity(final int pad, int intensityIn) {
     LOGGER.debug("startRumbleIntensity %x %x", pad, intensityIn);
 
-    if(!CONFIG.getConfig(CoreMod.RUMBLE_CONFIG.get())) {
+    if(PLATFORM == null || CONFIG == null || !CONFIG.getConfig(CoreMod.RUMBLE_CONFIG.get())) {
       return;
     }
 
@@ -111,7 +111,8 @@ public final class Rumble {
 
   @Method(0x8002bda4L)
   public static void adjustRumbleOverTime(final int pad, final int intensity, final int frames) {
-    final int divisor = vsyncMode_8007a3b8 * currentEngineState_8004dd04.tickMultiplier();
+    final int tickMultiplier = currentEngineState_8004dd04 != null ? currentEngineState_8004dd04.tickMultiplier() : 1;
+    final int divisor = Math.max(1, vsyncMode_8007a3b8 * tickMultiplier);
     adjustRumbleOverTime(pad, intensity, frames, divisor);
   }
 
@@ -119,7 +120,7 @@ public final class Rumble {
   public static void adjustRumbleOverTime(final int pad, int intensity, final int frames, final int framesDivisor) {
     LOGGER.debug("adjustRumbleOverTime %x %x %x", pad, intensity, frames);
 
-    if(!CONFIG.getConfig(CoreMod.RUMBLE_CONFIG.get())) {
+    if(PLATFORM == null || CONFIG == null || !CONFIG.getConfig(CoreMod.RUMBLE_CONFIG.get())) {
       return;
     }
 
@@ -130,13 +131,16 @@ public final class Rumble {
       return;
     }
 
-    PLATFORM.adjustRumble(intensity / (float)0x1ff, frames / framesDivisor * 50);
+    final int safeDivisor = Math.max(1, framesDivisor);
+    PLATFORM.adjustRumble(intensity / (float)0x1ff, Math.round(frames * 50.0f / safeDivisor));
   }
 
   @Method(0x8002c150L)
   public static void stopRumble(final int pad) {
     LOGGER.debug("stopRumble");
-    PLATFORM.stopRumble();
+    if(PLATFORM != null) {
+      PLATFORM.stopRumble();
+    }
   }
 
   @Method(0x8002c178L)

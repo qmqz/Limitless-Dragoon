@@ -2,6 +2,7 @@ package legend.core.renderer.opengl;
 
 import legend.core.renderer.FrameBuffer;
 import legend.core.renderer.FrameBufferAttachment;
+import legend.core.renderer.GlCommonBase;
 
 import static legend.core.GameEngine.RENDERER;
 import static org.lwjgl.opengl.GL11C.GL_TEXTURE_2D;
@@ -47,11 +48,7 @@ public class GlFrameBuffer implements FrameBuffer {
       }
 
       if(colourAttachmentIndex > 1) {
-        final int[] drawBuffers = new int[colourAttachmentIndex];
-        for(int i = 0; i < colourAttachmentIndex; i++) {
-          drawBuffers[i] = GL_COLOR_ATTACHMENT0 + i;
-        }
-        glDrawBuffers(drawBuffers);
+        glDrawBuffers(GlCommonBase.buildDrawBuffers(colourAttachmentIndex, GL_COLOR_ATTACHMENT0));
       }
 
       final int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);

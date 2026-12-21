@@ -118,7 +118,9 @@ final class Voice {
   }
 
   void keyOn(final Channel channel, final Instrument instrument, final InstrumentLayer layer, final int note, final int velocityVolume, final Breath[] breathControls, final int playingVoices) {
-    LOGGER.info(VOICE_MARKER, "Voice %d Key On", this.index);
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(VOICE_MARKER, "Voice %d Key On", this.index);
+    }
 
     this.channel = channel;
     this.instrument = instrument;
@@ -127,7 +129,9 @@ final class Voice {
     this.velocityVolume = velocityVolume / 128.0f;
     this.pitchBendMultiplier = this.layer.isPitchBendMultiplierFromInstrument() ? this.instrument.getPitchBendMultiplier() : this.layer.getPitchBendMultiplier();
     final int breathControlIndex = this.layer.isBreathControlIndexFromInstrument() ? this.instrument.getBreathControlIndex() : this.layer.getBreathControlIndex();
-    this.breath = breathControlIndex == 0x7f ? null : breathControls[breathControlIndex];
+    this.breath = (breathControlIndex == 0x7f || breathControls == null || breathControlIndex < 0 || breathControlIndex >= breathControls.length)
+      ? null
+      : breathControls[breathControlIndex];
     this.priority = VoicePriority.getPriority(this.layer.isHighPriority(), this.channel.getPriority());
     this.priorityOrder = playingVoices;
 
@@ -152,7 +156,9 @@ final class Voice {
   }
 
   void keyOff() {
-    LOGGER.info(VOICE_MARKER, "Voice %d Key Off", this.index);
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(VOICE_MARKER, "Voice %d Key Off", this.index);
+    }
 
     this.adsrEnvelope.keyOff();
 
@@ -160,7 +166,9 @@ final class Voice {
   }
 
   void clear() {
-    LOGGER.info(VOICE_MARKER, "Clearing Voice %d", this.index);
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(VOICE_MARKER, "Clearing Voice %d", this.index);
+    }
 
     this.used = false;
     this.note = 0;
@@ -171,6 +179,7 @@ final class Voice {
     this.modulation = 0;
     this.breath = null;
     this.priority = VoicePriority.LOW;
+    this.priorityOrder = -1;
     this.hasSamples = false;
     this.samples[30] = 0;
   }
@@ -190,6 +199,10 @@ final class Voice {
 
   boolean isLowPriority() {
     return this.priority == VoicePriority.LOW;
+  }
+
+  VoicePriority getPriority() {
+    return this.priority;
   }
 
   int getPriorityOrder() {
@@ -244,6 +257,13 @@ final class Voice {
   }
 
   void setModulation(final int modulation) {
+    if(this.layer == null || !this.layer.isModulation()) {
+      this.modulation = 0;
+      this.isModulation = false;
+      this.counter.resetBreath();
+      return;
+    }
+
     this.modulation = modulation;
     this.isModulation = modulation != 0;
 

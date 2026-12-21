@@ -1,6 +1,8 @@
 package legend.core.renderer.opengles;
 
 import legend.core.lang.RawText;
+import legend.core.renderer.CompressedTextureLoader;
+import legend.core.renderer.GlCommonBase;
 import legend.core.renderer.Texture;
 import legend.core.renderer.TextureDataFormat;
 import legend.core.renderer.TextureDataType;
@@ -14,10 +16,20 @@ import java.nio.Buffer;
 import java.nio.ByteBuffer;
 
 import static legend.core.GameEngine.RENDERER;
+import static org.lwjgl.opengles.EXTTextureCompressionBPTC.GL_COMPRESSED_RGBA_BPTC_UNORM_EXT;
+import static org.lwjgl.opengles.EXTTextureCompressionBPTC.GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT;
+import static org.lwjgl.opengles.EXTTextureCompressionS3TC.GL_COMPRESSED_RGBA_S3TC_DXT1_EXT;
+import static org.lwjgl.opengles.EXTTextureCompressionS3TC.GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
+import static org.lwjgl.opengles.EXTTextureCompressionS3TC.GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
+import static org.lwjgl.opengles.EXTTextureCompressionS3TCSRGB.GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT;
+import static org.lwjgl.opengles.EXTTextureCompressionS3TCSRGB.GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT;
+import static org.lwjgl.opengles.EXTTextureCompressionS3TCSRGB.GL_COMPRESSED_SRGB_S3TC_DXT1_EXT;
+import static org.lwjgl.opengles.EXTTextureFilterAnisotropic.GL_TEXTURE_MAX_ANISOTROPY_EXT;
 import static org.lwjgl.opengles.GLES20.GL_CLAMP_TO_EDGE;
 import static org.lwjgl.opengles.GLES20.GL_DEPTH_COMPONENT;
 import static org.lwjgl.opengles.GLES20.GL_FLOAT;
 import static org.lwjgl.opengles.GLES20.GL_LINEAR;
+import static org.lwjgl.opengles.GLES20.GL_LINEAR_MIPMAP_LINEAR;
 import static org.lwjgl.opengles.GLES20.GL_NEAREST;
 import static org.lwjgl.opengles.GLES20.GL_REPEAT;
 import static org.lwjgl.opengles.GLES20.GL_RGB;
@@ -32,36 +44,72 @@ import static org.lwjgl.opengles.GLES20.GL_TEXTURE_WRAP_T;
 import static org.lwjgl.opengles.GLES20.GL_UNPACK_ALIGNMENT;
 import static org.lwjgl.opengles.GLES20.GL_UNSIGNED_BYTE;
 import static org.lwjgl.opengles.GLES20.GL_UNSIGNED_INT;
+import static org.lwjgl.opengles.GLES20.GL_UNSIGNED_SHORT;
 import static org.lwjgl.opengles.GLES20.glActiveTexture;
 import static org.lwjgl.opengles.GLES20.glBindTexture;
+import static org.lwjgl.opengles.GLES20.glCompressedTexImage2D;
 import static org.lwjgl.opengles.GLES20.glDeleteTextures;
 import static org.lwjgl.opengles.GLES20.glGenTextures;
+import static org.lwjgl.opengles.GLES20.glGenerateMipmap;
 import static org.lwjgl.opengles.GLES20.glGetInteger;
 import static org.lwjgl.opengles.GLES20.glPixelStorei;
 import static org.lwjgl.opengles.GLES20.glTexImage2D;
+import static org.lwjgl.opengles.GLES20.glTexParameterf;
 import static org.lwjgl.opengles.GLES20.glTexParameteri;
 import static org.lwjgl.opengles.GLES20.glTexSubImage2D;
+import static org.lwjgl.opengles.GLES30.GL_R16UI;
 import static org.lwjgl.opengles.GLES30.GL_R32UI;
 import static org.lwjgl.opengles.GLES30.GL_RED_INTEGER;
 import static org.lwjgl.opengles.GLES30.GL_RGB8;
 import static org.lwjgl.opengles.GLES30.GL_RGBA8;
+import static org.lwjgl.opengles.GLES30.GL_TEXTURE_MAX_LEVEL;
 import static org.lwjgl.opengles.GLES32.glObjectLabel;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_10x10_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_10x5_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_10x6_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_10x8_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_12x10_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_12x12_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_4x4_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_5x4_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_5x5_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_6x5_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_6x6_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_8x5_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_8x6_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_RGBA_ASTC_8x8_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_10x10_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_10x5_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_10x6_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_10x8_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_12x10_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_12x12_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_5x4_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_5x5_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_6x5_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_8x5_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_8x6_KHR;
+import static org.lwjgl.opengles.KHRTextureCompressionASTCLDR.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR;
 import static org.lwjgl.system.MemoryUtil.memAddress;
 
 public final class GlesTexture extends Texture {
   private static final Logger LOGGER = LogManager.getFormatterLogger(GlesTexture.class);
 
   static void unbind() {
-    for(int i = 0; i < currentTextures.length; i++) {
+    for(int i = 0; i <= maxUsedTextureUnit; i++) {
       if(currentTextures[i] != 0) {
         currentTextures[i] = 0;
         glActiveTexture(GL_TEXTURE0 + i);
         glBindTexture(GL_TEXTURE_2D, 0);
       }
     }
+    maxUsedTextureUnit = -1;
   }
 
   private static final int[] currentTextures = new int[32];
+  private static int maxUsedTextureUnit = -1;
 
   final int id;
 
@@ -74,9 +122,15 @@ public final class GlesTexture extends Texture {
   public final boolean wrapS;
   public final boolean wrapT;
 
+  private final boolean compressed;
+  private final boolean r16ui;
   private boolean actuallyDeleted;
 
   GlesTexture(@Nullable final Buffer buffer, final String name, final int w, final int h, final TextureInternalFormat internalFormat, final TextureDataFormat dataFormat, final TextureDataType dataType, final boolean minFilter, final boolean magFilter, final boolean wrapS, final boolean wrapT) {
+    this(buffer, name, w, h, internalFormat, dataFormat, dataType, minFilter, magFilter, wrapS, wrapT, false, 1.0f);
+  }
+
+  GlesTexture(@Nullable final Buffer buffer, final String name, final int w, final int h, final TextureInternalFormat internalFormat, final TextureDataFormat dataFormat, final TextureDataType dataType, final boolean minFilter, final boolean magFilter, final boolean wrapS, final boolean wrapT, final boolean generateMipmaps, final float maxAnisotropy) {
     super(name, w, h);
     this.id = glGenTextures();
     this.internalFormat = internalFormat;
@@ -86,13 +140,16 @@ public final class GlesTexture extends Texture {
     this.magFilter = magFilter;
     this.wrapS = wrapS;
     this.wrapT = wrapT;
+    this.compressed = false;
+    this.r16ui = false;
     this.use();
 
     if(RENDERER.api().debugEnabled()) {
       glObjectLabel(GL_TEXTURE, this.id, name);
     }
 
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilter ? GL_LINEAR : GL_NEAREST);
+    final boolean canMipmap = generateMipmaps && (internalFormat == TextureInternalFormat.RGB_8 || internalFormat == TextureInternalFormat.RGBA_8);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, canMipmap && minFilter ? GL_LINEAR_MIPMAP_LINEAR : (minFilter ? GL_LINEAR : GL_NEAREST));
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magFilter ? GL_LINEAR : GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapS ? GL_REPEAT : GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapT ? GL_REPEAT : GL_CLAMP_TO_EDGE);
@@ -105,7 +162,7 @@ public final class GlesTexture extends Texture {
     };
 
     if(buffer != null) {
-      final int alignment = getUnpackAlignment(w, dataFormat, dataType);
+      final int alignment = GlCommonBase.computeUnpackAlignment(w, dataFormat, dataType);
       final int prevAlignment = alignment != 4 ? glGetInteger(GL_UNPACK_ALIGNMENT) : 4;
       if(prevAlignment != alignment) {
         glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
@@ -120,26 +177,136 @@ public final class GlesTexture extends Texture {
     } else {
       glTexImage2D(GL_TEXTURE_2D, 0, internalFormatVal, w, h, 0, this.getDataFormat(dataFormat), this.getDataType(dataType), (ByteBuffer)null);
     }
+
+    if(canMipmap) {
+      glGenerateMipmap(GL_TEXTURE_2D);
+    }
+    this.applyAnisotropy(maxAnisotropy);
   }
 
-  private static int getUnpackAlignment(final int width, final TextureDataFormat format, final TextureDataType type) {
-    final int components = switch(format) {
-      case RGB -> 3;
-      case RGBA -> 4;
-      case RED_INT, DEPTH_COMPONENT -> 1;
-    };
-    final int bytesPerComponent = switch(type) {
-      case UBYTE -> 1;
-      case UINT, FLOAT -> 4;
-    };
-    final long rowBytes = (long)width * components * bytesPerComponent;
-    if((rowBytes & 3L) == 0L) {
-      return 4;
+  /** Creates a 16-bit unsigned integer ({@code GL_R16UI}) texture for PS1 15-bit VRAM backing. */
+  GlesTexture(final String name, final int w, final int h) {
+    super(name, w, h);
+    this.id = glGenTextures();
+    this.internalFormat = TextureInternalFormat.R_32_UINT;
+    this.dataFormat = TextureDataFormat.RED_INT;
+    this.dataType = TextureDataType.UINT;
+    this.minFilter = false;
+    this.magFilter = false;
+    this.wrapS = false;
+    this.wrapT = false;
+    this.compressed = false;
+    this.r16ui = true;
+    this.use();
+
+    if(RENDERER.api().debugEnabled()) {
+      glObjectLabel(GL_TEXTURE, this.id, name);
     }
-    if((rowBytes & 1L) == 0L) {
-      return 2;
+
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R16UI, w, h, 0, GL_RED_INTEGER, GL_UNSIGNED_SHORT, (ByteBuffer)null);
+  }
+
+  /** Creates a GPU-compressed texture directly from parsed DDS/KTX2 mip levels. */
+  GlesTexture(final CompressedTextureLoader.CompressedTexture texture, final String name, final boolean minFilter, final boolean magFilter, final boolean wrapS, final boolean wrapT, final float maxAnisotropy, final GlesApi api) {
+    super(name, texture.width, texture.height);
+    if(!api.supportsCompressedFormat(texture.format)) {
+      throw new UnsupportedOperationException("OpenGLES context does not support compressed format " + texture.format);
     }
-    return 1;
+
+    this.id = glGenTextures();
+    this.internalFormat = TextureInternalFormat.RGBA_8;
+    this.dataFormat = TextureDataFormat.RGBA;
+    this.dataType = TextureDataType.UBYTE;
+    this.minFilter = minFilter;
+    this.magFilter = magFilter;
+    this.wrapS = wrapS;
+    this.wrapT = wrapT;
+    this.compressed = true;
+    this.r16ui = false;
+    this.use();
+
+    if(api.debugEnabled()) {
+      glObjectLabel(GL_TEXTURE, this.id, name);
+    }
+
+    final int glFormat = toGlesCompressedFormat(texture.format);
+    final int mipCount = texture.mipLevels.size();
+    final boolean hasMips = mipCount > 1;
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, mipCount - 1);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, hasMips && minFilter ? GL_LINEAR_MIPMAP_LINEAR : (minFilter ? GL_LINEAR : GL_NEAREST));
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, magFilter ? GL_LINEAR : GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapS ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapT ? GL_REPEAT : GL_CLAMP_TO_EDGE);
+
+    for(int level = 0; level < mipCount; level++) {
+      final CompressedTextureLoader.MipLevel mip = texture.mipLevels.get(level);
+      glCompressedTexImage2D(GL_TEXTURE_2D, level, glFormat, mip.width(), mip.height(), 0, mip.data());
+    }
+
+    this.applyAnisotropy(maxAnisotropy);
+  }
+
+  private void applyAnisotropy(final float requested) {
+    if(!(RENDERER.api() instanceof final GlesApi api) || !api.supportsAnisotropy()) {
+      return;
+    }
+    final float clamped = GlCommonBase.clampAnisotropy(requested, api.getHardwareMaxAnisotropy());
+    if(clamped > 1.0f) {
+      glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, clamped);
+    }
+  }
+
+  public boolean isCompressed() {
+    return this.compressed;
+  }
+
+  public boolean isR16ui() {
+    return this.r16ui;
+  }
+
+  private static int toGlesCompressedFormat(final CompressedTextureLoader.CompressedFormat format) {
+    return switch(format) {
+      case BC1_RGB -> GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
+      case BC1_RGB_SRGB -> GL_COMPRESSED_SRGB_S3TC_DXT1_EXT;
+      case BC1_RGBA -> GL_COMPRESSED_RGBA_S3TC_DXT1_EXT;
+      case BC1_RGBA_SRGB -> GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT;
+      case BC3_RGBA -> GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;
+      case BC3_RGBA_SRGB -> GL_COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT;
+      case BC7_RGBA -> GL_COMPRESSED_RGBA_BPTC_UNORM_EXT;
+      case BC7_RGBA_SRGB -> GL_COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT;
+      case ASTC_4x4 -> GL_COMPRESSED_RGBA_ASTC_4x4_KHR;
+      case ASTC_4x4_SRGB -> GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR;
+      case ASTC_5x4 -> GL_COMPRESSED_RGBA_ASTC_5x4_KHR;
+      case ASTC_5x4_SRGB -> GL_COMPRESSED_SRGB8_ALPHA8_ASTC_5x4_KHR;
+      case ASTC_5x5 -> GL_COMPRESSED_RGBA_ASTC_5x5_KHR;
+      case ASTC_5x5_SRGB -> GL_COMPRESSED_SRGB8_ALPHA8_ASTC_5x5_KHR;
+      case ASTC_6x5 -> GL_COMPRESSED_RGBA_ASTC_6x5_KHR;
+      case ASTC_6x5_SRGB -> GL_COMPRESSED_SRGB8_ALPHA8_ASTC_6x5_KHR;
+      case ASTC_6x6 -> GL_COMPRESSED_RGBA_ASTC_6x6_KHR;
+      case ASTC_6x6_SRGB -> GL_COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR;
+      case ASTC_8x5 -> GL_COMPRESSED_RGBA_ASTC_8x5_KHR;
+      case ASTC_8x5_SRGB -> GL_COMPRESSED_SRGB8_ALPHA8_ASTC_8x5_KHR;
+      case ASTC_8x6 -> GL_COMPRESSED_RGBA_ASTC_8x6_KHR;
+      case ASTC_8x6_SRGB -> GL_COMPRESSED_SRGB8_ALPHA8_ASTC_8x6_KHR;
+      case ASTC_8x8 -> GL_COMPRESSED_RGBA_ASTC_8x8_KHR;
+      case ASTC_8x8_SRGB -> GL_COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR;
+      case ASTC_10x5 -> GL_COMPRESSED_RGBA_ASTC_10x5_KHR;
+      case ASTC_10x5_SRGB -> GL_COMPRESSED_SRGB8_ALPHA8_ASTC_10x5_KHR;
+      case ASTC_10x6 -> GL_COMPRESSED_RGBA_ASTC_10x6_KHR;
+      case ASTC_10x6_SRGB -> GL_COMPRESSED_SRGB8_ALPHA8_ASTC_10x6_KHR;
+      case ASTC_10x8 -> GL_COMPRESSED_RGBA_ASTC_10x8_KHR;
+      case ASTC_10x8_SRGB -> GL_COMPRESSED_SRGB8_ALPHA8_ASTC_10x8_KHR;
+      case ASTC_10x10 -> GL_COMPRESSED_RGBA_ASTC_10x10_KHR;
+      case ASTC_10x10_SRGB -> GL_COMPRESSED_SRGB8_ALPHA8_ASTC_10x10_KHR;
+      case ASTC_12x10 -> GL_COMPRESSED_RGBA_ASTC_12x10_KHR;
+      case ASTC_12x10_SRGB -> GL_COMPRESSED_SRGB8_ALPHA8_ASTC_12x10_KHR;
+      case ASTC_12x12 -> GL_COMPRESSED_RGBA_ASTC_12x12_KHR;
+      case ASTC_12x12_SRGB -> GL_COMPRESSED_SRGB8_ALPHA8_ASTC_12x12_KHR;
+    };
   }
 
   private int getDataFormat(final TextureDataFormat format) {
@@ -161,14 +328,23 @@ public final class GlesTexture extends Texture {
 
   @Override
   public void data(final int x, final int y, final int w, final int h, final TextureDataType dataType, final ByteBuffer data) {
+    if(this.compressed) {
+      throw new UnsupportedOperationException("Cannot upload uncompressed sub-image into compressed texture " + this.name);
+    }
     this.use();
-    final int alignment = getUnpackAlignment(w, this.dataFormat, dataType);
+    final int alignment = this.r16ui
+      ? GlCommonBase.computeUnpackAlignment((long)w * Short.BYTES)
+      : GlCommonBase.computeUnpackAlignment(w, this.dataFormat, dataType);
+    final int glType = this.r16ui ? GL_UNSIGNED_SHORT : this.getDataType(dataType);
+    if(this.r16ui && data.remaining() < (long)w * h * Short.BYTES) {
+      throw new IllegalArgumentException("R16UI upload buffer too small for " + w + "x" + h + ": " + data.remaining());
+    }
     final int prevAlignment = alignment != 4 ? glGetInteger(GL_UNPACK_ALIGNMENT) : 4;
     if(prevAlignment != alignment) {
       glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
     }
     try {
-      glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, this.getDataFormat(this.dataFormat), this.getDataType(dataType), data);
+      glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, this.getDataFormat(this.dataFormat), glType, data);
     } finally {
       if(prevAlignment != alignment) {
         glPixelStorei(GL_UNPACK_ALIGNMENT, prevAlignment);
@@ -178,8 +354,14 @@ public final class GlesTexture extends Texture {
 
   @Override
   public void data(final int x, final int y, final int w, final int h, final TextureDataType dataType, final int[] data) {
+    if(this.compressed) {
+      throw new UnsupportedOperationException("Cannot upload uncompressed sub-image into compressed texture " + this.name);
+    }
+    if(this.r16ui) {
+      throw new UnsupportedOperationException("Use ByteBuffer 16-bit upload for R16UI texture " + this.name);
+    }
     this.use();
-    final int alignment = getUnpackAlignment(w, this.dataFormat, dataType);
+    final int alignment = GlCommonBase.computeUnpackAlignment(w, this.dataFormat, dataType);
     final int prevAlignment = alignment != 4 ? glGetInteger(GL_UNPACK_ALIGNMENT) : 4;
     if(prevAlignment != alignment) {
       glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
@@ -195,9 +377,7 @@ public final class GlesTexture extends Texture {
 
   @Override
   public void use(final int activeTexture) {
-    if(activeTexture < 0 || activeTexture >= currentTextures.length) {
-      throw new IllegalArgumentException("Texture unit out of bounds: " + activeTexture + " (valid: 0.." + (currentTextures.length - 1) + ")");
-    }
+    GlCommonBase.validateTextureUnit(activeTexture);
 
     if(this.actuallyDeleted) {
       LOGGER.warn("%s used after being deleted", this.name);
@@ -206,6 +386,9 @@ public final class GlesTexture extends Texture {
 
     if(currentTextures[activeTexture] != this.id) {
       currentTextures[activeTexture] = this.id;
+      if(activeTexture > maxUsedTextureUnit) {
+        maxUsedTextureUnit = activeTexture;
+      }
       glActiveTexture(GL_TEXTURE0 + activeTexture);
       glBindTexture(GL_TEXTURE_2D, this.id);
     }
@@ -254,7 +437,7 @@ public final class GlesTexture extends Texture {
   @Override
   protected void performDelete() {
     this.actuallyDeleted = true;
-    for(int i = 0; i < currentTextures.length; i++) {
+    for(int i = 0; i <= maxUsedTextureUnit; i++) {
       if(currentTextures[i] == this.id) {
         currentTextures[i] = 0;
       }

@@ -1,9 +1,11 @@
 package legend.core.renderer.opengl;
 
+import legend.core.renderer.GlCommonBase;
 import legend.core.renderer.ShaderUniformBuffer;
 
 import java.nio.FloatBuffer;
 
+import static legend.core.GameEngine.RENDERER;
 import static org.lwjgl.opengl.GL15C.GL_DYNAMIC_DRAW;
 import static org.lwjgl.opengl.GL15C.glBindBuffer;
 import static org.lwjgl.opengl.GL15C.glBufferData;
@@ -21,13 +23,17 @@ public class GlShaderUniformBuffer implements ShaderUniformBuffer {
 
     glBindBuffer(GL_UNIFORM_BUFFER, this.id);
     glBufferData(GL_UNIFORM_BUFFER, size, GL_DYNAMIC_DRAW);
-    glBindBuffer(GL_UNIFORM_BUFFER, 0);
-
     glBindBufferBase(GL_UNIFORM_BUFFER, binding, this.id);
+    if(RENDERER.api() instanceof final GlCommonBase base) {
+      base.setActiveUniformBuffer(this.id);
+    }
   }
 
   @Override
   public void delete() {
+    if(RENDERER.api() instanceof final GlCommonBase base) {
+      base.invalidateUniformBuffer(this.id);
+    }
     glDeleteBuffers(this.id);
   }
 
@@ -38,8 +44,9 @@ public class GlShaderUniformBuffer implements ShaderUniformBuffer {
 
   @Override
   public void set(final long offset, final FloatBuffer buffer) {
-    glBindBuffer(GL_UNIFORM_BUFFER, this.id);
+    if(!(RENDERER.api() instanceof final GlCommonBase base) || base.markUniformBufferActive(this.id)) {
+      glBindBuffer(GL_UNIFORM_BUFFER, this.id);
+    }
     glBufferSubData(GL_UNIFORM_BUFFER, offset, buffer);
-    glBindBuffer(GL_UNIFORM_BUFFER, 0);
   }
 }

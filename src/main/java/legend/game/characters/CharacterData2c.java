@@ -116,6 +116,7 @@ public class CharacterData2c {
       this.spells.put(entry.getKey(), new CharacterSpellInfo(entry.getValue()));
     }
 
+    this.hasTransformed = other.hasTransformed;
     this.template.copy(other, this);
   }
 

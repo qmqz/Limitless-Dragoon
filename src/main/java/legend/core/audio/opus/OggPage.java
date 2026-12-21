@@ -4,7 +4,6 @@ import legend.core.MathHelper;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -37,34 +36,51 @@ final class OggPage {
    * 0x2 Start of logical stream BoS
    * 0x4 End of logical stream EoS
    */
+  private static final int MAX_LACING_SEGMENTS = 255;
   private byte headerTypeFlag;
+  private final long initialGranulePosition;
   private long granulePosition;
   private final int bitstreamSerialNumber;
   private final int pageSequenceNumber;
   private final List<byte[]> segmentTable = new ArrayList<>();
+  private final List<Integer> granuleDeltas = new ArrayList<>();
+  private int lacingSegmentCount;
   private final int segmentLimit;
 
 
   OggPage(final byte headerTypeFlag, final long granulePosition, final int bitstreamSerialNumber, final int pageSequenceNumber, final int segmentLimit) {
     this.headerTypeFlag = headerTypeFlag;
+    this.initialGranulePosition = granulePosition;
     this.granulePosition = granulePosition;
     this.bitstreamSerialNumber = bitstreamSerialNumber;
     this.pageSequenceNumber = pageSequenceNumber;
-    this.segmentLimit = segmentLimit;
+    this.segmentLimit = Math.clamp(segmentLimit, 1, MAX_LACING_SEGMENTS);
+  }
+
+  boolean isEmpty() {
+    return this.segmentTable.isEmpty();
   }
 
   boolean isFull() {
-    return this.segmentTable.size() >= this.segmentLimit;
+    return this.lacingSegmentCount >= this.segmentLimit;
+  }
+
+  boolean canFit(final int dataLength) {
+    return this.lacingSegmentCount + countLacingSegments(dataLength) <= this.segmentLimit;
   }
 
   void addDataSegment(final byte[] data) {
     this.segmentTable.add(data);
+    this.granuleDeltas.add(0);
+    this.lacingSegmentCount += countLacingSegments(data.length);
   }
 
   void addAudioSegment(final byte[] opusPacket) {
     this.granulePosition += 960;
 
     this.segmentTable.add(opusPacket);
+    this.granuleDeltas.add(960);
+    this.lacingSegmentCount += countLacingSegments(opusPacket.length);
   }
 
   long getGranulePosition() {
@@ -77,40 +93,111 @@ final class OggPage {
 
   byte[] toBytes() {
     final ByteArrayOutputStream bos = new ByteArrayOutputStream();
+    this.writeTo(bos, this.pageSequenceNumber, (this.headerTypeFlag & 0x04) != 0);
+    return bos.toByteArray();
+  }
+
+  /**
+   * Serializes this page without mutating its fields, splitting across RFC 3533
+   * continuation pages whenever the lacing table would exceed 255 entries.
+   *
+   * @return the next page sequence number after all emitted pages
+   */
+  int writeTo(final ByteArrayOutputStream out, final int startingSequenceNumber, final boolean markEndOfStream) {
+    final boolean endOfStream = markEndOfStream || (this.headerTypeFlag & 0x04) != 0;
+    int sequenceNumber = startingSequenceNumber;
+
+    if(this.segmentTable.isEmpty()) {
+      final byte flags = (byte)((this.headerTypeFlag & 0x03) | (endOfStream ? 0x04 : 0));
+      this.emitPage(out, flags, this.granulePosition, sequenceNumber, new byte[0], new byte[0]);
+      return sequenceNumber + 1;
+    }
+
+    final ByteArrayOutputStream lacing = new ByteArrayOutputStream(MAX_LACING_SEGMENTS);
+    final ByteArrayOutputStream payload = new ByteArrayOutputStream();
+    int pagesEmitted = 0;
+    boolean pageContinued = (this.headerTypeFlag & 0x01) != 0;
+    boolean completedPacketOnPage = false;
+    long currentGranule = this.initialGranulePosition;
+    long pageGranule = -1L;
+
+    for(int i = 0; i < this.segmentTable.size(); i++) {
+      final byte[] segment = this.segmentTable.get(i);
+      final int granuleDelta = this.granuleDeltas.get(i);
+      int offset = 0;
+      int remaining = segment.length;
+
+      while(remaining >= 255) {
+        lacing.write(0xff);
+        payload.write(segment, offset, 255);
+        offset += 255;
+        remaining -= 255;
+
+        if(lacing.size() == MAX_LACING_SEGMENTS) {
+          final byte flags = (byte)((pageContinued ? 0x01 : 0) | (pagesEmitted == 0 ? (this.headerTypeFlag & 0x02) : 0));
+          this.emitPage(out, flags, completedPacketOnPage ? pageGranule : -1L, sequenceNumber++, lacing.toByteArray(), payload.toByteArray());
+          pagesEmitted++;
+          lacing.reset();
+          payload.reset();
+          pageContinued = true;
+          completedPacketOnPage = false;
+          pageGranule = -1L;
+        }
+      }
+
+      lacing.write(remaining);
+      if(remaining > 0) {
+        payload.write(segment, offset, remaining);
+      }
+
+      currentGranule += granuleDelta;
+      completedPacketOnPage = true;
+      pageGranule = currentGranule;
+
+      if(lacing.size() == MAX_LACING_SEGMENTS && i < this.segmentTable.size() - 1) {
+        final byte flags = (byte)((pageContinued ? 0x01 : 0) | (pagesEmitted == 0 ? (this.headerTypeFlag & 0x02) : 0));
+        this.emitPage(out, flags, pageGranule, sequenceNumber++, lacing.toByteArray(), payload.toByteArray());
+        pagesEmitted++;
+        lacing.reset();
+        payload.reset();
+        pageContinued = false;
+        completedPacketOnPage = false;
+        pageGranule = -1L;
+      }
+    }
+
+    if(lacing.size() > 0) {
+      final byte flags = (byte)((pageContinued ? 0x01 : 0)
+        | (pagesEmitted == 0 ? (this.headerTypeFlag & 0x02) : 0)
+        | (endOfStream ? 0x04 : 0));
+      this.emitPage(out, flags, completedPacketOnPage ? pageGranule : -1L, sequenceNumber++, lacing.toByteArray(), payload.toByteArray());
+    }
+
+    return sequenceNumber;
+  }
+
+  private void emitPage(final ByteArrayOutputStream out, final byte flags, final long granulePos, final int sequenceNumber, final byte[] lacing, final byte[] payload) {
+    final ByteArrayOutputStream bos = new ByteArrayOutputStream(27 + lacing.length + payload.length);
 
     bos.writeBytes(MAGIC_SIGNATURE);
     bos.write(VERSION);
-    bos.write(this.headerTypeFlag);
-    bos.writeBytes(long2Bytes(this.granulePosition));
+    bos.write(flags);
+    bos.writeBytes(long2Bytes(granulePos));
     bos.writeBytes(int2Bytes(this.bitstreamSerialNumber));
-    bos.writeBytes(int2Bytes(this.pageSequenceNumber));
+    bos.writeBytes(int2Bytes(sequenceNumber));
     bos.writeBytes(new byte[4]);
 
-    final ByteArrayOutputStream segmentSizes = new ByteArrayOutputStream();
-    for(final byte[] segment : this.segmentTable) {
-      segmentSizes.writeBytes(segmentLength2Bytes(segment.length));
-    }
-    bos.write(segmentSizes.size());
-    bos.writeBytes(segmentSizes.toByteArray());
-
-    for(final byte[] segment : this.segmentTable) {
-      bos.writeBytes(segment);
-    }
+    bos.write(lacing.length);
+    bos.writeBytes(lacing);
+    bos.writeBytes(payload);
 
     final byte[] data = bos.toByteArray();
     MathHelper.setInt(data, 0x16, getCrc(data));
-    return data;
+    out.writeBytes(data);
   }
 
-  private static byte[] segmentLength2Bytes(final int length) {
-    final byte[] output = new byte[(length / 255) + 1];
-    if(output.length > 1) {
-      Arrays.fill(output, 0, output.length - 1, (byte)0xff);
-    }
-
-    output[output.length - 1] = (byte)(length % 255);
-
-    return output;
+  static int countLacingSegments(final int length) {
+    return (length / 255) + 1;
   }
 
   private static byte[] int2Bytes(final int value) {

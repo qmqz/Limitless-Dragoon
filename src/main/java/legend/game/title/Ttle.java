@@ -178,6 +178,8 @@ public class Ttle extends EngineState<Ttle> {
   private boolean fireLoaded;
 
   private final int[] _800ce7b0 = {255, 1, 255, 255};
+  private final Rect4i fireWrapSrcRect = new Rect4i();
+  private final Rect4i fireWrapDestRect = new Rect4i();
   private final int[] menuTextWidth = {407, 257, 227, 189, 141};
 
   public static final FontOptions VERSION_FONT = new FontOptions().size(0.5f).colour(TextColour.LIGHT_BROWN).noShadow().horizontalAlign(HorizontalAlign.RIGHT);
@@ -221,6 +223,12 @@ public class Ttle extends EngineState<Ttle> {
     setMainVolume(0x7f, 0x7f);
     AUDIO_THREAD.setMainVolume(0x7f, 0x7f);
     FUN_8001aa90();
+  }
+
+  @Override
+  public void destroy() {
+    removeInputHandlers();
+    this.deallocate();
   }
 
   @Override
@@ -918,6 +926,7 @@ public class Ttle extends EngineState<Ttle> {
     onMouseRelease = null;
     onKeyPressed = null;
     onButtonPressed = null;
+    onInputActionPressed = null;
   }
 
   @Method(0x800c8484L)
@@ -1302,8 +1311,12 @@ public class Ttle extends EngineState<Ttle> {
   @Method(0x800cb69cL)
   private void deallocate() {
     if(this._800c66d0 != null) {
-      for(int i = 0; i < this._800c66d0.dobj2s_00.length; i++) {
-        this._800c66d0.dobj2s_00[i].delete();
+      if(this._800c66d0.dobj2s_00 != null) {
+        for(int i = 0; i < this._800c66d0.dobj2s_00.length; i++) {
+          if(this._800c66d0.dobj2s_00[i] != null) {
+            this._800c66d0.dobj2s_00[i].delete();
+          }
+        }
       }
 
       this._800c66d0 = null;
@@ -1313,17 +1326,55 @@ public class Ttle extends EngineState<Ttle> {
       this.fireAnimation_800c66d4[i] = null;
     }
 
-    this.backgroundObj.delete();
-    this.logoObj.delete();
-    this.trademarkObj.delete();
-    this.menuTextObj.delete();
-    this.copyrightObj.delete();
+    if(this.backgroundObj != null) {
+      this.backgroundObj.delete();
+      this.backgroundObj = null;
+    }
 
-    this.backgroundTex.delete();
-    this.logoTex.delete();
-    this.trademarkTex.delete();
-    this.menuTextTex.delete();
-    this.copyrightTex.delete();
+    if(this.logoObj != null) {
+      this.logoObj.delete();
+      this.logoObj = null;
+    }
+
+    if(this.trademarkObj != null) {
+      this.trademarkObj.delete();
+      this.trademarkObj = null;
+    }
+
+    if(this.menuTextObj != null) {
+      this.menuTextObj.delete();
+      this.menuTextObj = null;
+    }
+
+    if(this.copyrightObj != null) {
+      this.copyrightObj.delete();
+      this.copyrightObj = null;
+    }
+
+    if(this.backgroundTex != null) {
+      this.backgroundTex.delete();
+      this.backgroundTex = null;
+    }
+
+    if(this.logoTex != null) {
+      this.logoTex.delete();
+      this.logoTex = null;
+    }
+
+    if(this.trademarkTex != null) {
+      this.trademarkTex.delete();
+      this.trademarkTex = null;
+    }
+
+    if(this.menuTextTex != null) {
+      this.menuTextTex.delete();
+      this.menuTextTex = null;
+    }
+
+    if(this.copyrightTex != null) {
+      this.copyrightTex.delete();
+      this.copyrightTex = null;
+    }
   }
 
   @Method(0x800cb728L)
@@ -1493,38 +1544,40 @@ public class Ttle extends EngineState<Ttle> {
 
   @Method(0x800cdcb0L)
   private void animateFire(final FireAnimationData20 fireAnimation) {
-    if(fireAnimation._18 == 0) {
+    if(fireAnimation == null || fireAnimation._18 == 0) {
       return;
     }
 
-    //LAB_800cdce0
-    //LAB_800cdd28
-    final Rect4i sp10;
-    final Rect4i sp18;
-    final Rect4i sp20;
-    final Rect4i sp28;
-
-    //LAB_800ce098
+    final int x = fireAnimation.rect_00.x();
+    final int y = fireAnimation.rect_00.y();
+    final int w = fireAnimation.rect_00.w();
     final int h = fireAnimation.rect_00.h();
-    fireAnimation._18 %= h;
-    if(fireAnimation._18 > 0) {
-      sp10 = new Rect4i(fireAnimation.rect_00.x(), fireAnimation.rect_00.y() + h - fireAnimation._18, fireAnimation.rect_00.w(), fireAnimation._18);
-      sp18 = new Rect4i(fireAnimation.rect_00.x(), fireAnimation.rect_00.y(), fireAnimation.rect_00.w(), h - fireAnimation._18);
-      sp20 = new Rect4i(fireAnimation.rect_00.x(), fireAnimation.rect_00.y(), fireAnimation.rect_00.w(), fireAnimation._18);
-      sp28 = new Rect4i(fireAnimation.rect_00.x(), fireAnimation.rect_00.y() + fireAnimation._18, fireAnimation.rect_00.w(), h - fireAnimation._18);
-    } else {
-      //LAB_800ce25c
-      sp10 = new Rect4i(fireAnimation.rect_00.x(), fireAnimation.rect_00.y(), fireAnimation.rect_00.w(), -fireAnimation._18);
-      sp18 = new Rect4i(fireAnimation.rect_00.x(), fireAnimation.rect_00.y() - fireAnimation._18, fireAnimation.rect_00.w(), fireAnimation.rect_00.h() + fireAnimation._18);
-      sp20 = new Rect4i(fireAnimation.rect_00.x(), fireAnimation.rect_00.y() + fireAnimation.rect_00.h() + fireAnimation._18, fireAnimation.rect_00.w(), -fireAnimation._18);
-      sp28 = new Rect4i(fireAnimation.rect_00.x(), fireAnimation.rect_00.y(), fireAnimation.rect_00.w(), fireAnimation.rect_00.h() + fireAnimation._18);
+    if(w <= 0 || h <= 1) {
+      return;
     }
 
-    //LAB_800ce3d8
-    GPU.downloadData15(sp10, fireAnimation.pixels_0c);
-    GPU.downloadData15(sp18, fireAnimation.pixels_08);
-    GPU.uploadData15(sp20, fireAnimation.pixels_0c);
-    GPU.uploadData15(sp28, fireAnimation.pixels_08);
+    final int shiftDown = ((fireAnimation._18 % h) + h) % h;
+    fireAnimation._18 %= h;
+    if(shiftDown == 0) {
+      return;
+    }
+
+    // Scroll bulk rows in-place via copyVramToVram (no scratch VRAM collision, no colour15To24 pass)
+    // and only transfer the minimal wrap slice (1 row instead of 63 rows on the title flames).
+    if(shiftDown <= h / 2) {
+      this.fireWrapSrcRect.set(x, y + h - shiftDown, w, shiftDown);
+      this.fireWrapDestRect.set(x, y, w, shiftDown);
+      GPU.downloadData15(this.fireWrapSrcRect, fireAnimation.pixels_0c);
+      GPU.copyVramToVram(x, y, x, y + shiftDown, w, h - shiftDown);
+      GPU.uploadData15(this.fireWrapDestRect, fireAnimation.pixels_0c);
+    } else {
+      final int shiftUp = h - shiftDown;
+      this.fireWrapSrcRect.set(x, y, w, shiftUp);
+      this.fireWrapDestRect.set(x, y + h - shiftUp, w, shiftUp);
+      GPU.downloadData15(this.fireWrapSrcRect, fireAnimation.pixels_0c);
+      GPU.copyVramToVram(x, y + shiftUp, x, y, w, h - shiftUp);
+      GPU.uploadData15(this.fireWrapDestRect, fireAnimation.pixels_0c);
+    }
   }
 
   @Override

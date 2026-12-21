@@ -24,18 +24,24 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.Marker;
 import org.apache.logging.log4j.MarkerManager;
+import org.lwjgl.openal.AL;
+import org.lwjgl.openal.ALCapabilities;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 
 import static legend.core.audio.Constants.ENGINE_SAMPLE_RATE;
+import static org.lwjgl.openal.AL10.AL_FORMAT_STEREO16;
+import static org.lwjgl.openal.EXTFloat32.AL_FORMAT_STEREO_FLOAT32;
 
 public final class Sequencer extends AudioSource {
   private static final Logger LOGGER = LogManager.getFormatterLogger(Sequencer.class);
   private static final Marker SEQUENCER_MARKER = MarkerManager.getMarker("SEQUENCER");
 
-  private static final int AL_FORMAT_STEREO32 = 0x10011;
+  private static final int BUFFER_COUNT = 5;
+  private static final int MAX_ZERO_DELTA_COMMANDS_PER_TICK = 1024;
+  private static final float SOFT_CLIP_THRESHOLD = 0.9f;
   // TODO switch between mono and stereo
   private final boolean stereo;
   private EffectsOverTimeGranularity effectsOverTimeGranularity;
@@ -46,6 +52,8 @@ public final class Sequencer extends AudioSource {
   private final float[] voiceReverbBuffer = new float[2];
   // TODO consider making this variable length for mono, but it might be better to simply always playback as stereo, just with down mixing
   private final float[] outputBuffer;
+  private final short[] outputBuffer16;
+  private boolean useFloat32;
 
   private final Reverberizer reverb = new Reverberizer();
 
@@ -69,12 +77,15 @@ public final class Sequencer extends AudioSource {
 
   private BackgroundMusic backgroundMusic;
   private int samplesToProcess;
+  private double samplesToProcessFraction;
   private boolean paused;
 
   public Sequencer(final boolean stereo, final int voiceCount, final InterpolationPrecision bitDepth, final PitchResolution pitchResolution, final EffectsOverTimeGranularity effectsGranularity) {
-    super(3);
+    super(BUFFER_COUNT);
 
-    this.outputBuffer = new float[(ENGINE_SAMPLE_RATE / 60) * 2];
+    final int bufferLength = (ENGINE_SAMPLE_RATE / 60) * 2;
+    this.outputBuffer = new float[bufferLength];
+    this.outputBuffer16 = new short[bufferLength];
 
     this.stereo = stereo;
 
@@ -93,15 +104,25 @@ public final class Sequencer extends AudioSource {
     this.reverb.setConfig(3);
   }
 
+  @Override
+  protected void init() {
+    super.init();
+    final ALCapabilities capabilities = AL.getCapabilities();
+    this.useFloat32 = capabilities != null && capabilities.AL_EXT_FLOAT32;
+    if(!this.useFloat32) {
+      LOGGER.info(SEQUENCER_MARKER, "AL_EXT_FLOAT32 not supported; falling back to AL_FORMAT_STEREO16");
+    }
+  }
+
   public void setPlayerVolume(final float volume) {
     this.playerVolume = volume;
   }
 
   @Override
   public void tick() {
-    int samplePostition = 0;
+    int samplePosition = 0;
     for(int effect = 0; effect < this.effectsOverTimeGranularity.scale; effect++) {
-      for(int sample = 0; sample < this.effectsOverTimeGranularity.samples; sample++, samplePostition += 2) {
+      for(int sample = 0; sample < this.effectsOverTimeGranularity.samples; sample++, samplePosition += 2) {
         this.clearFinishedVoices();
 
         if(!this.paused) {
@@ -120,8 +141,16 @@ public final class Sequencer extends AudioSource {
 
         this.reverb.processReverb(this.voiceReverbBuffer[0], this.voiceReverbBuffer[1]);
 
-        this.outputBuffer[samplePostition    ] = ((this.voiceOutputBuffer[0] + this.reverb.getOutputLeft()) * this.engineVolumeLeft  * this.playerVolume);
-        this.outputBuffer[samplePostition + 1] = ((this.voiceOutputBuffer[1] + this.reverb.getOutputRight()) * this.engineVolumeRight * this.playerVolume);
+        final float left = softClip((this.voiceOutputBuffer[0] + this.reverb.getOutputLeft()) * this.engineVolumeLeft * this.playerVolume);
+        final float right = softClip((this.voiceOutputBuffer[1] + this.reverb.getOutputRight()) * this.engineVolumeRight * this.playerVolume);
+
+        if(this.useFloat32) {
+          this.outputBuffer[samplePosition    ] = left;
+          this.outputBuffer[samplePosition + 1] = right;
+        } else {
+          this.outputBuffer16[samplePosition    ] = (short)Math.round(left * Short.MAX_VALUE);
+          this.outputBuffer16[samplePosition + 1] = (short)Math.round(right * Short.MAX_VALUE);
+        }
       }
 
       this.handleVolumeChanging();
@@ -133,9 +162,31 @@ public final class Sequencer extends AudioSource {
       }
     }
 
-    this.bufferOutput(AL_FORMAT_STEREO32, this.outputBuffer, ENGINE_SAMPLE_RATE);
+    if(this.useFloat32) {
+      this.bufferOutput(AL_FORMAT_STEREO_FLOAT32, this.outputBuffer, ENGINE_SAMPLE_RATE);
+    } else {
+      this.bufferOutput(AL_FORMAT_STEREO16, this.outputBuffer16, ENGINE_SAMPLE_RATE);
+    }
 
     super.tick();
+  }
+
+  private static float softClip(final float sample) {
+    if(!Float.isFinite(sample)) {
+      return 0.0f;
+    }
+
+    if(sample > SOFT_CLIP_THRESHOLD) {
+      final float headroom = 1.0f - SOFT_CLIP_THRESHOLD;
+      return SOFT_CLIP_THRESHOLD + headroom * (float)Math.tanh((sample - SOFT_CLIP_THRESHOLD) / headroom);
+    }
+
+    if(sample < -SOFT_CLIP_THRESHOLD) {
+      final float headroom = 1.0f - SOFT_CLIP_THRESHOLD;
+      return -(SOFT_CLIP_THRESHOLD + headroom * (float)Math.tanh((-sample - SOFT_CLIP_THRESHOLD) / headroom));
+    }
+
+    return sample;
   }
 
   private void clearFinishedVoices() {
@@ -148,8 +199,9 @@ public final class Sequencer extends AudioSource {
         this.playingVoices--;
       }
 
+      final int finishedPriority = voice.getPriorityOrder();
       for(final Voice otherVoice : this.voices) {
-        if(otherVoice.getPriorityOrder() > voice.getPriorityOrder()) {
+        if(otherVoice.isUsed() && otherVoice.getPriorityOrder() > finishedPriority) {
           otherVoice.setPriorityOrder(otherVoice.getPriorityOrder() - 1);
         }
       }
@@ -168,31 +220,63 @@ public final class Sequencer extends AudioSource {
       return;
     }
 
+    int zeroDeltaIterations = 0;
     while(this.samplesToProcess == 0) {
-      final Command command = this.backgroundMusic.getNextCommand();
+      if(zeroDeltaIterations++ >= MAX_ZERO_DELTA_COMMANDS_PER_TICK) {
+        LOGGER.warn(SEQUENCER_MARKER, "Exceeded max zero-delta commands (%d) in a single sample; yielding tick", MAX_ZERO_DELTA_COMMANDS_PER_TICK);
+        return;
+      }
 
-      this.commandCallbacks.get(command.getClass()).accept(command);
+      final Command command = this.backgroundMusic.getNextCommand();
+      if(command == null) {
+        LOGGER.warn(SEQUENCER_MARKER, "Encountered null sequence command; stopping sequence");
+        this.backgroundMusic = null;
+        return;
+      }
+
+      final Consumer<? super Command> callback = this.commandCallbacks.get(command.getClass());
+      if(callback != null) {
+        callback.accept(command);
+      }
 
       if(this.backgroundMusic == null) {
         return;
       }
 
-      this.samplesToProcess = (int)(command.getDeltaTime() * this.backgroundMusic.getSamplesPerTick());
+      final double deltaTicks = Math.max(0.0, command.getDeltaTime());
+      final double samplesPerTick = this.backgroundMusic.getSamplesPerTick();
+      final double exactSamples = Double.isFinite(samplesPerTick) && samplesPerTick > 0.0
+        ? deltaTicks * samplesPerTick + this.samplesToProcessFraction
+        : 0.0;
+      final int wholeSamples = (int)exactSamples;
 
-      if(this.samplesToProcess != 0) {
+      if(wholeSamples > 0) {
+        this.samplesToProcess = wholeSamples;
+        this.samplesToProcessFraction = exactSamples - wholeSamples;
+
         if(this.backgroundMusic.handleRepeat()) {
           this.samplesToProcess = 0;
+          this.samplesToProcessFraction = 0.0;
+        }
+      } else {
+        this.samplesToProcess = 0;
+        this.samplesToProcessFraction = exactSamples;
+
+        if(deltaTicks != 0.0 && this.backgroundMusic.handleRepeat()) {
+          this.samplesToProcessFraction = 0.0;
         }
       }
     }
 
-
-
-    LOGGER.info(SEQUENCER_MARKER, "Delta Time %d samples", this.samplesToProcess);
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(SEQUENCER_MARKER, "Delta Time %d samples", this.samplesToProcess);
+    }
   }
 
   private void keyOff(final KeyOff keyOff) {
-    LOGGER.info(SEQUENCER_MARKER, "Key Off Channel: %d Note: %d", keyOff.getChannel().getIndex(), keyOff.getNote());
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(SEQUENCER_MARKER, "Key Off Channel: %d Note: %d", keyOff.getChannel().getIndex(), keyOff.getNote());
+    }
 
     for(final Voice voice : this.voices) {
       if(voice.isUsed() && voice.getChannel() == keyOff.getChannel() && voice.getNote() == keyOff.getNote()) {
@@ -202,7 +286,9 @@ public final class Sequencer extends AudioSource {
   }
 
   private void keyOn(final KeyOn keyOn) {
-    LOGGER.info(SEQUENCER_MARKER, "Ken On Channel: %d, Note %d, Velocity: %d", keyOn.getChannel().getIndex(), keyOn.getNote(), keyOn.getVelocity());
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(SEQUENCER_MARKER, "Key On Channel: %d, Note %d, Velocity: %d", keyOn.getChannel().getIndex(), keyOn.getNote(), keyOn.getVelocity());
+    }
 
     if(keyOn.getChannel().getVolume() == 0) {
       return;
@@ -214,8 +300,11 @@ public final class Sequencer extends AudioSource {
 
     for(final InstrumentLayer layer : keyOn.getChannel().getInstrument().getLayers(keyOn.getNote())) {
       final Voice voice = this.selectVoice();
+      if(voice == null) {
+        return;
+      }
 
-      voice.keyOn(keyOn.getChannel(), keyOn.getChannel().getInstrument(), layer, keyOn.getNote(), this.backgroundMusic.getVelocityVolume(keyOn.getVelocity()), this.backgroundMusic.getBreathControls(), this.playingVoices);
+      voice.keyOn(keyOn.getChannel(), keyOn.getChannel().getInstrument(), layer, keyOn.getNote(), this.backgroundMusic.getVelocityVolume(keyOn.getVelocity()), this.backgroundMusic.getBreathControls(), this.playingVoices - 1);
     }
   }
 
@@ -227,18 +316,14 @@ public final class Sequencer extends AudioSource {
       }
     }
 
-    int voiceIndex = this.findLowPriorityVoice();
-
-    if(voiceIndex == this.voices.length) {
-      voiceIndex = this.findOldestVoice();
+    final int voiceIndex = this.findLowestPriorityOldestVoice();
+    if(voiceIndex == -1) {
+      return null;
     }
 
-    if(voiceIndex == this.voices.length) {
-      throw new RuntimeException("Voice pool overflow");
-    }
-
+    final int stolenPriority = this.voices[voiceIndex].getPriorityOrder();
     for(final Voice voice : this.voices) {
-      if(voiceIndex < voice.getPriorityOrder()) {
+      if(voice.isUsed() && stolenPriority < voice.getPriorityOrder()) {
         voice.setPriorityOrder(voice.getPriorityOrder() - 1);
       }
     }
@@ -246,36 +331,34 @@ public final class Sequencer extends AudioSource {
     return this.voices[voiceIndex];
   }
 
-  private int findLowPriorityVoice() {
-    int maxPriority = this.voices.length;
-    int voiceIndex = this.voices.length;
+  private int findLowestPriorityOldestVoice() {
+    int bestIndex = -1;
+    VoicePriority bestPriority = null;
+    int oldestOrder = Integer.MAX_VALUE;
 
-    for(int voice = 0; voice < this.voices.length; voice++) {
-      if(this.voices[voice].isLowPriority() && this.voices[voice].getPriorityOrder() < maxPriority) {
-        maxPriority = this.voices[voice].getPriorityOrder();
-        voiceIndex = voice;
+    for(int i = 0; i < this.voices.length; i++) {
+      final Voice candidate = this.voices[i];
+      if(!candidate.isUsed()) {
+        continue;
+      }
+
+      final VoicePriority candidatePriority = candidate.getPriority();
+      final int candidateOrder = candidate.getPriorityOrder();
+      final int tierCompare = bestPriority == null ? -1 : candidatePriority.compareTo(bestPriority);
+      if(tierCompare < 0 || (tierCompare == 0 && candidateOrder < oldestOrder)) {
+        bestPriority = candidatePriority;
+        oldestOrder = candidateOrder;
+        bestIndex = i;
       }
     }
 
-    return voiceIndex;
-  }
-
-  private int findOldestVoice() {
-    int maxPriority = this.voices.length;
-    int voiceIndex = this.voices.length;
-
-    for(int voice = 0; voice < this.voices.length; voice++) {
-      if(this.voices[voice].getPriorityOrder() < maxPriority) {
-        maxPriority = this.voices[voice].getPriorityOrder();
-        voiceIndex = voice;
-      }
-    }
-
-    return voiceIndex;
+    return bestIndex;
   }
 
   private void modulation(final ModulationChange modulationChange) {
-    LOGGER.info(SEQUENCER_MARKER, "Control Change Modulation Channel: %d Modulation: %d", modulationChange.getChannel().getIndex(), modulationChange.getModulation());
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(SEQUENCER_MARKER, "Control Change Modulation Channel: %d Modulation: %d", modulationChange.getChannel().getIndex(), modulationChange.getModulation());
+    }
 
     modulationChange.apply();
 
@@ -288,13 +371,17 @@ public final class Sequencer extends AudioSource {
   }
 
   private void breath(final BreathChange breathChange) {
-    LOGGER.info(SEQUENCER_MARKER, "Control Change Breath Control Channel: %d Breath: %d", breathChange.getChannel().getIndex(), breathChange.getBreath());
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(SEQUENCER_MARKER, "Control Change Breath Control Channel: %d Breath: %d", breathChange.getChannel().getIndex(), breathChange.getBreath());
+    }
 
     breathChange.apply();
   }
 
   private void volume(final VolumeChange volumeChange) {
-    LOGGER.info(SEQUENCER_MARKER, "Control Change Volume Channel: %d Volume: %s", volumeChange.getChannel().getIndex(), volumeChange.getVolume());
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(SEQUENCER_MARKER, "Control Change Volume Channel: %d Volume: %s", volumeChange.getChannel().getIndex(), volumeChange.getVolume());
+    }
 
     volumeChange.apply(this.backgroundMusic.getVolume());
 
@@ -306,7 +393,9 @@ public final class Sequencer extends AudioSource {
   }
 
   private void pan(final PanChange panChange) {
-    LOGGER.info(SEQUENCER_MARKER, "Control Change Pan Channel: %d Pan: %d", panChange.getChannel().getIndex(), panChange.getPan());
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(SEQUENCER_MARKER, "Control Change Pan Channel: %d Pan: %d", panChange.getChannel().getIndex(), panChange.getPan());
+    }
 
     panChange.apply(this.stereo);
 
@@ -318,13 +407,17 @@ public final class Sequencer extends AudioSource {
   }
 
   private void programChange(final ProgramChange programChange) {
-    LOGGER.info(SEQUENCER_MARKER, "Program Change Pan Channel: %d Instrument: %d", programChange.getChannel().getIndex(), programChange.getInstrumentIndex());
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(SEQUENCER_MARKER, "Program Change Pan Channel: %d Instrument: %d", programChange.getChannel().getIndex(), programChange.getInstrumentIndex());
+    }
 
     programChange.apply();
   }
 
   private void pitchBend(final PitchBendChange pitchBend) {
-    LOGGER.info(SEQUENCER_MARKER, "Pitch Bend Channel: %d, Pitch Bend: %d", pitchBend.getChannel().getIndex(), pitchBend.getPitchAmount());
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(SEQUENCER_MARKER, "Pitch Bend Channel: %d, Pitch Bend: %d", pitchBend.getChannel().getIndex(), pitchBend.getPitchAmount());
+    }
 
     pitchBend.apply();
 
@@ -336,7 +429,9 @@ public final class Sequencer extends AudioSource {
   }
 
   void dataEntry(final DataEntry dataEntry) {
-    LOGGER.info(SEQUENCER_MARKER, "Data entry NRPN: %d Value: %d", this.backgroundMusic.getNrpn(), dataEntry.getValue());
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(SEQUENCER_MARKER, "Data entry NRPN: %d Value: %d", this.backgroundMusic.getNrpn(), dataEntry.getValue());
+    }
 
     final int value = dataEntry.getValue();
 
@@ -361,19 +456,25 @@ public final class Sequencer extends AudioSource {
   }
 
   void dataEntryLsb(final DataEntryLsb dataEntryLsb) {
-    LOGGER.info(SEQUENCER_MARKER, "Data Entry LSB Value: 0x%x", dataEntryLsb.getValue());
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(SEQUENCER_MARKER, "Data Entry LSB Value: 0x%x", dataEntryLsb.getValue());
+    }
 
     this.backgroundMusic.dataEntryLsb(dataEntryLsb.getValue());
   }
 
   void dataEntryMsb(final DataEntryMsb dataEntryMsb) {
-    LOGGER.info(SEQUENCER_MARKER, "Data Entry MSB Value: 0x%x", dataEntryMsb.getValue());
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(SEQUENCER_MARKER, "Data Entry MSB Value: 0x%x", dataEntryMsb.getValue());
+    }
 
     this.backgroundMusic.dataEntryMsb(dataEntryMsb.getValue());
   }
 
   private void changeTempo(final TempoChange tempoChange) {
-    LOGGER.info(SEQUENCER_MARKER, "Tempo change: %d", tempoChange.getTempo());
+    if(LOGGER.isDebugEnabled()) {
+      LOGGER.debug(SEQUENCER_MARKER, "Tempo change: %d", tempoChange.getTempo());
+    }
 
     this.backgroundMusic.setTempo(tempoChange.getTempo());
   }
@@ -406,6 +507,14 @@ public final class Sequencer extends AudioSource {
     }
 
     if(this.fadeCounter >= this.fadeTime) {
+      if(this.fading == Fading.FADE_IN) {
+        this.engineVolumeLeft = this.fadeInVolume;
+        this.engineVolumeRight = this.fadeInVolume;
+      } else if(this.fading == Fading.FADE_OUT) {
+        this.engineVolumeLeft = 0.0f;
+        this.engineVolumeRight = 0.0f;
+      }
+
       this.fading = Fading.NONE;
       this.fadeCounter = 0;
       return;
@@ -440,15 +549,21 @@ public final class Sequencer extends AudioSource {
       return;
     }
 
-    if(this.volumeChangingTimeRemaining <= 0) {
+    if(this.volumeChangingTimeRemaining <= 0 || this.volumeChangingTimeTotal <= 0) {
       this.volumeChanging = false;
+      this.volumeChangingTimeRemaining = 0;
       this.backgroundMusic.setVolume(this.newVolume);
+      this.updateActiveVoiceVolumes();
       return;
     }
 
     this.backgroundMusic.setVolume(this.newVolume + (this.oldVolume - this.newVolume) * this.volumeChangingTimeRemaining / this.volumeChangingTimeTotal);
     this.volumeChangingTimeRemaining--;
 
+    this.updateActiveVoiceVolumes();
+  }
+
+  private void updateActiveVoiceVolumes() {
     for(final Voice voice : this.voices) {
       if(voice.isUsed()) {
         voice.updateVolume();
@@ -457,16 +572,28 @@ public final class Sequencer extends AudioSource {
   }
 
   public void fadeIn(final int time, final int volume) {
-    this.fadeTime = time * this.effectsOverTimeGranularity.scale;
     this.fadeInVolume = volume / 256.0f;
     this.fadeCounter = 0;
+
+    if(time <= 0) {
+      this.fadeTime = 0;
+      this.fading = Fading.NONE;
+      this.engineVolumeLeft = this.fadeInVolume;
+      this.engineVolumeRight = this.fadeInVolume;
+      return;
+    }
+
+    this.fadeTime = time * this.effectsOverTimeGranularity.scale;
     this.fading = Fading.FADE_IN;
   }
 
   public void fadeOut(final int time) {
-    if(!this.isActive()) {
-      this.engineVolumeLeft = 0;
-      this.engineVolumeRight = 0;
+    if(!this.isActive() || time <= 0) {
+      this.fadeTime = 0;
+      this.fadeCounter = 0;
+      this.fading = Fading.NONE;
+      this.engineVolumeLeft = 0.0f;
+      this.engineVolumeRight = 0.0f;
       return;
     }
 
@@ -487,11 +614,15 @@ public final class Sequencer extends AudioSource {
 
   public void loadBackgroundMusic(final BackgroundMusic backgroundMusic) {
     this.backgroundMusic = backgroundMusic;
+    this.samplesToProcess = 0;
+    this.samplesToProcessFraction = 0.0;
   }
 
   public void unloadMusic() {
     this.stopSequence();
     this.backgroundMusic = null;
+    this.samplesToProcess = 0;
+    this.samplesToProcessFraction = 0.0;
   }
 
   public boolean isPlaying() {
@@ -504,16 +635,16 @@ public final class Sequencer extends AudioSource {
     if(!this.isActive()) {
       this.setActive(true);
       this.samplesToProcess = 0;
+      this.samplesToProcessFraction = 0.0;
     }
   }
 
   public void stopSequence() {
     for(final Voice voice : this.voices) {
       voice.clear();
-
-      this.playingVoices = 0;
     }
 
+    this.playingVoices = 0;
     this.paused = true;
   }
 
@@ -536,12 +667,7 @@ public final class Sequencer extends AudioSource {
     final float oldVolume = this.backgroundMusic.getVolume();
 
     this.backgroundMusic.setVolume(volume / 128.0f);
-
-    for(final Voice voice : this.voices) {
-      if(voice.isUsed()) {
-        voice.updateVolume();
-      }
-    }
+    this.updateActiveVoiceVolumes();
 
     return Math.round(oldVolume * 0x80);
   }
@@ -549,6 +675,10 @@ public final class Sequencer extends AudioSource {
   public int changeSequenceVolumeOverTime(final int volume, final int time) {
     if(this.backgroundMusic == null) {
       return -1;
+    }
+
+    if(time <= 0) {
+      return this.setSequenceVolume(volume);
     }
 
     this.volumeChanging = true;
