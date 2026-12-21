@@ -238,8 +238,8 @@ public final class TmdObjLoader {
 
             // 24bpp textures use normalized coordinates
             if(bpp == Bpp.BITS_24) {
-              if((textureWidth | textureHeight) == 0) {
-                throw new RuntimeException("24bpp textures must have texture width/height specified");
+              if(textureWidth <= 0 || textureHeight <= 0) {
+                throw new RuntimeException("24bpp textures must have positive texture width/height specified");
               }
 
               mesh.vertices[mesh.vertexOffset++] = (float)vertex.u / textureWidth;

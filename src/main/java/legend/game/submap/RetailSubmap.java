@@ -23,6 +23,9 @@ import legend.core.renderer.TextureDataFormat;
 import legend.core.renderer.TextureDataType;
 import legend.core.renderer.TextureInternalFormat;
 import legend.game.combat.encounters.Encounter;
+import legend.game.inventory.screens.FontOptions;
+import legend.game.inventory.screens.HorizontalAlign;
+import legend.game.inventory.screens.TextColour;
 import legend.game.modding.events.submap.SubmapEncounterEvent;
 import legend.game.modding.events.submap.SubmapEncounterRateEvent;
 import legend.game.modding.events.submap.SubmapEnvironmentTextureEvent;
@@ -53,11 +56,17 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.lwjgl.BufferUtils;
 
+import javax.annotation.Nullable;
 import java.nio.IntBuffer;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -95,6 +104,8 @@ import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
 import static legend.game.Scus94491BpeSegment_800b.previousSubmapCut_800bda08;
 import static legend.game.Scus94491BpeSegment_800b.rview2_800bd7e8;
 import static legend.game.Scus94491BpeSegment_800b.submapId_800bd808;
+import static legend.game.Text.renderText;
+import static legend.game.Text.textZ_800bdf00;
 import static legend.game.combat.SBtld.startEncounter;
 import static legend.game.modding.coremod.CoreMod.REDUCE_MOTION_FLASHING_CONFIG;
 import static legend.game.sound.Audio.loadMusicPackage;
@@ -109,6 +120,11 @@ import static legend.game.sound.Audio.unloadSoundFile;
 
 public class RetailSubmap extends Submap {
   private static final Logger LOGGER = LogManager.getFormatterLogger(RetailSubmap.class);
+
+  /** Dev toggle for the submap layer/cutout/collision debug overlay. */
+  public static boolean showDebugOverlay;
+  private static final FontOptions DEBUG_OVERLAY_FONT = new FontOptions().colour(TextColour.WHITE).shadowColour(TextColour.BLACK).size(0.3f);
+  private static final FontOptions DEBUG_CUTOUT_FONT = new FontOptions().colour(TextColour.YELLOW).shadowColour(TextColour.BLACK).horizontalAlign(HorizontalAlign.CENTRE).size(0.3f);
 
   public final int cut;
   private final NewRootStruct newRoot;
@@ -179,6 +195,19 @@ public class RetailSubmap extends Submap {
   private Obj backgroundObj;
   private final MV backgroundTransforms = new MV();
   private Texture[] foregroundTextures;
+  private final Rect4i[] foregroundRects = new Rect4i[32];
+  private final boolean[] foregroundOwnedByManifest = new boolean[32];
+  private final float[] lastEnvZs = new float[32];
+  private boolean baseTextureOwnedByManifest;
+  private int drgnIndex;
+  private int fileIndex;
+  @Nullable
+  private SubmapLayerManifest layerManifest;
+  private boolean skipRetailBackgroundUpload;
+  private final Map<String, Texture> alternateStateTextures = new HashMap<>();
+  private final Map<String, Obj> alternateStateObjs = new HashMap<>();
+  private final Set<String> activeAlternateFlags = new HashSet<>();
+  private final Set<String> failedAlternateStates = new HashSet<>();
   private final Int2ObjectMap<Consumer<TextureBuilder>> sobjTextureOverrides = new Int2ObjectOpenHashMap<>();
 
   public RetailSubmap(final SMap smap, final int cut, final NewRootStruct newRoot, final Vector2f screenOffset, final CollisionGeometry collisionGeometry) {
@@ -202,7 +231,12 @@ public class RetailSubmap extends Submap {
 
     this.newRoot.getDrgnFile(this.cut, drgnIndex, fileIndex);
 
-    drgnBinIndex_800bc058 = drgnIndex.get();
+    this.drgnIndex = drgnIndex.get();
+    this.fileIndex = fileIndex.get();
+    drgnBinIndex_800bc058 = this.drgnIndex;
+
+    this.layerManifest = SubmapLayerManifest.findForCut(this.drgnIndex, this.fileIndex, this.cut);
+    this.skipRetailBackgroundUpload = this.layerManifest != null && this.layerManifest.skipRetailBackgroundUpload();
 
     return
       loadDrgnDir(2, fileIndex.get())
@@ -488,6 +522,7 @@ public class RetailSubmap extends Submap {
       this.backgroundTexture.delete();
       this.backgroundTexture = null;
     }
+    this.baseTextureOwnedByManifest = false;
 
     if(this.foregroundTextures != null) {
       for(int i = 0; i < this.foregroundTextures.length; i++) {
@@ -498,6 +533,12 @@ public class RetailSubmap extends Submap {
 
       this.foregroundTextures = null;
     }
+    Arrays.fill(this.foregroundRects, null);
+    Arrays.fill(this.foregroundOwnedByManifest, false);
+    this.deleteAlternateStateResources();
+    this.activeAlternateFlags.clear();
+    this.layerManifest = null;
+    this.skipRetailBackgroundUpload = false;
 
     for(final EnvironmentRenderingMetrics24 metrics : this.envRenderMetrics_800cb710) {
       if(metrics.obj != null) {
@@ -777,9 +818,14 @@ public class RetailSubmap extends Submap {
     this.envTextures = new Tim[files.size() - 3];
 
     //LAB_800e5374
+    if(this.skipRetailBackgroundUpload) {
+      LOGGER.info("Skipping retail TIM VRAM upload for submap cut %d (manifest override)", this.cut);
+    }
     for(int i = 0; i < files.size() - 3; i++) {
       this.envTextures[i] = new Tim(files.get(i + 3));
-      this.envTextures[i].uploadToGpu();
+      if(!this.skipRetailBackgroundUpload) {
+        this.envTextures[i].uploadToGpu();
+      }
     }
 
     //LAB_800e5430
@@ -840,11 +886,29 @@ public class RetailSubmap extends Submap {
     final SubmapEnvironmentTextureEvent event = EVENTS.postEvent(new SubmapEnvironmentTextureEvent(this.smap, gameState_800babc8, this, drgnBinIndex_800bc058, this.cut, this.envForegroundTextureCount_800cb580));
 
     this.backgroundRect = Rect4i.bound(rects);
-    final IntBuffer empty = BufferUtils.createIntBuffer(this.backgroundRect.w * this.backgroundRect.h);
+    Arrays.fill(this.foregroundRects, null);
+    Arrays.fill(this.foregroundOwnedByManifest, false);
+    this.baseTextureOwnedByManifest = false;
+
+    // Lazily allocate the blank canvas only if a retail background or foreground actually needs it
+    final IntBuffer[] emptyCanvas = new IntBuffer[1];
+    final Map<Tim, VramTextureSingle> timTextureCache = new IdentityHashMap<>();
+    final Map<Tim, VramTextureSingle> timPaletteCache = new IdentityHashMap<>();
 
     if(event.background != null) {
       this.backgroundTexture = event.background;
-    } else {
+    } else if(this.layerManifest != null && this.layerManifest.base() != null) {
+      final Path basePath = this.layerManifest.resolveBaseTexturePath();
+      try {
+        this.backgroundTexture = loadManifestTexture("Submap manifest base " + this.cut, basePath);
+        this.baseTextureOwnedByManifest = true;
+      } catch(final RuntimeException e) {
+        LOGGER.error("Failed to load manifest base texture %s for cut %d; falling back to retail TIM", basePath, this.cut, e);
+      }
+    }
+
+    if(this.backgroundTexture == null) {
+      final IntBuffer empty = getOrCreateEmptyCanvas(emptyCanvas, this.backgroundRect);
       this.backgroundTexture = Texture.create("Submap background", builder -> {
         builder.data(empty, this.backgroundRect.w, this.backgroundRect.h);
         builder.internalFormat(TextureInternalFormat.RGBA_8);
@@ -854,10 +918,11 @@ public class RetailSubmap extends Submap {
 
       // Arrange the segments of the background textures into one texture
       for(int i = 0; i < this.envBackgroundTextureCount_800cb57c; i++) {
-        if(tims[i] != null) {
+        final Tim tim = tims[i];
+        if(tim != null) {
           final EnvironmentRenderingMetrics24 metrics = this.envRenderMetrics_800cb710[i];
-          final VramTextureSingle texture = VramTextureLoader.textureFromTim(tims[i]);
-          final VramTextureSingle palette = VramTextureLoader.palettesFromTim(tims[i])[0];
+          final VramTextureSingle texture = timTextureCache.computeIfAbsent(tim, VramTextureLoader::textureFromTim);
+          final VramTextureSingle palette = timPaletteCache.computeIfAbsent(tim, t -> VramTextureLoader.palettesFromTim(t)[0]);
 
           final Rect4i rect = rects[i];
           final int[] data = texture.applyPalette(palette, new Rect4i(metrics.u_14, metrics.v_15, rect.w, rect.h));
@@ -876,12 +941,35 @@ public class RetailSubmap extends Submap {
 
     this.foregroundTextures = event.foregrounds;
 
+    if(this.layerManifest != null) {
+      for(final SubmapLayerManifest.ForegroundCutout cutout : this.layerManifest.foregrounds()) {
+        if(cutout.slot() >= this.envForegroundTextureCount_800cb580) {
+          LOGGER.warn("Manifest foreground cutout '%s' targets out-of-range slot %d (cut %d has %d slots)", cutout.id(), cutout.slot(), this.cut, this.envForegroundTextureCount_800cb580);
+        }
+      }
+    }
+
     // Create one texture per foreground and position the foreground in the correct spot
     for(int i = 0; i < this.envForegroundTextureCount_800cb580; i++) {
-      if(this.foregroundTextures[i] == null && tims[this.envBackgroundTextureCount_800cb57c + i] != null) {
+      if(this.foregroundTextures[i] == null && this.layerManifest != null) {
+        final SubmapLayerManifest.ForegroundCutout cutout = this.layerManifest.getForegroundForSlot(i);
+        if(cutout != null) {
+          final Path cutoutPath = this.layerManifest.resolveTexturePath(cutout.texture());
+          try {
+            this.foregroundTextures[i] = loadManifestTexture("Submap manifest foreground " + cutout.id(), cutoutPath);
+            this.foregroundRects[i] = new Rect4i(cutout.x(), cutout.y(), cutout.w(), cutout.h());
+            this.foregroundOwnedByManifest[i] = true;
+          } catch(final RuntimeException e) {
+            LOGGER.error("Failed to load manifest foreground cutout '%s' from %s; falling back to retail TIM", cutout.id(), cutoutPath, e);
+          }
+        }
+      }
+
+      final Tim tim = tims[this.envBackgroundTextureCount_800cb57c + i];
+      if(this.foregroundTextures[i] == null && tim != null) {
         final EnvironmentRenderingMetrics24 metrics = this.envRenderMetrics_800cb710[this.envBackgroundTextureCount_800cb57c + i];
-        final VramTextureSingle texture = VramTextureLoader.textureFromTim(tims[this.envBackgroundTextureCount_800cb57c + i]);
-        final VramTextureSingle palette = VramTextureLoader.palettesFromTim(tims[this.envBackgroundTextureCount_800cb57c + i])[0];
+        final VramTextureSingle texture = timTextureCache.computeIfAbsent(tim, VramTextureLoader::textureFromTim);
+        final VramTextureSingle palette = timPaletteCache.computeIfAbsent(tim, t -> VramTextureLoader.palettesFromTim(t)[0]);
 
         final Rect4i rect = rects[this.envBackgroundTextureCount_800cb57c + i];
         final Rect4i appliedRect = new Rect4i(metrics.u_14, metrics.v_15, rect.w, rect.h);
@@ -904,6 +992,7 @@ public class RetailSubmap extends Submap {
           }
         }
 
+        final IntBuffer empty = getOrCreateEmptyCanvas(emptyCanvas, this.backgroundRect);
         this.foregroundTextures[i] = Texture.create("Submap foreground " + i, builder -> {
           builder.data(empty, this.backgroundRect.w, this.backgroundRect.h);
           builder.internalFormat(TextureInternalFormat.RGBA_8);
@@ -916,6 +1005,165 @@ public class RetailSubmap extends Submap {
     }
 
     this.envTextures = null;
+  }
+
+  private static IntBuffer getOrCreateEmptyCanvas(final IntBuffer[] holder, final Rect4i bounds) {
+    if(holder[0] == null) {
+      holder[0] = BufferUtils.createIntBuffer(Math.max(1, bounds.w * bounds.h));
+    }
+    return holder[0];
+  }
+
+  private static Texture loadManifestTexture(final String name, final Path path) {
+    final String lower = path.getFileName().toString().toLowerCase(Locale.ROOT);
+    return Texture.create(name, builder -> {
+      builder.internalFormat(TextureInternalFormat.RGBA_8);
+      builder.dataFormat(TextureDataFormat.RGBA);
+      builder.dataType(TextureDataType.UBYTE);
+      builder.minFilter(true);
+      builder.magFilter(true);
+      builder.wrapS(false);
+      builder.wrapT(false);
+      if(lower.endsWith(".dds")) {
+        builder.dds(path);
+      } else if(lower.endsWith(".ktx2")) {
+        builder.ktx2(path);
+      } else {
+        builder.png(path);
+      }
+    });
+  }
+
+  private void deleteAlternateStateResources() {
+    for(final Texture texture : this.alternateStateTextures.values()) {
+      texture.delete();
+    }
+    this.alternateStateTextures.clear();
+
+    for(final Obj obj : this.alternateStateObjs.values()) {
+      obj.delete();
+    }
+    this.alternateStateObjs.clear();
+    this.failedAlternateStates.clear();
+  }
+
+  /** Activates or deactivates a manifest alternate-state / reveal insert keyed by {@code scriptFlag}. */
+  public void setAlternateStateFlag(final String scriptFlag, final boolean active) {
+    if(scriptFlag == null || scriptFlag.isBlank()) {
+      return;
+    }
+    if(active) {
+      this.activeAlternateFlags.add(scriptFlag);
+    } else {
+      this.activeAlternateFlags.remove(scriptFlag);
+    }
+  }
+
+  /**
+   * Dev hot-reload helper for {@code cut_<id>/manifest.json}. Must be called on the render thread.
+   * Preserves the previous manifest and textures if the edited manifest fails validation.
+   */
+  public boolean reloadLayerManifest() {
+    final SubmapLayerManifest previous = this.layerManifest;
+    final SubmapLayerManifest next;
+
+    if(previous != null && previous.manifestPath() != null) {
+      final SubmapLayerManifest.ReloadResult result = SubmapLayerManifest.tryReload(previous.manifestPath(), previous);
+      if(!result.reloaded() || result.manifest() == null) {
+        return false;
+      }
+      next = result.manifest();
+    } else {
+      next = SubmapLayerManifest.findForCut(this.drgnIndex, this.fileIndex, this.cut);
+      if(next == null) {
+        return false;
+      }
+    }
+
+    this.deleteAlternateStateResources();
+    this.layerManifest = next;
+    this.skipRetailBackgroundUpload = next.skipRetailBackgroundUpload();
+
+    if(next.base() != null) {
+      final Path basePath = next.resolveBaseTexturePath();
+      try {
+        final Texture reloadedBase = loadManifestTexture("Submap manifest base " + this.cut, basePath);
+        if(this.baseTextureOwnedByManifest && this.backgroundTexture != null) {
+          this.backgroundTexture.delete();
+        }
+        this.backgroundTexture = reloadedBase;
+        this.baseTextureOwnedByManifest = true;
+      } catch(final RuntimeException e) {
+        LOGGER.error("Failed to reload manifest base texture %s for cut %d", basePath, this.cut, e);
+      }
+    }
+
+    if(this.foregroundTextures != null) {
+      for(final SubmapLayerManifest.ForegroundCutout cutout : next.foregrounds()) {
+        final int slot = cutout.slot();
+        if(slot >= this.envForegroundTextureCount_800cb580 || slot >= this.foregroundTextures.length) {
+          LOGGER.warn("Manifest foreground cutout '%s' targets out-of-range slot %d on reload (cut %d)", cutout.id(), slot, this.cut);
+          continue;
+        }
+        final Path cutoutPath = next.resolveTexturePath(cutout.texture());
+        try {
+          final Texture reloadedCutout = loadManifestTexture("Submap manifest foreground " + cutout.id(), cutoutPath);
+          if(this.foregroundOwnedByManifest[slot] && this.foregroundTextures[slot] != null) {
+            this.foregroundTextures[slot].delete();
+          }
+          this.foregroundTextures[slot] = reloadedCutout;
+          this.foregroundRects[slot] = new Rect4i(cutout.x(), cutout.y(), cutout.w(), cutout.h());
+          this.foregroundOwnedByManifest[slot] = true;
+
+          final EnvironmentRenderingMetrics24 metrics = this.envRenderMetrics_800cb710[this.envBackgroundTextureCount_800cb57c + slot];
+          if(metrics.obj != null) {
+            metrics.obj.delete();
+            metrics.obj = null;
+          }
+        } catch(final RuntimeException e) {
+          LOGGER.error("Failed to reload manifest foreground cutout '%s' from %s", cutout.id(), cutoutPath, e);
+        }
+      }
+    }
+
+    LOGGER.info("Reloaded submap layer manifest for cut %d from %s", this.cut, next.manifestPath());
+    return true;
+  }
+
+  /** Formats current submap metadata, active foreground slots, Z-flags, and collision primitive ID. */
+  public String formatDebugInfo() {
+    final int sceneId = this.cut >= 0 && this.cut < encounterData_800f64c4.length ? encounterData_800f64c4[this.cut].scene_00 : -1;
+    final StringBuilder sb = new StringBuilder(160);
+    sb.append("CUT ").append(this.cut)
+      .append(" SCENE ").append(sceneId)
+      .append(" DRGN ").append(this.drgnIndex)
+      .append(" FILE ").append(this.fileIndex)
+      .append(" SUBMAP ").append(submapId_800bd808)
+      .append(" COL ").append(collidedPrimitiveIndex_80052c38);
+
+    if(this.layerManifest != null) {
+      sb.append(" MANIFEST skipBg=").append(this.skipRetailBackgroundUpload)
+        .append(" states=").append(this.activeAlternateFlags.size());
+    }
+
+    sb.append(" FG[");
+    boolean first = true;
+    for(int i = 0; i < this.envForegroundTextureCount_800cb580; i++) {
+      final EnvironmentForegroundTextureMetrics fg = this.envForegroundMetrics_800cb590[i];
+      final Texture tex = this.foregroundTextures != null && i < this.foregroundTextures.length ? this.foregroundTextures[i] : null;
+      if(!fg.hidden_08 && tex != null) {
+        final EnvironmentRenderingMetrics24 metrics = this.envRenderMetrics_800cb710[this.envBackgroundTextureCount_800cb57c + i];
+        if(!first) {
+          sb.append(' ');
+        }
+        first = false;
+        sb.append(i)
+          .append(":0x").append(Integer.toHexString(metrics.zFlags_22))
+          .append('@').append(i < this.lastEnvZs.length ? Math.round(this.lastEnvZs[i]) : 0);
+      }
+    }
+    sb.append(']');
+    return sb.toString();
   }
 
   @Override
@@ -1362,14 +1610,19 @@ public class RetailSubmap extends Submap {
     for(int i = 0; i < this.envForegroundTextureCount_800cb580; i++) {
       final EnvironmentForegroundTextureMetrics foreground = this.envForegroundMetrics_800cb590[i];
 
+      if(i < this.lastEnvZs.length) {
+        this.lastEnvZs[i] = envZs[i];
+      }
+
       if(!foreground.hidden_08 && this.foregroundTextures[i] != null) {
         final EnvironmentRenderingMetrics24 metrics = this.envRenderMetrics_800cb710[this.envBackgroundTextureCount_800cb57c + i];
 
         if(metrics.obj == null) {
+          final Rect4i cutoutRect = i < this.foregroundRects.length && this.foregroundRects[i] != null ? this.foregroundRects[i] : this.backgroundRect;
           metrics.obj = new QuadBuilder("CutoutTexture (index " + i + ')')
             .bpp(Bpp.BITS_24)
-            .pos(this.backgroundRect.x, this.backgroundRect.y, 0.0f)
-            .posSize(this.backgroundRect.w, this.backgroundRect.h)
+            .pos(cutoutRect.x, cutoutRect.y, 0.0f)
+            .posSize(cutoutRect.w, cutoutRect.h)
             .uvSize(1.0f, 1.0f)
             .build();
         }
@@ -1397,14 +1650,99 @@ public class RetailSubmap extends Submap {
         RENDERER
           .queueOrthoModel(metrics.obj, this.backgroundTransforms, QueuedModelStandard.class)
           .texture(this.foregroundTextures[i]);
-
-        // final int oldZ = textZ_800bdf00;
-        // textZ_800bdf00 = 4;
-        // renderCentredText(Integer.toHexString(metrics.zFlags_22), (int)(metrics.offsetX_1c + metrics.w_18 / 2.0f + this.backgroundTransforms.transfer.x), (int)(metrics.offsetY_1e + metrics.h_1a / 2.0f + this.backgroundTransforms.transfer.y), TextColour.WHITE);
-        // textZ_800bdf00 = oldZ;
       }
     }
+
+    this.drawAlternateStates(envZs);
+
+    if(showDebugOverlay) {
+      this.drawDebugOverlay(envZs);
+    }
     //LAB_800e7ed0
+  }
+
+  private void drawAlternateStates(final float[] envZs) {
+    if(this.layerManifest == null || this.activeAlternateFlags.isEmpty() || this.backgroundTexture == null) {
+      return;
+    }
+
+    final float baseTexW = Math.max(1.0f, this.backgroundTexture.width);
+    final float baseTexH = Math.max(1.0f, this.backgroundTexture.height);
+    final float defaultZ = ((0x1 << orderingTableBits_1f8003c0) - 1) * 4.0f - 1.0f;
+
+    for(final String flag : this.activeAlternateFlags) {
+      for(final SubmapLayerManifest.AlternateState state : this.layerManifest.getAlternateStatesForFlag(flag)) {
+        final String id = state.id();
+        if(this.failedAlternateStates.contains(id)) {
+          continue;
+        }
+
+        float z = defaultZ;
+        if(state.slot() != null) {
+          final int slot = state.slot();
+          if(slot >= this.envForegroundTextureCount_800cb580 || this.envForegroundMetrics_800cb590[slot].hidden_08 || envZs[slot] < 0) {
+            continue;
+          }
+          z = envZs[slot] * 4.0f - 0.5f;
+        }
+
+        Texture stateTex = this.alternateStateTextures.get(id);
+        if(stateTex == null) {
+          final Path texPath = this.layerManifest.resolveTexturePath(state.texture());
+          try {
+            stateTex = loadManifestTexture("Submap alternate state " + id, texPath);
+            this.alternateStateTextures.put(id, stateTex);
+          } catch(final RuntimeException e) {
+            LOGGER.error("Failed to load alternate state texture '%s' from %s", id, texPath, e);
+            this.failedAlternateStates.add(id);
+            continue;
+          }
+        }
+
+        Obj stateObj = this.alternateStateObjs.get(id);
+        if(stateObj == null) {
+          final float logicalX = this.backgroundRect.x + (state.x() / baseTexW) * this.backgroundRect.w;
+          final float logicalY = this.backgroundRect.y + (state.y() / baseTexH) * this.backgroundRect.h;
+          final float logicalW = (state.w() / baseTexW) * this.backgroundRect.w;
+          final float logicalH = (state.h() / baseTexH) * this.backgroundRect.h;
+          stateObj = new QuadBuilder("AlternateState (" + id + ')')
+            .bpp(Bpp.BITS_24)
+            .pos(logicalX, logicalY, 0.0f)
+            .posSize(logicalW, logicalH)
+            .uvSize(1.0f, 1.0f)
+            .build();
+          this.alternateStateObjs.put(id, stateObj);
+        }
+
+        this.backgroundTransforms.identity();
+        this.backgroundTransforms.transfer.set(centreScreenX_1f8003dc + this.submapOffsetX_800cb560 + this.screenOffset.x, centreScreenY_1f8003de + this.submapOffsetY_800cb564 + this.screenOffset.y, z);
+        RENDERER
+          .queueOrthoModel(stateObj, this.backgroundTransforms, QueuedModelStandard.class)
+          .useTextureAlpha()
+          .texture(stateTex);
+      }
+    }
+  }
+
+  private void drawDebugOverlay(final float[] envZs) {
+    final int oldZ = textZ_800bdf00;
+    textZ_800bdf00 = 2;
+    final float leftX = 4.0f - RENDERER.getWidescreenOrthoOffsetX();
+    renderText(this.formatDebugInfo(), leftX, 16.0f, DEBUG_OVERLAY_FONT, (model, shadow) -> model.worldScissor().set(0, 0, RENDERER.getRenderWidth(), RENDERER.getRenderHeight()));
+
+    final float baseX = centreScreenX_1f8003dc + this.submapOffsetX_800cb560 + this.screenOffset.x;
+    final float baseY = centreScreenY_1f8003de + this.submapOffsetY_800cb564 + this.screenOffset.y;
+    for(int i = 0; i < this.envForegroundTextureCount_800cb580; i++) {
+      final EnvironmentForegroundTextureMetrics foreground = this.envForegroundMetrics_800cb590[i];
+      if(!foreground.hidden_08 && this.foregroundTextures != null && this.foregroundTextures[i] != null && envZs[i] >= 0) {
+        final EnvironmentRenderingMetrics24 metrics = this.envRenderMetrics_800cb710[this.envBackgroundTextureCount_800cb57c + i];
+        final Rect4i rect = i < this.foregroundRects.length ? this.foregroundRects[i] : null;
+        final float cx = (rect != null ? rect.x + rect.w / 2.0f : metrics.offsetX_1c + metrics.w_18 / 2.0f) + baseX + foreground.destX;
+        final float cy = (rect != null ? rect.y + rect.h / 2.0f : metrics.offsetY_1e + metrics.h_1a / 2.0f) + baseY + foreground.destY;
+        renderText("F" + i + ":0x" + Integer.toHexString(metrics.zFlags_22), cx, cy, DEBUG_CUTOUT_FONT);
+      }
+    }
+    textZ_800bdf00 = oldZ;
   }
 
   @Override

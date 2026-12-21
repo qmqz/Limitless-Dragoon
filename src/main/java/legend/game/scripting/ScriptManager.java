@@ -182,11 +182,13 @@ public class ScriptManager {
 
   private boolean stopped;
   private boolean paused;
+  private volatile boolean faultIsolationEnabled;
   private int upperBound;
 
   private int framesPerTick = 1;
   private int currentTicks;
 
+  private final ScriptSubfuncRegistry subfuncRegistry = ScriptSubfuncRegistry.GLOBAL;
   private final ScriptState<?>[] scriptStatePtrArr_800bc1c0 = new ScriptState[108];
 
   public ScriptManager(final List<Path> includePaths, final Path patchDir) {
@@ -244,6 +246,56 @@ public class ScriptManager {
 
   public boolean isPaused() {
     return this.paused;
+  }
+
+  /**
+   * Returns whether per-frame script faults are logged and skipped instead of aborting the frame.
+   * Defaults to {@code false} to preserve existing fail-fast behavior.
+   */
+  public boolean isFaultIsolationEnabled() {
+    return this.faultIsolationEnabled;
+  }
+
+  public void setFaultIsolationEnabled(final boolean enabled) {
+    this.faultIsolationEnabled = enabled;
+  }
+
+  public ScriptSubfuncRegistry getSubfuncRegistry() {
+    return this.subfuncRegistry;
+  }
+
+  /**
+   * Runs a script action with the configured fault-handling policy.
+   *
+   * @return {@code true} if the action completed normally, {@code false} if a fault was isolated (logged and skipped).
+   */
+  public boolean runWithFaultHandling(final String label, final Runnable action, @Nullable final Runnable onFault) {
+    try {
+      action.run();
+      return true;
+    } catch(final Throwable t) {
+      if(onFault != null) {
+        onFault.run();
+      }
+
+      if(this.faultIsolationEnabled) {
+        LOGGER.error(SCRIPT_MARKER, "Isolated script fault while %s; skipping for this frame", label, t);
+        return false;
+      }
+
+      throw new RuntimeException("An error occurred while " + label, t);
+    }
+  }
+
+  private void handleScriptFault(final ScriptState<?> state, final int index, final String phase, final Throwable t) {
+    state.dump();
+
+    if(this.faultIsolationEnabled) {
+      LOGGER.error(SCRIPT_MARKER, "Isolated script fault while %s %d (%s); skipping for this frame", phase, index, state.name, t);
+      return;
+    }
+
+    throw new RuntimeException("An error occurred while " + phase + ' ' + index, t);
   }
 
   public void clear() {
@@ -350,9 +402,7 @@ public class ScriptManager {
         try {
           state.executeFrame();
         } catch(final Throwable t) {
-          state.dump();
-
-          throw new RuntimeException("An error occurred while ticking script " + index, t);
+          this.handleScriptFault(state, index, "ticking script", t);
         }
       }
 
@@ -376,9 +426,7 @@ public class ScriptManager {
         try {
           scriptState.tick();
         } catch(final Throwable t) {
-          scriptState.dump();
-
-          throw new RuntimeException("An error occurred while ticking scripted object " + i, t);
+          this.handleScriptFault(scriptState, i, "ticking scripted object", t);
         }
       }
     }
@@ -390,9 +438,7 @@ public class ScriptManager {
         try {
           scriptState.tempTick();
         } catch(final Throwable t) {
-          scriptState.dump();
-
-          throw new RuntimeException("An error occurred while temp-ticking scripted object " + i, t);
+          this.handleScriptFault(scriptState, i, "temp-ticking scripted object", t);
         }
       }
     }
@@ -412,9 +458,7 @@ public class ScriptManager {
         try {
           scriptState.render();
         } catch(final Throwable t) {
-          scriptState.dump();
-
-          throw new RuntimeException("An error occurred while rendering scripted object " + i, t);
+          this.handleScriptFault(scriptState, i, "rendering scripted object", t);
         }
       }
     }

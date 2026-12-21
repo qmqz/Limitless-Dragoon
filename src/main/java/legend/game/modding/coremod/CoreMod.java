@@ -104,24 +104,32 @@ public class CoreMod {
 
   private static final Registrar<ConfigEntry<?>, ConfigRegistryEvent> CONFIG_REGISTRAR = new Registrar<>(GameEngine.REGISTRIES.config, MOD_ID);
 
-  // Global config
+  // =========================================================================
+  // Global Config — Controls & Input
+  // =========================================================================
   public static final RegistryDelegate<DeadzoneConfigEntry> MENU_INNER_DEADZONE_CONFIG = CONFIG_REGISTRAR.register("menu_inner_deadzone", () -> new DeadzoneConfigEntry(0.5f));
   public static final RegistryDelegate<DeadzoneConfigEntry> MENU_OUTER_DEADZONE_CONFIG = CONFIG_REGISTRAR.register("menu_outer_deadzone", () -> new DeadzoneConfigEntry(0.6f));
   public static final RegistryDelegate<DeadzoneConfigEntry> MOVEMENT_INNER_DEADZONE_CONFIG = CONFIG_REGISTRAR.register("movement_inner_deadzone", () -> new DeadzoneConfigEntry(0.2f));
   public static final RegistryDelegate<DeadzoneConfigEntry> MOVEMENT_OUTER_DEADZONE_CONFIG = CONFIG_REGISTRAR.register("movement_outer_deadzone", () -> new DeadzoneConfigEntry(0.9f));
-  public static final RegistryDelegate<BoolConfigEntry> RECEIVE_INPUT_ON_INACTIVE_WINDOW_CONFIG = CONFIG_REGISTRAR.register("receive_input_on_inactive_window", () -> new BoolConfigEntry(false, ConfigStorageLocation.GLOBAL, ConfigCategory.CONTROLS));
+  public static final RegistryDelegate<BoolConfigEntry> RECEIVE_INPUT_ON_INACTIVE_WINDOW_CONFIG = registerBoolConfig("receive_input_on_inactive_window", false, ConfigStorageLocation.GLOBAL, ConfigCategory.CONTROLS);
   public static final RegistryDelegate<BoolConfigEntry> DISABLE_MOUSE_INPUT_CONFIG = CONFIG_REGISTRAR.register("disable_mouse_input", DisableMouseInputConfigEntry::new);
-  public static final RegistryDelegate<BoolConfigEntry> RUMBLE_CONFIG = CONFIG_REGISTRAR.register("rumble", () -> new BoolConfigEntry(true, ConfigStorageLocation.GLOBAL, ConfigCategory.CONTROLS));
+  public static final RegistryDelegate<BoolConfigEntry> RUMBLE_CONFIG = registerBoolConfig("rumble", true, ConfigStorageLocation.GLOBAL, ConfigCategory.CONTROLS);
   public static final RegistryDelegate<RumbleIntensityConfigEntry> RUMBLE_INTENSITY_CONFIG = CONFIG_REGISTRAR.register("rumble_intensity", RumbleIntensityConfigEntry::new);
   public static final RegistryDelegate<IgnoreSteamInputModeConfigEntry> IGNORE_STEAM_INPUT_MODE_CONFIG = CONFIG_REGISTRAR.register("ignore_steam_input_mode", IgnoreSteamInputModeConfigEntry::new);
+
+  // =========================================================================
+  // Global Config — Graphics & Display
+  // =========================================================================
   public static final RegistryDelegate<WidescreenModeConfig> WIDESCREEN_MODE_CONFIG = CONFIG_REGISTRAR.register("widescreen_mode", WidescreenModeConfig::new);
   public static final RegistryDelegate<BoolConfigEntry> FULLSCREEN_CONFIG = CONFIG_REGISTRAR.register("fullscreen", FullscreenConfigEntry::new);
   public static final RegistryDelegate<ResolutionConfig> RESOLUTION_CONFIG = CONFIG_REGISTRAR.register("resolution", ResolutionConfig::new);
   public static final RegistryDelegate<MonitorConfigEntry> MONITOR_CONFIG = CONFIG_REGISTRAR.register("monitor", MonitorConfigEntry::new);
   public static final RegistryDelegate<ReduceMotionFlashingConfigEntry> REDUCE_MOTION_FLASHING_CONFIG = CONFIG_REGISTRAR.register("reduce_motion_flashing", ReduceMotionFlashingConfigEntry::new);
-  public static final RegistryDelegate<RetailFontConfigEntry> RETAIL_FONT_CONFIG = CONFIG_REGISTRAR.register("retail_font", RetailFontConfigEntry::new);
   public static final RegistryDelegate<FrameSkipConfigEntry> FRAME_SKIP_CONFIG = CONFIG_REGISTRAR.register("frame_skip", FrameSkipConfigEntry::new);
 
+  // =========================================================================
+  // Global Config — Audio
+  // =========================================================================
   public static final RegistryDelegate<AudioDeviceConfig> AUDIO_DEVICE_CONFIG = CONFIG_REGISTRAR.register("audio_device", AudioDeviceConfig::new);
   public static final RegistryDelegate<MasterVolumeConfigEntry> MASTER_VOLUME_CONFIG = CONFIG_REGISTRAR.register("master_volume", MasterVolumeConfigEntry::new);
   public static final RegistryDelegate<MusicVolumeConfigEntry> MUSIC_VOLUME_CONFIG = CONFIG_REGISTRAR.register("music_volume", MusicVolumeConfigEntry::new);
@@ -130,69 +138,95 @@ public class CoreMod {
   public static final RegistryDelegate<MusicInterpolationPrecisionConfigEntry> MUSIC_INTERPOLATION_PRECISION_CONFIG = CONFIG_REGISTRAR.register("music_interpolation_precision", MusicInterpolationPrecisionConfigEntry::new);
   public static final RegistryDelegate<MusicPitchResolutionConfigEntry> MUSIC_PITCH_RESOLUTION_CONFIG = CONFIG_REGISTRAR.register("music_pitch_resolution", MusicPitchResolutionConfigEntry::new);
   public static final RegistryDelegate<MusicEffectsOverTimeGranularityConfigEntry> MUSIC_EFFECTS_OVER_TIME_GRANULARITY_CONFIG = CONFIG_REGISTRAR.register("music_effects_over_time_granularity", MusicEffectsOverTimeGranularityConfigEntry::new);
+
+  // =========================================================================
+  // Global Config — User Interface & System
+  // =========================================================================
+  public static final RegistryDelegate<RetailFontConfigEntry> RETAIL_FONT_CONFIG = CONFIG_REGISTRAR.register("retail_font", RetailFontConfigEntry::new);
+  public static final RegistryDelegate<BoolConfigEntry> SHOW_FPS = registerBoolConfig("show_fps", false, ConfigStorageLocation.GLOBAL, ConfigCategory.USER_INTERFACE);
+  public static final RegistryDelegate<LanguageConfigEntry> LANGUAGE_CONFIG = CONFIG_REGISTRAR.register("language", LanguageConfigEntry::new);
   public static final RegistryDelegate<CreateCrashSaveConfigEntry> CREATE_CRASH_SAVE_CONFIG = CONFIG_REGISTRAR.register("create_crash_save", CreateCrashSaveConfigEntry::new);
   public static final RegistryDelegate<ShowAdvancedOptionsConfigEntry> SHOW_ADVANCED_OPTIONS_CONFIG = CONFIG_REGISTRAR.register("show_advanced_options", ShowAdvancedOptionsConfigEntry::new);
 
-  public static final RegistryDelegate<LanguageConfigEntry> LANGUAGE_CONFIG = CONFIG_REGISTRAR.register("language", LanguageConfigEntry::new);
-
-  // Shader config
-  public static final RegistryDelegate<BoolConfigEntry> SHADER_ENABLE_CRT_CONFIG = CONFIG_REGISTRAR.register("shader_enable_crt", () -> new BoolConfigEntry(false, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_SCANLINES_OPACITY_CONFIG = CONFIG_REGISTRAR.register("shader_scanlines_opacity", () -> new FloatConfigEntry(0.4f, 0.05f, 0.1f, 0.0f, 1.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_GRILLE_OPACITY_CONFIG = CONFIG_REGISTRAR.register("shader_grille_opacity", () -> new FloatConfigEntry(0.0f, 0.05f, 0.1f, 0.0f, 1.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
+  // =========================================================================
+  // Global Config — Post-Processing / Shaders
+  // =========================================================================
+  public static final RegistryDelegate<BoolConfigEntry> SHADER_ENABLE_CRT_CONFIG = registerBoolConfig("shader_enable_crt", false, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_SCANLINES_OPACITY_CONFIG = registerShaderFloatConfig("shader_scanlines_opacity", 0.4f, 0.05f, 0.1f, 0.0f, 1.0f);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_GRILLE_OPACITY_CONFIG = registerShaderFloatConfig("shader_grille_opacity", 0.0f, 0.05f, 0.1f, 0.0f, 1.0f);
   public static final RegistryDelegate<PixelateModeConfigEntry> SHADER_PIXELATE_CONFIG = CONFIG_REGISTRAR.register("shader_pixelate", PixelateModeConfigEntry::new);
-  public static final RegistryDelegate<BoolConfigEntry> SHADER_ROLL_CONFIG = CONFIG_REGISTRAR.register("shader_roll", () -> new BoolConfigEntry(false, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_ROLL_SPEED_CONFIG = CONFIG_REGISTRAR.register("shader_roll_speed", () -> new FloatConfigEntry(8.0f, 0.25f, 1.0f, 0.0f, 100.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_ROLL_SIZE_CONFIG = CONFIG_REGISTRAR.register("shader_roll_size", () -> new FloatConfigEntry(15.0f, 0.25f, 1.0f, 0.0f, 100.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_ROLL_VARIATION_CONFIG = CONFIG_REGISTRAR.register("shader_roll_variation", () -> new FloatConfigEntry(1.8f, 0.05f, 0.1f, 0.0f, 10.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_ROLL_INTENSITY_CONFIG = CONFIG_REGISTRAR.register("shader_roll_intensity", () -> new FloatConfigEntry(0.1f, 0.05f, 0.1f, 0.0f, 1.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_NOISE_OPACITY_CONFIG = CONFIG_REGISTRAR.register("shader_noise_opacity", () -> new FloatConfigEntry(0.0f, 0.05f, 0.1f, 0.0f, 1.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_NOISE_SPEED_CONFIG = CONFIG_REGISTRAR.register("shader_noise_speed", () -> new FloatConfigEntry(20.0f, 0.25f, 1.0f, 0.0f, 100.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_STATIC_INTENSITY_CONFIG = CONFIG_REGISTRAR.register("shader_static_intensity", () -> new FloatConfigEntry(0.0f, 0.05f, 0.1f, 0.0f, 1.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_ABERRATION_CONFIG = CONFIG_REGISTRAR.register("shader_aberration", () -> new FloatConfigEntry(0.02f, 0.01f, 0.05f, 0.0f, 0.4f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_BRIGHTNESS_CONFIG = CONFIG_REGISTRAR.register("shader_brightness", () -> new FloatConfigEntry(1.1f, 0.1f, 0.5f, 0.0f, 10.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<BoolConfigEntry> SHADER_DISCOLOUR_CONFIG = CONFIG_REGISTRAR.register("shader_discolour", () -> new BoolConfigEntry(false, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_EDGE_WARP_CONFIG = CONFIG_REGISTRAR.register("shader_edge_warp", () -> new FloatConfigEntry(0.0f, 0.05f, 0.25f, 0.0f, 1.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_VIGNETTE_INTENSITY_CONFIG = CONFIG_REGISTRAR.register("shader_vignette_intensity", () -> new FloatConfigEntry(0.4f, 0.05f, 0.25f, 0.0f, 1.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_VIGNETTE_OPACITY_CONFIG = CONFIG_REGISTRAR.register("shader_vignette_opacity", () -> new FloatConfigEntry(0.0f, 0.05f, 0.25f, 0.0f, 1.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_BLOOM_INTENSITY_CONFIG = CONFIG_REGISTRAR.register("shader_bloom_intensity", () -> new FloatConfigEntry(0.4f, 0.01f, 0.1f, 0.0f, 3.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_BLOOM_THRESHOLD_CONFIG = CONFIG_REGISTRAR.register("shader_bloom_threshold", () -> new FloatConfigEntry(0.5f, 0.05f, 0.1f, 0.0f, 1.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
-  public static final RegistryDelegate<FloatConfigEntry> SHADER_BLOOM_RADIUS_CONFIG = CONFIG_REGISTRAR.register("shader_bloom_radius", () -> new FloatConfigEntry(4.0f, 0.25f, 1.0f, 0.25f, 100.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
+  public static final RegistryDelegate<BoolConfigEntry> SHADER_ROLL_CONFIG = registerBoolConfig("shader_roll", false, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_ROLL_SPEED_CONFIG = registerShaderFloatConfig("shader_roll_speed", 8.0f, 0.25f, 1.0f, 0.0f, 100.0f);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_ROLL_SIZE_CONFIG = registerShaderFloatConfig("shader_roll_size", 15.0f, 0.25f, 1.0f, 0.0f, 100.0f);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_ROLL_VARIATION_CONFIG = registerShaderFloatConfig("shader_roll_variation", 1.8f, 0.05f, 0.1f, 0.0f, 10.0f);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_ROLL_INTENSITY_CONFIG = registerShaderFloatConfig("shader_roll_intensity", 0.1f, 0.05f, 0.1f, 0.0f, 1.0f);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_NOISE_OPACITY_CONFIG = registerShaderFloatConfig("shader_noise_opacity", 0.0f, 0.05f, 0.1f, 0.0f, 1.0f);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_NOISE_SPEED_CONFIG = registerShaderFloatConfig("shader_noise_speed", 20.0f, 0.25f, 1.0f, 0.0f, 100.0f);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_STATIC_INTENSITY_CONFIG = registerShaderFloatConfig("shader_static_intensity", 0.0f, 0.05f, 0.1f, 0.0f, 1.0f);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_ABERRATION_CONFIG = registerShaderFloatConfig("shader_aberration", 0.02f, 0.01f, 0.05f, 0.0f, 0.4f);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_BRIGHTNESS_CONFIG = registerShaderFloatConfig("shader_brightness", 1.1f, 0.1f, 0.5f, 0.0f, 10.0f);
+  public static final RegistryDelegate<BoolConfigEntry> SHADER_DISCOLOUR_CONFIG = registerBoolConfig("shader_discolour", false, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_EDGE_WARP_CONFIG = registerShaderFloatConfig("shader_edge_warp", 0.0f, 0.05f, 0.25f, 0.0f, 1.0f);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_VIGNETTE_INTENSITY_CONFIG = registerShaderFloatConfig("shader_vignette_intensity", 0.4f, 0.05f, 0.25f, 0.0f, 1.0f);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_VIGNETTE_OPACITY_CONFIG = registerShaderFloatConfig("shader_vignette_opacity", 0.0f, 0.05f, 0.25f, 0.0f, 1.0f);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_BLOOM_INTENSITY_CONFIG = registerShaderFloatConfig("shader_bloom_intensity", 0.4f, 0.01f, 0.1f, 0.0f, 3.0f);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_BLOOM_THRESHOLD_CONFIG = registerShaderFloatConfig("shader_bloom_threshold", 0.5f, 0.05f, 0.1f, 0.0f, 1.0f);
+  public static final RegistryDelegate<FloatConfigEntry> SHADER_BLOOM_RADIUS_CONFIG = registerShaderFloatConfig("shader_bloom_radius", 4.0f, 0.25f, 1.0f, 0.25f, 100.0f);
 
-  // Per-campaign config
+  // =========================================================================
+  // Campaign Config — Controls & Metadata
+  // =========================================================================
   public static final RegistryDelegate<ControllerKeybindsConfigEntry> CONTROLLER_KEYBINDS_CONFIG = CONFIG_REGISTRAR.register("controller_keybinds", ControllerKeybindsConfigEntry::new);
   public static final RegistryDelegate<SwapConfirmCancelConfigEntry> SWAP_CONFIRM_CANCEL_CONFIG = CONFIG_REGISTRAR.register("swap_confirm_cancel", SwapConfirmCancelConfigEntry::new);
+  public static final RegistryDelegate<RunByDefaultConfig> RUN_BY_DEFAULT = CONFIG_REGISTRAR.register("run_by_default", RunByDefaultConfig::new);
   public static final RegistryDelegate<CampaignNameConfigEntry> CAMPAIGN_NAME = CONFIG_REGISTRAR.register("campaign_name", CampaignNameConfigEntry::new);
   public static final RegistryDelegate<EnabledModsConfigEntry> ENABLED_MODS_CONFIG = CONFIG_REGISTRAR.register("enabled_mods", EnabledModsConfigEntry::new);
   public static final RegistryDelegate<EnabledModsConfigEntry> KNOWN_MODS_CONFIG = CONFIG_REGISTRAR.register("known_mods", EnabledModsConfigEntry::new);
-  public static final RegistryDelegate<IndicatorModeConfigEntry> INDICATOR_MODE_CONFIG = CONFIG_REGISTRAR.register("indicator_mode", IndicatorModeConfigEntry::new);
+
+  // =========================================================================
+  // Campaign Config — Gameplay & Combat
+  // =========================================================================
   public static final RegistryDelegate<InventorySizeConfigEntry> INVENTORY_SIZE_CONFIG = CONFIG_REGISTRAR.register("inventory_size", InventorySizeConfigEntry::new);
   public static final RegistryDelegate<EquipmentSizeConfigEntry> EQUIPMENT_SIZE_CONFIG = CONFIG_REGISTRAR.register("equipment_size", EquipmentSizeConfigEntry::new);
   public static final RegistryDelegate<EncounterRateConfigEntry> ENCOUNTER_RATE_CONFIG = CONFIG_REGISTRAR.register("encounter_rate", EncounterRateConfigEntry::new);
   public static final RegistryDelegate<AdditionModeConfigEntry> ADDITION_MODE_CONFIG = CONFIG_REGISTRAR.register("addition_mode", AdditionModeConfigEntry::new);
-  public static final RegistryDelegate<BoolConfigEntry> AUTO_DRAGOON_ADDITION_CONFIG = CONFIG_REGISTRAR.register("auto_dragoon_addition", () -> new BoolConfigEntry(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.GAMEPLAY));
-  public static final RegistryDelegate<AdditionOverlayConfigEntry> ADDITION_OVERLAY_CONFIG = CONFIG_REGISTRAR.register("addition_overlay_mode", AdditionOverlayConfigEntry::new);
-  public static final RegistryDelegate<AdditionOverlaySizeConfigEntry> ADDITION_OVERLAY_SIZE_CONFIG = CONFIG_REGISTRAR.register("addition_overlay_size", AdditionOverlaySizeConfigEntry::new);
+  public static final RegistryDelegate<BoolConfigEntry> AUTO_DRAGOON_ADDITION_CONFIG = registerBoolConfig("auto_dragoon_addition", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.GAMEPLAY);
   public static final RegistryDelegate<AdditionTimingWindowConfigEntry> ADDITION_TIMING_WINDOW_CONFIG = CONFIG_REGISTRAR.register("addition_timing_window", AdditionTimingWindowConfigEntry::new);
+  public static final RegistryDelegate<AdditionCounterAmountConfigEntry> ADDITION_COUNTER_AMOUNT_CONFIG = CONFIG_REGISTRAR.register("addition_counter_amount", AdditionCounterAmountConfigEntry::new);
   public static final RegistryDelegate<TransformationModeConfigEntry> TRANSFORMATION_MODE_CONFIG = CONFIG_REGISTRAR.register("transformation_mode", TransformationModeConfigEntry::new);
-  public static final RegistryDelegate<QuickTextModeConfigEntry> QUICK_TEXT_CONFIG = CONFIG_REGISTRAR.register("quick_text", QuickTextModeConfigEntry::new);
-  public static final RegistryDelegate<BoolConfigEntry> AUTO_TEXT_CONFIG = CONFIG_REGISTRAR.register("auto_text", () -> new BoolConfigEntry(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE));
-  public static final RegistryDelegate<AutoTextDelayConfigEntry> AUTO_TEXT_DELAY_CONFIG = CONFIG_REGISTRAR.register("auto_text_delay", AutoTextDelayConfigEntry::new);
   public static final RegistryDelegate<SaveAnywhereConfig> SAVE_ANYWHERE_CONFIG = CONFIG_REGISTRAR.register("save_anywhere", SaveAnywhereConfig::new);
   public static final RegistryDelegate<AutoSaveAfterBattleConfig> AUTO_SAVE_AFTER_BATTLE_CONFIG = CONFIG_REGISTRAR.register("auto_save_after_battle", AutoSaveAfterBattleConfig::new);
-  public static final RegistryDelegate<BoolConfigEntry> DISABLE_STATUS_EFFECTS_CONFIG = CONFIG_REGISTRAR.register("disable_status_effects", () -> new BoolConfigEntry(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.GAMEPLAY));
-  public static final RegistryDelegate<BoolConfigEntry> ENEMY_HP_BARS_CONFIG = CONFIG_REGISTRAR.register("enemy_hp_bars", () -> new BoolConfigEntry(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE));
+  public static final RegistryDelegate<BoolConfigEntry> DISABLE_STATUS_EFFECTS_CONFIG = registerBoolConfig("disable_status_effects", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.GAMEPLAY);
   public static final RegistryDelegate<MashModeConfigEntry> MASH_MODE_CONFIG = CONFIG_REGISTRAR.register("mash_mode", MashModeConfigEntry::new);
   public static final RegistryDelegate<SecondaryCharacterXpMultiplierConfigEntry> SECONDARY_CHARACTER_XP_MULTIPLIER_CONFIG = CONFIG_REGISTRAR.register("secondary_character_xp_multiplier", SecondaryCharacterXpMultiplierConfigEntry::new);
+  public static final RegistryDelegate<UnlockPartyConfig> UNLOCK_PARTY_CONFIG = CONFIG_REGISTRAR.register("unlock_party", UnlockPartyConfig::new);
+  public static final RegistryDelegate<BoolConfigEntry> EQUIP_EFFECTS_IN_DRAGOON = CONFIG_REGISTRAR.register("equip_effects_in_dragoon", EquipEffectsInDragoonConfig::new);
+
+  // =========================================================================
+  // Campaign Config — User Interface & Presentation
+  // =========================================================================
+  public static final RegistryDelegate<IndicatorModeConfigEntry> INDICATOR_MODE_CONFIG = CONFIG_REGISTRAR.register("indicator_mode", IndicatorModeConfigEntry::new);
+  public static final RegistryDelegate<AdditionOverlayConfigEntry> ADDITION_OVERLAY_CONFIG = CONFIG_REGISTRAR.register("addition_overlay_mode", AdditionOverlayConfigEntry::new);
+  public static final RegistryDelegate<AdditionOverlaySizeConfigEntry> ADDITION_OVERLAY_SIZE_CONFIG = CONFIG_REGISTRAR.register("addition_overlay_size", AdditionOverlaySizeConfigEntry::new);
+  public static final RegistryDelegate<QuickTextModeConfigEntry> QUICK_TEXT_CONFIG = CONFIG_REGISTRAR.register("quick_text", QuickTextModeConfigEntry::new);
+  public static final RegistryDelegate<BoolConfigEntry> AUTO_TEXT_CONFIG = registerBoolConfig("auto_text", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
+  public static final RegistryDelegate<AutoTextDelayConfigEntry> AUTO_TEXT_DELAY_CONFIG = CONFIG_REGISTRAR.register("auto_text_delay", AutoTextDelayConfigEntry::new);
+  public static final RegistryDelegate<BoolConfigEntry> ENEMY_HP_BARS_CONFIG = registerBoolConfig("enemy_hp_bars", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
+  /** Upstream #2634: optionally display floating "Miss" text when status attacks fail to land. */
+  public static final RegistryDelegate<BoolConfigEntry> SHOW_STATUS_MISS_CONFIG = registerBoolConfig("show_status_miss", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
   public static final RegistryDelegate<BattleTransitionModeConfigEntry> BATTLE_TRANSITION_MODE_CONFIG = CONFIG_REGISTRAR.register("battle_transition_mode", BattleTransitionModeConfigEntry::new);
   public static final RegistryDelegate<PreferredBattleCameraAngleConfigEntry> PREFERRED_BATTLE_CAMERA_ANGLE = CONFIG_REGISTRAR.register("preferred_battle_camera_angle", PreferredBattleCameraAngleConfigEntry::new);
-  public static final RegistryDelegate<UnlockPartyConfig> UNLOCK_PARTY_CONFIG = CONFIG_REGISTRAR.register("unlock_party", UnlockPartyConfig::new);
   public static final RegistryDelegate<IconSetConfigEntry> ICON_SET = CONFIG_REGISTRAR.register("icon_set", IconSetConfigEntry::new);
-  public static final RegistryDelegate<RunByDefaultConfig> RUN_BY_DEFAULT = CONFIG_REGISTRAR.register("run_by_default", RunByDefaultConfig::new);
   public static final RegistryDelegate<ItemGroupSortModeConfigEntry> ITEM_GROUP_SORT_MODE = CONFIG_REGISTRAR.register("item_group_sort_mode", ItemGroupSortModeConfigEntry::new);
   public static final RegistryDelegate<ElementIconConfig> DISPLAY_ELEMENT_ICON_CONFIG = CONFIG_REGISTRAR.register("element_icon_config", ElementIconConfig::new);
-  public static final RegistryDelegate<BoolConfigEntry> EQUIP_EFFECTS_IN_DRAGOON = CONFIG_REGISTRAR.register("equip_effects_in_dragoon", EquipEffectsInDragoonConfig::new);
-  public static final RegistryDelegate<BoolConfigEntry> SHOW_FPS = CONFIG_REGISTRAR.register("show_fps", () -> new BoolConfigEntry(false, ConfigStorageLocation.GLOBAL, ConfigCategory.USER_INTERFACE));
-  public static final RegistryDelegate<AdditionCounterAmountConfigEntry> ADDITION_COUNTER_AMOUNT_CONFIG = CONFIG_REGISTRAR.register("addition_counter_amount", AdditionCounterAmountConfigEntry::new);
+
+  private static RegistryDelegate<BoolConfigEntry> registerBoolConfig(final String name, final boolean defaultValue, final ConfigStorageLocation location, final ConfigCategory category) {
+    return CONFIG_REGISTRAR.register(name, () -> new BoolConfigEntry(defaultValue, location, category));
+  }
+
+  private static RegistryDelegate<FloatConfigEntry> registerShaderFloatConfig(final String name, final float defaultValue, final float smallStep, final float bigStep, final float min, final float max) {
+    return CONFIG_REGISTRAR.register(name, () -> new FloatConfigEntry(defaultValue, smallStep, bigStep, min, max, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING));
+  }
 
   private static final Registrar<InputAction, InputActionRegistryEvent> INPUT_ACTION_REGISTRAR = new Registrar<>(GameEngine.REGISTRIES.inputActions, MOD_ID);
 

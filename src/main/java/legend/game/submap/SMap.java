@@ -212,6 +212,176 @@ import static legend.lodmod.LodMod.SP_STAT;
 public class SMap extends EngineState<SMap> {
   private static final Logger LOGGER = LogManager.getFormatterLogger(SMap.class);
 
+  public static final float MIN_ENCOUNTER_RATE_MULTIPLIER = 0.0f;
+  public static final float MAX_ENCOUNTER_RATE_MULTIPLIER = 5.0f;
+  public static final int MAX_DIALOGUE_LOG = 100;
+  public static final int MIN_CUTSCENE_FAST_FORWARD = 1;
+  public static final int MAX_CUTSCENE_FAST_FORWARD = 4;
+
+  private static volatile float encounterRateMultiplier = clampEncounterRateMultiplier(parseFloatProperty("sc.encounterRateMultiplier", 1.0f));
+  private static volatile boolean encountersEnabled = !Boolean.getBoolean("sc.disableEncounters");
+  private static volatile boolean boatRockingDisabled = Boolean.getBoolean("sc.disableBoatRocking");
+  private static volatile int cutsceneFastForwardMultiplier = clampCutsceneFastForward(Integer.getInteger("sc.cutsceneFastForward", 1));
+  private static volatile boolean cutsceneFastForwardActive;
+  private static volatile String encounterToastText;
+  private static volatile int encounterToastTicks;
+  private static final DialogueLogBuffer DIALOGUE_LOG = new DialogueLogBuffer(MAX_DIALOGUE_LOG);
+
+  public static final class DialogueLogBuffer {
+    private final String[] ring;
+    private int head;
+    private int count;
+
+    public DialogueLogBuffer(final int maxSize) {
+      if(maxSize <= 0) {
+        throw new IllegalArgumentException("Dialogue log maxSize must be positive: " + maxSize);
+      }
+
+      this.ring = new String[maxSize];
+    }
+
+    public synchronized void add(@Nullable final String line) {
+      if(line == null || line.isBlank()) {
+        return;
+      }
+
+      final String cleaned = line.strip();
+      if(this.count < this.ring.length) {
+        this.ring[(this.head + this.count) % this.ring.length] = cleaned;
+        this.count++;
+      } else {
+        this.ring[this.head] = cleaned;
+        this.head = (this.head + 1) % this.ring.length;
+      }
+    }
+
+    public synchronized List<String> getEntries() {
+      final List<String> snapshot = new ArrayList<>(this.count);
+      for(int i = 0; i < this.count; i++) {
+        snapshot.add(this.ring[(this.head + i) % this.ring.length]);
+      }
+      return List.copyOf(snapshot);
+    }
+
+    public synchronized int size() {
+      return this.count;
+    }
+
+    public synchronized void clear() {
+      Arrays.fill(this.ring, null);
+      this.head = 0;
+      this.count = 0;
+    }
+  }
+
+  private static float parseFloatProperty(final String key, final float defaultValue) {
+    final String raw = System.getProperty(key);
+    if(raw == null || raw.isBlank()) {
+      return defaultValue;
+    }
+
+    try {
+      return Float.parseFloat(raw.trim());
+    } catch(final NumberFormatException ignored) {
+      return defaultValue;
+    }
+  }
+
+  public static float clampEncounterRateMultiplier(final float multiplier) {
+    if(!Float.isFinite(multiplier)) {
+      return 1.0f;
+    }
+
+    return java.lang.Math.clamp(multiplier, MIN_ENCOUNTER_RATE_MULTIPLIER, MAX_ENCOUNTER_RATE_MULTIPLIER);
+  }
+
+  public static float getEncounterRateMultiplier() {
+    return encounterRateMultiplier;
+  }
+
+  public static void setEncounterRateMultiplier(final float multiplier) {
+    final float clamped = clampEncounterRateMultiplier(multiplier);
+    encounterRateMultiplier = clamped;
+    setEncounterToast(String.format("Encounters: %.1fx", clamped));
+  }
+
+  public static boolean isEncountersEnabled() {
+    return encountersEnabled;
+  }
+
+  public static void setEncountersEnabled(final boolean enabled) {
+    encountersEnabled = enabled;
+    setEncounterToast(enabled ? String.format("Encounters: %.1fx", encounterRateMultiplier) : "Encounters: OFF");
+  }
+
+  public static boolean toggleEncountersEnabled() {
+    final boolean next = !encountersEnabled;
+    setEncountersEnabled(next);
+    return next;
+  }
+
+  public static float effectiveEncounterRateMultiplier(final boolean enabled, final float multiplier) {
+    return enabled ? clampEncounterRateMultiplier(multiplier) : 0.0f;
+  }
+
+  public static String getEncounterToastText() {
+    return encounterToastTicks > 0 ? encounterToastText : null;
+  }
+
+  private static void setEncounterToast(final String message) {
+    encounterToastText = message;
+    encounterToastTicks = 120;
+  }
+
+  public static boolean isBoatRockingDisabled() {
+    return boatRockingDisabled;
+  }
+
+  public static void setBoatRockingDisabled(final boolean disabled) {
+    boatRockingDisabled = disabled;
+  }
+
+  /** Accessibility helper: suppresses boat rocking offset animation when disabled (Upstream #1052). */
+  public static float applyBoatRockingOffset(final float offset, final boolean disabled) {
+    return disabled ? 0.0f : offset;
+  }
+
+  public static int clampCutsceneFastForward(final int multiplier) {
+    return java.lang.Math.clamp(multiplier, MIN_CUTSCENE_FAST_FORWARD, MAX_CUTSCENE_FAST_FORWARD);
+  }
+
+  public static int getCutsceneFastForwardMultiplier() {
+    return cutsceneFastForwardMultiplier;
+  }
+
+  public static void setCutsceneFastForwardMultiplier(final int multiplier) {
+    cutsceneFastForwardMultiplier = clampCutsceneFastForward(multiplier);
+  }
+
+  public static boolean isCutsceneFastForwardActive() {
+    return cutsceneFastForwardActive;
+  }
+
+  public static void setCutsceneFastForwardActive(final boolean active) {
+    cutsceneFastForwardActive = active;
+  }
+
+  public static int resolveEffectiveFastForwardMultiplier(final boolean active, final int configuredMultiplier) {
+    return active ? clampCutsceneFastForward(configuredMultiplier) : MIN_CUTSCENE_FAST_FORWARD;
+  }
+
+  public static void recordDialogueLine(@Nullable final String line) {
+    DIALOGUE_LOG.add(line);
+  }
+
+  public static List<String> getDialogueLog() {
+    return DIALOGUE_LOG.getEntries();
+  }
+
+  public static void clearDialogueLog() {
+    DIALOGUE_LOG.clear();
+  }
+
   private int fmvIndex_800bf0dc;
 
   private EngineStateType<?> afterFmvLoadingStage_800bf0ec;
@@ -954,6 +1124,9 @@ public class SMap extends EngineState<SMap> {
       final TextboxText84 textboxText = textboxText_800bdf38[textboxIndex];
       textboxText.type_04 = textType;
       textboxText.str_24 = LodString.fromParam(script.params_20[5]);
+      if(textboxText.str_24 != null) {
+        recordDialogueLine(textboxText.str_24.get());
+      }
 
       if(textboxText.str_24.get().startsWith("?Cannot carry any more ")) {
         // One padding space to be replaced with 0xb000
@@ -3730,10 +3903,15 @@ public class SMap extends EngineState<SMap> {
       return false;
     }
 
+    final float effectiveMultiplier = effectiveEncounterRateMultiplier(encountersEnabled, encounterRateMultiplier);
+    if(effectiveMultiplier <= 0.0f) {
+      return false;
+    }
+
     final var encounterAccumulatorLimit = 0x1400;
     final var encounterAccumulatorStepModifier = 2.0f;
-    final var encounterAccumulatorStep = this.submap.getEncounterRate() * this.encounterMultiplier_800c6abc * vsyncMode_8007a3b8 / encounterAccumulatorStepModifier;
-    final var submapEncounterAccumulatorEvent = EVENTS.postEvent(new SubmapEncounterAccumulatorEvent(this, gameState_800babc8, this.submap, this.encounterAccumulator_800c6ae8, encounterAccumulatorStep, this.encounterMultiplier_800c6abc, vsyncMode_8007a3b8, encounterAccumulatorLimit, encounterAccumulatorStepModifier));
+    final var encounterAccumulatorStep = this.submap.getEncounterRate() * this.encounterMultiplier_800c6abc * effectiveMultiplier * vsyncMode_8007a3b8 / encounterAccumulatorStepModifier;
+    final var submapEncounterAccumulatorEvent = EVENTS.postEvent(new SubmapEncounterAccumulatorEvent(this, gameState_800babc8, this.submap, this.encounterAccumulator_800c6ae8, encounterAccumulatorStep, this.encounterMultiplier_800c6abc * effectiveMultiplier, vsyncMode_8007a3b8, encounterAccumulatorLimit, encounterAccumulatorStepModifier));
     this.encounterAccumulator_800c6ae8 += submapEncounterAccumulatorEvent.encounterAccumulatedStep;
 
     return !(this.encounterAccumulator_800c6ae8 <= submapEncounterAccumulatorEvent.encounterAccumulatorLimit);
@@ -4119,6 +4297,9 @@ public class SMap extends EngineState<SMap> {
   @Method(0x800e5914L)
   public void tick() {
     super.tick();
+    if(encounterToastTicks > 0) {
+      encounterToastTicks--;
+    }
 
     this.analogMagnitudeRead = false;
     this.scriptFacePointWasFromPlayerMovement = false;
@@ -4526,9 +4707,14 @@ public class SMap extends EngineState<SMap> {
   @ScriptParam(direction = ScriptParam.Direction.IN, type = ScriptParam.Type.FLOAT, name = "y", description = "The camera Y offset")
   @Method(0x800e6904L)
   private FlowControl scriptSetCameraOffset(final RunningScript<?> script) {
-    final float x = script.params_20[0].getFloat();
-    final float y = script.params_20[1].getFloat();
+    float x = script.params_20[0].getFloat();
+    float y = script.params_20[1].getFloat();
     final int mode = this.scriptSetOffsetMode_800f7e50;
+
+    if(boatRockingDisabled && mode == 0 && Math.abs(x) <= 8.0f && Math.abs(y) <= 8.0f) {
+      x = applyBoatRockingOffset(x, true);
+      y = applyBoatRockingOffset(y, true);
+    }
 
     if(mode == 1 || mode == 2) {
       //LAB_800e695c

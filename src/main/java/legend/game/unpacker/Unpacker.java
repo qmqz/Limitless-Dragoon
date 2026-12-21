@@ -131,8 +131,8 @@ public final class Unpacker {
     replacements.add(new Replacement("Replace Chester texture", Unpacker::drgn21_260_textures_4_chesterTextureReplacementPatcher));
   }
 
-  private static Consumer<String> statusListener = status -> { };
-  private static boolean shouldStop;
+  private static volatile Consumer<String> statusListener = status -> { };
+  private static volatile boolean shouldStop;
 
   public static void stop() {
     shouldStop = true;
@@ -143,6 +143,11 @@ public final class Unpacker {
   }
 
   public static void unpack() throws UnpackerException {
+    unpack(true);
+  }
+
+  private static void unpack(final boolean allowOomRetry) throws UnpackerException {
+    boolean retryLowMemory = false;
     try {
       Files.createDirectories(ROOT);
       Files.createDirectories(Path.of("./isos"));
@@ -319,14 +324,22 @@ public final class Unpacker {
       statusListener.accept("");
       LOGGER.info("Files unpacked in %fs", (System.nanoTime() - start) / 1_000_000_000.0f);
     } catch(final OutOfMemoryError e) {
-      LOGGER.info("Ran out of memory while unpacking, switching to low memory unpacker. Please restart the game.");
-      statusListener.accept(I18n.translate("unpacker.low_memory"));
+      if(allowOomRetry && !Config.lowMemoryUnpacker()) {
+        LOGGER.warn("Ran out of memory while unpacking; enabling low memory unpacker and retrying once.", e);
+        statusListener.accept(I18n.translate("unpacker.low_memory"));
 
-      Config.enableLowMemoryUnpacker();
-      try {
-        Config.save();
-      } catch(final IOException ex) {
-        throw new RuntimeException("Failed to switch to low memory unpacker", ex);
+        Config.enableLowMemoryUnpacker();
+        try {
+          Config.save();
+        } catch(final IOException ex) {
+          throw new UnpackerException("Failed to switch to low memory unpacker", ex);
+        }
+
+        retryLowMemory = true;
+      } else {
+        LOGGER.error("Ran out of memory while unpacking (lowMemoryUnpacker=%s)", Config.lowMemoryUnpacker(), e);
+        statusListener.accept(I18n.translate("unpacker.low_memory"));
+        throw new UnpackerException("Out of memory while unpacking", e);
       }
     } catch(final UnpackerException e) {
       throw e;
@@ -334,6 +347,11 @@ public final class Unpacker {
       throw new UnpackerException(e);
     } finally {
       FileBackedFileData.closeAll();
+    }
+
+    if(retryLowMemory) {
+      System.gc();
+      unpack(false);
     }
   }
 
@@ -501,7 +519,13 @@ public final class Unpacker {
 
     int sectorOffset = 0;
 
-    while(sectorData[sectorOffset] != 0) {
+    while(sectorOffset < sectorData.length && sectorData[sectorOffset] != 0) {
+      final int nextOffset = advanceDirectoryEntryOffset(sectorOffset, sectorData[sectorOffset], sectorData.length);
+      if(nextOffset == -1) {
+        LOGGER.warn("Stopping ISO directory traversal in %s at offset %d due to invalid entryLength=%d", source.name(), sectorOffset, sectorData[sectorOffset] & 0xff);
+        break;
+      }
+
       final DirectoryEntry directory = DirectoryEntry.fromArray(source.reader(), sectorData, sectorOffset);
 
       if(!".".equals(directory.name()) && !"..".equals(directory.name())) {
@@ -512,8 +536,21 @@ public final class Unpacker {
         }
       }
 
-      sectorOffset += directory.entryLength();
+      sectorOffset = nextOffset;
     }
+  }
+
+  /**
+   * Computes the next ISO-9660 directory entry offset, returning {@code -1} if {@code rawEntryLength}
+   * is zero or extends past {@code sectorLength} (preventing infinite loops on corrupt sectors).
+   */
+  public static int advanceDirectoryEntryOffset(final int sectorOffset, final int rawEntryLength, final int sectorLength) {
+    final int entryLength = rawEntryLength & 0xff;
+    if(entryLength == 0 || sectorOffset < 0 || sectorOffset >= sectorLength || entryLength > sectorLength - sectorOffset) {
+      return -1;
+    }
+
+    return sectorOffset + entryLength;
   }
 
   private static void populateInitialFileTree(final DirectoryEntry root, final String path, final PathNode parent, final Queue<PathNode> transformationQueue) throws IOException {
@@ -576,7 +613,9 @@ public final class Unpacker {
 
       if(discriminator.matches(node, flags)) {
 //        LOGGER.info("Running %s on %s", entry.name, node.fullPath);
-        node.parent.children.remove(node.pathSegment);
+        if(node.parent != null) {
+          node.parent.children.remove(node.pathSegment);
+        }
         transformer.transform(node, transformations, flags);
         break;
       }
@@ -660,7 +699,10 @@ public final class Unpacker {
 
     int i = 0;
     for(final FileData entry : archive) {
-      transformations.addChild(node, Integer.toString(i), entry).flags.add("DEFF");
+      final PathNode child = transformations.addChild(node, Integer.toString(i), entry);
+      synchronized(child.flags) {
+        child.flags.add("DEFF");
+      }
       i++;
     }
   }
@@ -933,7 +975,7 @@ public final class Unpacker {
   private static void enemyAndItemScriptDamageCapPatcher(final PathNode node, final Transformations transformations, final Set<String> flags) {
     flags.add(node.fullPath);
 
-    for(int i = 0; i < node.data.size(); i += 4) {
+    for(int i = 0; i + 0x14 <= node.data.size(); i += 4) {
       if(node.data.readUShort(i) == 9999 && node.data.readUShort(i + 0x10) == 9999) {
         node.data.writeInt(i, 999999999);
         node.data.writeInt(i + 0x10, 999999999);
@@ -1124,12 +1166,16 @@ public final class Unpacker {
 
   private static void monsterSfxTransformer(final PathNode node, final Transformations transformations, final Set<String> flags) {
     final int slash = node.fullPath.indexOf('/', 16);
+    if(slash <= 15 || slash >= node.fullPath.length() - 1) {
+      return;
+    }
+
     final int fileId = Integer.parseInt(node.fullPath, 15, slash, 10);
     final int index = Integer.parseInt(node.fullPath, slash + 1, node.fullPath.length(), 10);
 
     final int[] monsters = battleAssetIdentifierSfx(fileId - 778);
 
-    if(monsters != null && index < monsters.length && monsters[index] != -1) {
+    if(monsters != null && index >= 0 && index < monsters.length && monsters[index] != -1) {
       transformations.addNode("monsters/" + monsters[index] + "/sounds/", node.data);
     }
   }
@@ -1146,12 +1192,16 @@ public final class Unpacker {
 
   private static void monsterTextureTransformer(final PathNode node, final Transformations transformations, final Set<String> flags) {
     final int slash = node.fullPath.indexOf('/', 16);
+    if(slash <= 15 || slash >= node.fullPath.length() - 1) {
+      return;
+    }
+
     final int fileId = Integer.parseInt(node.fullPath, 15, slash, 10);
     final int index = Integer.parseInt(node.fullPath, slash + 1, node.fullPath.length(), 10);
 
     final int[] monsters = battleAssetIdentifier(fileId - 2625);
 
-    if(monsters != null && index < monsters.length && monsters[index] != -1) {
+    if(monsters != null && index >= 0 && index < monsters.length && monsters[index] != -1) {
       transformations.addNode("monsters/" + monsters[index] + "/textures/combat", node.data);
     }
   }
@@ -1307,6 +1357,9 @@ public final class Unpacker {
       case 434 -> new int[] {371};
       case 435 -> new int[] {373, 374};
       case 436 -> new int[] {375};
+      // #1232 audit: encounter 437 spawns monster IDs 378 (Michael) and 380 (Michael core) only;
+      // monster 379 (Michael arm) has zeroed stats and shares no verified retail subfile slot in DRGN0.BIN/3062.
+      // Do not insert 379 before index 1 without verifying retail ISO subfiles or 380's mapping would shift.
       case 437 -> new int[] {378, 380};
       case 438 -> new int[] {376, 377, 381};
       case 439 -> new int[] {382};
@@ -1395,17 +1448,34 @@ public final class Unpacker {
     XaTranscoder.transform(node, transformations);
   }
 
-  private static FileData getTimSize(final FileData data) {
+  public static FileData getTimSize(final FileData data) {
+    if(data.size() < 0x0c) {
+      throw new IllegalArgumentException("TIM data too small: " + data.size() + " bytes");
+    }
+
     final int flags = data.readInt(0x4);
     final int imageAddr;
 
-    if((flags & 0b1000) == 0) { // No CLUT
-      imageAddr = 0x14;
-    } else { // Has CLUT
-      imageAddr = 0x8 + data.readInt(0x8);
+    if((flags & 0b1000) == 0) { // No CLUT: image block header begins immediately at 0x08
+      imageAddr = 0x8;
+    } else { // Has CLUT: 0x08 holds the 32-bit CLUT block size (including its 4-byte length field)
+      final int clutSize = data.readInt(0x8);
+      if(clutSize < 0x0c || clutSize > data.size() - 0x0c) {
+        throw new IllegalArgumentException("Invalid TIM CLUT block size: " + clutSize + " (total=" + data.size() + ')');
+      }
+      imageAddr = 0x8 + clutSize;
     }
 
-    return data.slice(0x0, imageAddr + data.readUShort(imageAddr));
+    if(imageAddr > data.size() - 0x0c) {
+      throw new IllegalArgumentException("TIM image block header out of bounds at offset " + imageAddr + " (total=" + data.size() + ')');
+    }
+
+    final int imageSize = data.readInt(imageAddr);
+    if(imageSize < 0x0c || imageSize > data.size() - imageAddr) {
+      throw new IllegalArgumentException("Invalid TIM image block size: " + imageSize + " at offset " + imageAddr + " (total=" + data.size() + ')');
+    }
+
+    return data.slice(0x0, imageAddr + imageSize);
   }
 
   private static void writeFile(final PathNode node) {
@@ -1432,20 +1502,25 @@ public final class Unpacker {
   }
 
   public static byte[] decompress(final FileData archive) {
+    if(archive.size() < 0x0c) {
+      throw new RuntimeException("BPE segment too small: " + archive.size() + " bytes");
+    }
+
     // Check BPE header - this check is in the BPE block method but not the main EXE method
     if(archive.readInt(0x4) != 0x1a455042) {
       throw new RuntimeException("Attempted to decompress non-BPE segment");
     }
 
-//    LOGGER.info("Decompressing BPE segment");
+    final int declaredSize = archive.readInt(0);
+    if(declaredSize < 0) {
+      throw new RuntimeException("Invalid negative BPE decompressed size: " + declaredSize);
+    }
 
-    final byte[] dest = new byte[archive.readInt(0)];
-
-    final Deque<Byte> unresolved_byte_list = new LinkedList<>();
+    final byte[] dest = new byte[declaredSize];
+    final byte[] stack = new byte[512];
     final byte[] dict_leftch = new byte[0x100];
     final byte[] dict_rightch = new byte[0x100];
 
-    int totalSize = 0;
     int archiveOffset = 0x8;
     int destinationOffset = 0;
 
@@ -1456,12 +1531,10 @@ public final class Unpacker {
     archiveOffset += 4;
 
     while(bytes_remaining_in_block != 0) {
-      if(bytes_remaining_in_block > 0x800) {
+      if(bytes_remaining_in_block < 0 || bytes_remaining_in_block > 0x800) {
         LOGGER.error("Decompress: 0x%08x at offset 0x%08x is an invalid block size", bytes_remaining_in_block, archiveOffset - 4);
         throw new RuntimeException("Decompression error");
       }
-
-      totalSize += bytes_remaining_in_block;
 
       // Build the initial dictionary/lookup table. The left-character dict
       // is filled so that each key contains itself as a value, while the
@@ -1474,13 +1547,16 @@ public final class Unpacker {
       // Build adaptive dictionary.
       int key = 0;
       while(key < 0x100) {
+        if(archiveOffset >= archive.size()) {
+          throw new RuntimeException("Unexpected end of BPE stream while reading dictionary at offset 0x%08x".formatted(archiveOffset));
+        }
+
         // Dictionary is 256 bytes long. Loop until all keys filled.
         // If byte_pairs_to_read is >= 0x80, then only the next byte will
         // be read into the dictionary, placed at the index value calculated
         // using the below formula. Otherwise, the byte indicates how many
         // sequential bytes to read into the dictionary.
-        int byte_pairs_to_read = archive.readUByte(archiveOffset);
-        archiveOffset++;
+        int byte_pairs_to_read = archive.readUByte(archiveOffset++);
 
         if(byte_pairs_to_read >= 0x80) {
           key = key - 0x7f + byte_pairs_to_read;
@@ -1493,14 +1569,22 @@ public final class Unpacker {
         // read the next character and add it to the same key in the
         // rightch dict before incrementing key and continuing.
         if(key < 0x100) {
-          // Check that dictionary length not exceeded.
           for(int i = 0; i < byte_pairs_to_read + 1; i++) {
-            dict_leftch[key] = archive.readByte(archiveOffset);
-            archiveOffset++;
+            if(key >= 0x100) {
+              throw new RuntimeException("Decompression dictionary overflow at offset 0x%08x".formatted(archiveOffset));
+            }
+            if(archiveOffset >= archive.size()) {
+              throw new RuntimeException("Unexpected end of BPE stream while reading dictionary left byte at offset 0x%08x".formatted(archiveOffset));
+            }
 
-            if((dict_leftch[key] & 0xff) != key) {
-              dict_rightch[key] = archive.readByte(archiveOffset);
-              archiveOffset++;
+            final byte left = archive.readByte(archiveOffset++);
+            dict_leftch[key] = left;
+
+            if((left & 0xff) != key) {
+              if(archiveOffset >= archive.size()) {
+                throw new RuntimeException("Unexpected end of BPE stream while reading dictionary right byte at offset 0x%08x".formatted(archiveOffset));
+              }
+              dict_rightch[key] = archive.readByte(archiveOffset++);
             }
 
             key++;
@@ -1508,41 +1592,48 @@ public final class Unpacker {
         }
       }
 
-      // Decompress block
-      // On each pass, read one byte and add it to a list of unresolved bytes.
+      // Decompress block using a primitive byte[512] stack (no Byte boxing).
       while(bytes_remaining_in_block > 0) {
-        unresolved_byte_list.clear();
-        unresolved_byte_list.push(archive.readByte(archiveOffset));
-        archiveOffset++;
+        if(archiveOffset >= archive.size()) {
+          throw new RuntimeException("Unexpected end of BPE stream while reading block data at offset 0x%08x".formatted(archiveOffset));
+        }
 
-        // Pop the first item in the list of unresolved bytes. If the
-        // byte key == value in dict_leftch, append it to the list of
-        // decompressed bytes. If the byte key !=value in dict_leftch,
-        // insert the leftch followed by rightch to the unresolved byte
-        // list. Loop until the unresolved byte list is empty.
-        while(!unresolved_byte_list.isEmpty()) {
-          final byte compressed_byte = unresolved_byte_list.pop();
-          if(compressed_byte == dict_leftch[compressed_byte & 0xff]) {
-            dest[destinationOffset] = compressed_byte;
-            destinationOffset++;
+        int sp = 0;
+        stack[sp++] = archive.readByte(archiveOffset++);
+
+        while(sp > 0) {
+          final byte compressedByte = stack[--sp];
+          final int dictIndex = compressedByte & 0xff;
+          final byte left = dict_leftch[dictIndex];
+
+          if(compressedByte == left) {
+            if(bytes_remaining_in_block <= 0 || destinationOffset >= dest.length) {
+              throw new RuntimeException("Decompression output exceeded declared block or destination size");
+            }
+            dest[destinationOffset++] = compressedByte;
             bytes_remaining_in_block--;
           } else {
-            unresolved_byte_list.push(dict_rightch[compressed_byte & 0xff]);
-            unresolved_byte_list.push(dict_leftch[compressed_byte & 0xff]);
+            if(sp + 2 > stack.length) {
+              throw new RuntimeException("Decompression stack overflow (corrupt or cyclic BPE dictionary)");
+            }
+            stack[sp++] = dict_rightch[dictIndex];
+            stack[sp++] = left;
           }
         }
       }
 
-      if(archiveOffset % 4 != 0) {
-        // Word - align the pointer.
-        archiveOffset = archiveOffset + 4 - archiveOffset % 4;
+      if((archiveOffset & 3) != 0) {
+        // Word-align the pointer.
+        archiveOffset = (archiveOffset + 3) & ~3;
+      }
+
+      if(archiveOffset + 4 > archive.size()) {
+        throw new RuntimeException("Unexpected end of BPE stream while reading next block header at offset 0x%08x".formatted(archiveOffset));
       }
 
       bytes_remaining_in_block = archive.readInt(archiveOffset);
       archiveOffset += 4;
     }
-
-//    LOGGER.info("Archive size: %d, decompressed size: %d", archiveOffset, totalSize);
 
     return dest;
   }

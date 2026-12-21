@@ -1,13 +1,60 @@
 package legend.game.combat;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import legend.core.GameEngine;
 import legend.game.combat.types.EnemyRewards08;
 import legend.game.combat.types.MonsterStats1c;
+import legend.game.inventory.InventoryEntry;
 import legend.game.inventory.ItemStack;
 import legend.lodmod.LodEquipment;
 import legend.lodmod.LodItems;
+import legend.lodmod.LodMod;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.legendofdragoon.modloader.registries.RegistryId;
+
+import javax.annotation.Nullable;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 public final class Monsters {
+  private static final Logger LOGGER = LogManager.getFormatterLogger(Monsters.class);
+
+  private static final Map<Integer, String> NAME_OVERRIDES = new ConcurrentHashMap<>();
+  private static final Map<Integer, MonsterStats1c> STATS_OVERRIDES = new ConcurrentHashMap<>();
+  private static final Map<Integer, EnemyRewards08> REWARDS_OVERRIDES = new ConcurrentHashMap<>();
+
   private Monsters() { }
+
+  public record MonsterDefinition(
+    int id,
+    @Nullable String name,
+    @Nullable MonsterStats1c stats,
+    @Nullable EnemyRewards08 rewards
+  ) {
+    public MonsterDefinition {
+      if(id < 0) {
+        throw new IllegalArgumentException("Monster ID must be non-negative: " + id);
+      }
+    }
+  }
 
   public static final String[] monsterNames_80112068 = {
     "Mantis",
@@ -1329,4 +1376,257 @@ public final class Monsters {
     new EnemyRewards08(0, 0, 0, null, 0),
     new EnemyRewards08(0, 0, 0, null, 0),
   };
+
+  /**
+   * Registers or patches a monster definition in the runtime overlay registry without mutating retail arrays.
+   */
+  public static void registerMonster(final MonsterDefinition definition) {
+    Objects.requireNonNull(definition, "definition must not be null");
+    if(definition.name() != null) {
+      NAME_OVERRIDES.put(definition.id(), definition.name());
+    }
+    if(definition.stats() != null) {
+      STATS_OVERRIDES.put(definition.id(), definition.stats());
+    }
+    if(definition.rewards() != null) {
+      REWARDS_OVERRIDES.put(definition.id(), definition.rewards());
+    }
+  }
+
+  public static void clearOverlays() {
+    NAME_OVERRIDES.clear();
+    STATS_OVERRIDES.clear();
+    REWARDS_OVERRIDES.clear();
+  }
+
+  public static int getOverlayCount() {
+    final Set<Integer> ids = new HashSet<>(NAME_OVERRIDES.keySet());
+    ids.addAll(STATS_OVERRIDES.keySet());
+    ids.addAll(REWARDS_OVERRIDES.keySet());
+    return ids.size();
+  }
+
+  public static String getName(final int monsterId) {
+    final String override = NAME_OVERRIDES.get(monsterId);
+    if(override != null) {
+      return override;
+    }
+
+    if(monsterId >= 0 && monsterId < monsterNames_80112068.length) {
+      return monsterNames_80112068[monsterId];
+    }
+
+    return "";
+  }
+
+  @Nullable
+  public static MonsterStats1c getStats(final int monsterId) {
+    final MonsterStats1c override = STATS_OVERRIDES.get(monsterId);
+    if(override != null) {
+      return override;
+    }
+
+    if(monsterId >= 0 && monsterId < monsterStats_8010ba98.length) {
+      return monsterStats_8010ba98[monsterId];
+    }
+
+    return null;
+  }
+
+  @Nullable
+  public static EnemyRewards08 getRewards(final int monsterId) {
+    final EnemyRewards08 override = REWARDS_OVERRIDES.get(monsterId);
+    if(override != null) {
+      return override;
+    }
+
+    if(monsterId >= 0 && monsterId < enemyRewards_80112868.length) {
+      return enemyRewards_80112868[monsterId];
+    }
+
+    return null;
+  }
+
+  /**
+   * Parses a JSON object or array of monster overlay definitions without mutating retail tables.
+   */
+  public static List<MonsterDefinition> parseMonstersJson(final String json, final String sourceName) {
+    Objects.requireNonNull(json, "json must not be null");
+    return parseMonstersElement(JsonParser.parseString(json), sourceName);
+  }
+
+  public static int loadOverlaysFromJson(final String json, final String sourceName) {
+    final List<MonsterDefinition> parsed = parseMonstersJson(json, sourceName);
+    for(final MonsterDefinition definition : parsed) {
+      registerMonster(definition);
+    }
+    return parsed.size();
+  }
+
+  public static int loadOverlaysFromStream(final InputStream stream, final String sourceName) throws IOException {
+    Objects.requireNonNull(stream, "stream must not be null");
+    try(final Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+      final List<MonsterDefinition> parsed = parseMonstersElement(JsonParser.parseReader(reader), sourceName);
+      for(final MonsterDefinition definition : parsed) {
+        registerMonster(definition);
+      }
+      return parsed.size();
+    }
+  }
+
+  public static int loadOverlaysFromDirectory(final Path monstersDir) {
+    if(monstersDir == null || !Files.isDirectory(monstersDir)) {
+      return 0;
+    }
+
+    int loaded = 0;
+    try(final Stream<Path> paths = Files.walk(monstersDir)) {
+      final List<Path> jsonFiles = paths
+        .filter(path -> Files.isRegularFile(path) && path.getFileName().toString().endsWith(".json"))
+        .sorted(Comparator.comparing(Path::toString))
+        .toList();
+
+      for(final Path file : jsonFiles) {
+        try(final InputStream in = Files.newInputStream(file)) {
+          loaded += loadOverlaysFromStream(in, file.toString());
+        } catch(final Exception e) {
+          LOGGER.error("Failed to load monster overlay %s", file, e);
+        }
+      }
+    } catch(final IOException e) {
+      LOGGER.error("Failed to scan monster overlay directory %s", monstersDir, e);
+    }
+
+    return loaded;
+  }
+
+  /**
+   * Loads declarative monster overlays from {@code modsRoot/&lt;mod&gt;/data/monsters/*.json}.
+   */
+  public static int loadModOverlays(final Path modsRoot) {
+    if(modsRoot == null || !Files.isDirectory(modsRoot)) {
+      return 0;
+    }
+
+    int loaded = 0;
+    try(final Stream<Path> modDirs = Files.list(modsRoot)) {
+      final List<Path> sortedMods = modDirs
+        .filter(Files::isDirectory)
+        .sorted(Comparator.comparing(Path::toString))
+        .toList();
+
+      for(final Path modDir : sortedMods) {
+        loaded += loadOverlaysFromDirectory(modDir.resolve("data").resolve("monsters"));
+      }
+    } catch(final IOException e) {
+      LOGGER.error("Failed to scan mod directories under %s for monster overlays", modsRoot, e);
+    }
+
+    return loaded;
+  }
+
+  private static List<MonsterDefinition> parseMonstersElement(final JsonElement root, final String sourceName) {
+    final List<MonsterDefinition> results = new ArrayList<>();
+    if(root.isJsonArray()) {
+      for(final JsonElement elem : root.getAsJsonArray()) {
+        results.add(parseMonsterObject(elem.getAsJsonObject(), sourceName));
+      }
+    } else if(root.isJsonObject()) {
+      results.add(parseMonsterObject(root.getAsJsonObject(), sourceName));
+    } else {
+      throw new IllegalArgumentException("Expected JSON object or array in " + sourceName);
+    }
+    return results;
+  }
+
+  private static MonsterDefinition parseMonsterObject(final JsonObject obj, final String sourceName) {
+    if(!obj.has("id") || obj.get("id").isJsonNull()) {
+      throw new IllegalArgumentException("Monster definition missing required 'id' field in " + sourceName);
+    }
+
+    final int id = obj.get("id").getAsInt();
+    final String name = obj.has("name") && !obj.get("name").isJsonNull() ? obj.get("name").getAsString() : null;
+
+    MonsterStats1c stats = null;
+    if(obj.has("stats") && obj.get("stats").isJsonObject()) {
+      stats = patchStats(getStats(id), obj.getAsJsonObject("stats"));
+    }
+
+    EnemyRewards08 rewards = null;
+    if(obj.has("rewards") && obj.get("rewards").isJsonObject()) {
+      rewards = patchRewards(getRewards(id), obj.getAsJsonObject("rewards"));
+    }
+
+    return new MonsterDefinition(id, name, stats, rewards);
+  }
+
+  private static MonsterStats1c patchStats(@Nullable final MonsterStats1c base, final JsonObject patch) {
+    return new MonsterStats1c(
+      readInt(patch, "hp", base != null ? base.hp_00 : 1),
+      readInt(patch, "mp", base != null ? base.mp_02 : 0),
+      readInt(patch, "attack", base != null ? base.attack_04 : 0),
+      readInt(patch, "magicAttack", base != null ? base.magicAttack_06 : 0),
+      readInt(patch, "speed", base != null ? base.speed_08 : 50),
+      readInt(patch, "defence", base != null ? base.defence_09 : 1),
+      readInt(patch, "magicDefence", base != null ? base.magicDefence_0a : 1),
+      readInt(patch, "attackAvoid", base != null ? base.attackAvoid_0b : 0),
+      readInt(patch, "magicAvoid", base != null ? base.magicAvoid_0c : 0),
+      readInt(patch, "specialEffectFlag", base != null ? base.specialEffectFlag_0d : 0),
+      readInt(patch, "elementFlag", base != null ? base.elementFlag_0f : 0),
+      readInt(patch, "elementalImmunityFlag", base != null ? base.elementalImmunityFlag_10 : 0),
+      readInt(patch, "statusResistFlag", base != null ? base.statusResistFlag_11 : 0),
+      readInt(patch, "targetArrowX", base != null ? base.targetArrowX_12 : 0),
+      readInt(patch, "targetArrowY", base != null ? base.targetArrowY_13 : 0),
+      readInt(patch, "targetArrowZ", base != null ? base.targetArrowZ_14 : 0),
+      readInt(patch, "hitCounterFrameThreshold", base != null ? base.hitCounterFrameThreshold_15 : 0),
+      readInt(patch, "field16", readInt(patch, "_16", base != null ? base._16 : 0)),
+      readInt(patch, "field17", readInt(patch, "_17", base != null ? base._17 : 0)),
+      readInt(patch, "middleOffsetX", base != null ? base.middleOffsetX_18 : 0),
+      readInt(patch, "middleOffsetY", base != null ? base.middleOffsetY_19 : 0)
+    );
+  }
+
+  private static EnemyRewards08 patchRewards(@Nullable final EnemyRewards08 base, final JsonObject patch) {
+    Supplier<? extends InventoryEntry<?>> itemDrop = base != null ? base.itemDrop_05 : null;
+    if(patch.has("itemDropId")) {
+      if(patch.get("itemDropId").isJsonNull()) {
+        itemDrop = null;
+      } else {
+        final RegistryId itemId = parseRegistryId(patch.get("itemDropId").getAsString());
+        final Supplier<InventoryEntry<?>> resolvedDrop = () -> {
+          final var item = GameEngine.REGISTRIES.items.getEntry(itemId);
+          if(item != null) {
+            return new ItemStack(item.get());
+          }
+          final var equipment = GameEngine.REGISTRIES.equipment.getEntry(itemId);
+          if(equipment != null) {
+            return equipment.get();
+          }
+          LOGGER.warn("Unknown monster drop registry ID %s", itemId);
+          return null;
+        };
+        itemDrop = resolvedDrop;
+      }
+    }
+
+    return new EnemyRewards08(
+      readInt(patch, "xp", base != null ? base.xp_00 : 0),
+      readInt(patch, "gold", base != null ? base.gold_02 : 0),
+      readInt(patch, "itemChance", base != null ? base.itemChance_04 : 0),
+      itemDrop,
+      readInt(patch, "field06", readInt(patch, "_06", base != null ? base._06 : 0))
+    );
+  }
+
+  private static RegistryId parseRegistryId(final String raw) {
+    final int colon = raw.indexOf(':');
+    if(colon >= 0) {
+      return new RegistryId(raw.substring(0, colon), raw.substring(colon + 1));
+    }
+    return new RegistryId(LodMod.MOD_ID, raw);
+  }
+
+  private static int readInt(final JsonObject obj, final String key, final int fallback) {
+    return obj.has(key) && !obj.get(key).isJsonNull() ? obj.get(key).getAsInt() : fallback;
+  }
 }

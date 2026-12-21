@@ -9,10 +9,17 @@ import org.legendofdragoon.modloader.registries.RegistryDelegate;
 import org.legendofdragoon.modloader.registries.RegistryEntry;
 import org.legendofdragoon.modloader.registries.RegistryId;
 
+import java.util.Optional;
+import javax.annotation.Nullable;
+
 import static legend.core.GameEngine.REGISTRIES;
 
 public abstract class Element extends RegistryEntry implements ScriptReadable {
-  /** TODO figure out a way to remove this, mods will add elements with conflicting flags */
+  /**
+   * Legacy 32-bit element bitflag retained only for backward compatibility with retail data.
+   * New/modded elements should use {@link #Element(Vector3f)}, {@link #fromRegistryId(RegistryId)},
+   * and {@link ElementSet} instead so elements never collide in a 32-bit mask.
+   */
   @Deprecated
   public final int flag;
 
@@ -33,6 +40,40 @@ public abstract class Element extends RegistryEntry implements ScriptReadable {
     }
 
     throw new IllegalArgumentException("Unknown element %x".formatted(flag));
+  }
+
+  /**
+   * Registry-safe element lookup that avoids colliding 32-bit bitflags.
+   */
+  public static RegistryDelegate<Element> fromRegistryId(@Nullable final RegistryId id) {
+    if(id == null) {
+      return LodMod.NO_ELEMENT;
+    }
+
+    final RegistryDelegate<Element> element = REGISTRIES.elements.getEntry(id);
+    if(element == null) {
+      throw new IllegalArgumentException("Unknown element registry ID: " + id);
+    }
+
+    return element;
+  }
+
+  /**
+   * Non-throwing registry-safe element lookup.
+   */
+  public static Optional<RegistryDelegate<Element>> findByRegistryId(@Nullable final RegistryId id) {
+    if(id == null) {
+      return Optional.empty();
+    }
+
+    return Optional.ofNullable(REGISTRIES.elements.getEntry(id));
+  }
+
+  /**
+   * Preferred constructor for modded/custom elements that do not use legacy bitflags.
+   */
+  protected Element(final Vector3f colour) {
+    this(0, colour);
   }
 
   public Element(final int flag, final Vector3f colour) {

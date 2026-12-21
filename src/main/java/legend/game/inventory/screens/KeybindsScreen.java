@@ -32,14 +32,59 @@ import static legend.game.FullScreenEffects.startFadeEffect;
 import static legend.game.Menus.deallocateRenderables;
 import static legend.game.SItem.menuStack;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_BACK;
+import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_FILTER;
 import static legend.game.modding.coremod.CoreMod.CONTROLLER_KEYBINDS_CONFIG;
 import static legend.game.sound.Audio.playMenuSound;
 
 public class KeybindsScreen extends VerticalLayoutScreen {
+  /** Binding tab/filter sections for separating keyboard and controller bindings (Upstream #2810). */
+  public enum BindingSection {
+    ALL,
+    KEYBOARD,
+    CONTROLLER,
+  }
+
+  private record BindingRow(InputAction action, Control control) { }
+
   private final Runnable unload;
   private final ConfigCollection config;
   private final ConfigCollection originalBindings;
   private final byte[] openingBindings;
+  private final List<BindingRow> bindingRows = new ArrayList<>();
+  private final Button allTab;
+  private final Button keyboardTab;
+  private final Button controllerTab;
+  private BindingSection activeSection = BindingSection.ALL;
+
+  public static boolean isKeyboardActivation(final InputActivation activation) {
+    return activation instanceof KeyInputActivation || activation instanceof ScancodeInputActivation;
+  }
+
+  public static boolean isControllerActivation(final InputActivation activation) {
+    return activation instanceof ButtonInputActivation || activation instanceof AxisInputActivation;
+  }
+
+  public static boolean matchesSection(final InputActivation activation, final BindingSection section) {
+    if(activation == null || section == null || section == BindingSection.ALL) {
+      return activation != null;
+    }
+
+    return switch(section) {
+      case ALL -> true;
+      case KEYBOARD -> isKeyboardActivation(activation);
+      case CONTROLLER -> isControllerActivation(activation);
+    };
+  }
+
+  public static List<InputActivation> filterActivations(final List<InputActivation> activations, final BindingSection section) {
+    final List<InputActivation> filtered = new ArrayList<>();
+    for(final InputActivation activation : activations) {
+      if(matchesSection(activation, section)) {
+        filtered.add(activation);
+      }
+    }
+    return filtered;
+  }
 
   public KeybindsScreen(final ConfigCollection config, final Runnable unload) {
     deallocateRenderables(0xff);
@@ -59,6 +104,10 @@ public class KeybindsScreen extends VerticalLayoutScreen {
     this.openingBindings = snapshotBindings();
     this.addControl(new Background());
 
+    this.allTab = this.createSectionTab("All", 32, BindingSection.ALL);
+    this.keyboardTab = this.createSectionTab("Keyboard", 104, BindingSection.KEYBOARD);
+    this.controllerTab = this.createSectionTab("Controller", 176, BindingSection.CONTROLLER);
+
     final List<InputAction> actions = new ArrayList<>();
 
     for(final RegistryId actionId : REGISTRIES.inputActions) {
@@ -73,7 +122,7 @@ public class KeybindsScreen extends VerticalLayoutScreen {
 
         if(action.canBeEdited) {
           final Button button = new Button(new RawText(this.actionToString(action)));
-          button.onPressed(() -> menuStack.pushScreen(new KeybindScreen(action, this::actionToString, (result, activations) -> {
+          button.onPressed(() -> menuStack.pushScreen(new KeybindScreen(action, activations -> this.actionToString(activations, BindingSection.ALL), (result, activations) -> {
             if(result == MessageBoxResult.YES) {
               InputBindings.overwriteBindings(action, activations);
               button.setText(new RawText(this.actionToString(action)));
@@ -87,9 +136,47 @@ public class KeybindsScreen extends VerticalLayoutScreen {
           control = label;
         }
 
+        this.bindingRows.add(new BindingRow(action, control));
         this.addRow(new I18nText(action.getTranslationKey()), control);
       }
     }
+
+    this.addHotkey(new RawText("Section"), INPUT_ACTION_MENU_FILTER, this::cycleSection);
+    this.updateSectionTabLabels();
+  }
+
+  private Button createSectionTab(final String label, final int x, final BindingSection section) {
+    final Button button = this.addControl(new Button(new RawText(label)));
+    button.setScale(0.66f);
+    button.setSize(68, 12);
+    button.setPos(x, 12);
+    button.onPressed(() -> this.setActiveSection(section));
+    return button;
+  }
+
+  private void setActiveSection(final BindingSection section) {
+    this.activeSection = section != null ? section : BindingSection.ALL;
+    this.updateSectionTabLabels();
+    for(final BindingRow row : this.bindingRows) {
+      final String text = this.actionToString(row.action());
+      if(row.control() instanceof final Button button) {
+        button.setText(new RawText(text));
+      } else if(row.control() instanceof final Label label) {
+        label.setText(new RawText(text));
+      }
+    }
+  }
+
+  private void cycleSection() {
+    final BindingSection[] sections = BindingSection.values();
+    this.setActiveSection(sections[(this.activeSection.ordinal() + 1) % sections.length]);
+    playMenuSound(1);
+  }
+
+  private void updateSectionTabLabels() {
+    this.allTab.setText(new RawText(this.activeSection == BindingSection.ALL ? "[All]" : "All"));
+    this.keyboardTab.setText(new RawText(this.activeSection == BindingSection.KEYBOARD ? "[Keyboard]" : "Keyboard"));
+    this.controllerTab.setText(new RawText(this.activeSection == BindingSection.CONTROLLER ? "[Controller]" : "Controller"));
   }
 
   private static byte[] snapshotBindings() {
@@ -100,15 +187,16 @@ public class KeybindsScreen extends VerticalLayoutScreen {
   }
 
   private String actionToString(final InputAction action) {
-    return this.actionToString(InputBindings.getActivationsForAction(action));
+    return this.actionToString(InputBindings.getActivationsForAction(action), this.activeSection);
   }
 
-  private String actionToString(final List<InputActivation> activations) {
+  private String actionToString(final List<InputActivation> activations, final BindingSection section) {
+    final List<InputActivation> filtered = filterActivations(activations, section);
     final List<String> text = new ArrayList<>();
 
-    activations.sort(Comparator.comparing(activation -> activation.getClass().getSimpleName()));
+    filtered.sort(Comparator.comparing(activation -> activation.getClass().getSimpleName()));
 
-    for(final InputActivation activation : activations) {
+    for(final InputActivation activation : filtered) {
       if(activation instanceof final KeyInputActivation key) {
         text.add(this.modsToString(key.mods) + PLATFORM.getKeyName(key.key));
       } else if(activation instanceof final ScancodeInputActivation scancode) {

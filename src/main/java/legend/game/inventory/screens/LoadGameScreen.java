@@ -17,6 +17,7 @@ import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
@@ -29,6 +30,7 @@ import static legend.game.Menus.deallocateRenderables;
 import static legend.game.SItem.UI_TEXT_CENTERED;
 import static legend.game.SItem.menuStack;
 import static legend.game.Text.renderText;
+import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_ADVANCED;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_BACK;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_DELETE;
 
@@ -110,8 +112,44 @@ public class LoadGameScreen extends MenuScreen {
       this.saveList.addEntry(save);
     }
 
+    this.addHotkey(new RawText("Rename"), INPUT_ACTION_MENU_ADVANCED, this::menuRename);
     this.addHotkey(new I18nText("lod_core.ui.load_game.delete"), INPUT_ACTION_MENU_DELETE, this::menuDelete);
     this.addHotkey(new I18nText("lod_core.ui.load_game.back"), INPUT_ACTION_MENU_BACK, this::menuEscape);
+  }
+
+  private void menuRename() {
+    if(this.closing) {
+      return;
+    }
+
+    final CompletableFuture<SavedGame> selectedSave = this.saveList.getSelected();
+    if(selectedSave == null || selectedSave.state() != Future.State.SUCCESS) {
+      playMenuSound(40);
+      return;
+    }
+
+    final SavedGame savedGame = selectedSave.resultNow();
+    if(savedGame == null) {
+      playMenuSound(40);
+      return;
+    }
+
+    playMenuSound(2);
+    menuStack.pushScreen(new InputBoxScreen(new RawText("Rename save:"), savedGame.saveName, (result, newName) -> {
+      if(result != MessageBoxResult.YES) {
+        return;
+      }
+
+      try {
+        SaveGameScreen.renameSaveFile(this.campaign.path, savedGame.fileName, newName);
+        this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen("Save renamed", MessageBoxType.ALERT, r -> { })));
+      } catch(final FileAlreadyExistsException e) {
+        this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.save_game.save_name_in_use"), MessageBoxType.ALERT, r -> { })));
+      } catch(final IllegalArgumentException | IOException e) {
+        LOGGER.error("Failed to rename save", e);
+        this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen("Failed to rename save", MessageBoxType.ALERT, r -> { })));
+      }
+    }));
   }
 
   private void onHighlight(@Nullable final CompletableFuture<SavedGame> save) {

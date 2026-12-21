@@ -7,9 +7,26 @@ import legend.game.unpacker.FileData;
 import static legend.core.GameEngine.GPU;
 
 public class Tim {
+  public static final int MAGIC = 0x10;
+  private static final int MIN_HEADER_SIZE = 0x14;
+  private static final int BLOCK_HEADER_SIZE = 0x0c;
+
   private final FileData data;
 
   public Tim(final FileData data) {
+    if(data == null) {
+      throw new IllegalArgumentException("TIM data must not be null");
+    }
+
+    if(data.size() < MIN_HEADER_SIZE) {
+      throw new IllegalArgumentException("TIM header too small: " + data.size() + " bytes (minimum " + MIN_HEADER_SIZE + ')');
+    }
+
+    final int magic = data.readInt(0x0);
+    if(magic != MAGIC) {
+      throw new IllegalArgumentException("Invalid TIM magic: 0x%08x (expected 0x%08x)".formatted(magic, MAGIC));
+    }
+
     this.data = data;
   }
 
@@ -19,7 +36,12 @@ public class Tim {
 
   public int getImageDataOffset() {
     if(this.hasClut()) {
-      return this.data.readUShort(0x8);
+      final int clutBlockSize = this.data.readInt(0x8);
+      if(clutBlockSize < BLOCK_HEADER_SIZE || clutBlockSize > this.data.size() - MIN_HEADER_SIZE) {
+        throw new IllegalStateException("Invalid TIM CLUT block size: " + clutBlockSize + " (total=" + this.data.size() + ')');
+      }
+
+      return clutBlockSize;
     }
 
     return 0;
@@ -54,7 +76,13 @@ public class Tim {
   }
 
   public FileData getClutData() {
-    return this.data.slice(this.getClutOffset(), this.data.readInt(0x8) - 0xc);
+    final int offset = this.getClutOffset();
+    final int clutBlockSize = this.data.readInt(0x8);
+    if(clutBlockSize < BLOCK_HEADER_SIZE || clutBlockSize > this.data.size() - 0x8) {
+      throw new IllegalStateException("Invalid TIM CLUT block size: " + clutBlockSize + " (total=" + this.data.size() + ')');
+    }
+
+    return this.data.slice(offset, clutBlockSize - BLOCK_HEADER_SIZE);
   }
 
   public Rect4i getImageRect() {
@@ -66,7 +94,13 @@ public class Tim {
   }
 
   public FileData getImageData() {
-    return this.data.slice(this.getImageOffset(), this.data.readInt(this.getImageDataOffset() + 0x8) - 0xc);
+    final int imageDataOffset = this.getImageDataOffset();
+    final int imageBlockSize = this.data.readInt(imageDataOffset + 0x8);
+    if(imageBlockSize < BLOCK_HEADER_SIZE || imageBlockSize > this.data.size() - (imageDataOffset + 0x8)) {
+      throw new IllegalStateException("Invalid TIM image block size: " + imageBlockSize + " at offset " + imageDataOffset + " (total=" + this.data.size() + ')');
+    }
+
+    return this.data.slice(imageDataOffset + 0x14, imageBlockSize - BLOCK_HEADER_SIZE);
   }
 
   public void uploadToGpu() {

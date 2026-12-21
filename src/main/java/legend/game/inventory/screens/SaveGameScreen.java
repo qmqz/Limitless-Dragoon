@@ -1,5 +1,6 @@
 package legend.game.inventory.screens;
 
+import legend.core.IoHelper;
 import legend.core.lang.I18nText;
 import legend.core.lang.RawText;
 import legend.game.i18n.I18n;
@@ -17,6 +18,11 @@ import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
@@ -31,6 +37,7 @@ import static legend.game.SItem.menuStack;
 import static legend.game.Scus94491BpeSegment_800b.campaignType;
 import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
 import static legend.game.Text.renderText;
+import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_ADVANCED;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_BACK;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_DELETE;
 import static legend.game.sound.Audio.playMenuSound;
@@ -113,8 +120,128 @@ public class SaveGameScreen extends MenuScreen {
       this.saveList.addEntry(save);
     }
 
+    this.addHotkey(new RawText("Rename"), INPUT_ACTION_MENU_ADVANCED, this::menuRename);
     this.addHotkey(new I18nText("lod_core.ui.save_game.delete"), INPUT_ACTION_MENU_DELETE, this::menuDelete);
     this.addHotkey(new I18nText("lod_core.ui.save_game.back"), INPUT_ACTION_MENU_BACK, this::menuEscape);
+  }
+
+  /**
+   * Safely slugifies a save display name into a single filesystem-safe stem (Upstream #2053).
+   * Rejects blank input and path traversal tokens.
+   */
+  public static String slugifySaveName(@Nullable final String rawName) {
+    if(rawName == null) {
+      throw new IllegalArgumentException("Save name must not be null");
+    }
+
+    final String trimmed = rawName.strip();
+    if(trimmed.isEmpty()) {
+      throw new IllegalArgumentException("Save name must not be blank");
+    }
+
+    if(trimmed.contains("..") || trimmed.indexOf('/') >= 0 || trimmed.indexOf('\\') >= 0 || trimmed.indexOf(':') >= 0 || trimmed.indexOf('\0') >= 0) {
+      throw new IllegalArgumentException("Save name contains invalid path characters: " + rawName);
+    }
+
+    String slug = IoHelper.slugName(trimmed)
+      .replaceAll("[^a-z0-9_]", "_")
+      .replaceAll("_+", "_")
+      .replaceAll("^_+|_+$", "");
+
+    if(slug.length() > 64) {
+      slug = slug.substring(0, 64).replaceAll("_+$", "");
+    }
+
+    if(slug.isEmpty()) {
+      throw new IllegalArgumentException("Save name has no valid filename characters: " + rawName);
+    }
+
+    return slug;
+  }
+
+  private static void validateSaveFileStem(final String fileName) {
+    if(fileName == null || fileName.isBlank()) {
+      throw new IllegalArgumentException("Save filename must not be blank");
+    }
+
+    if(fileName.contains("..") || fileName.indexOf('/') >= 0 || fileName.indexOf('\\') >= 0 || fileName.indexOf(':') >= 0 || fileName.indexOf('\0') >= 0) {
+      throw new IllegalArgumentException("Invalid save filename: " + fileName);
+    }
+  }
+
+  /**
+   * Atomically renames {@code <oldFileName>.dsav} inside {@code campaignDir} to {@code <slug>.dsav},
+   * refusing path traversal and collisions with another existing save (Upstream #2053).
+   */
+  public static Path renameSaveFile(final Path campaignDir, final String oldFileName, final String newDisplayName) throws IOException {
+    if(campaignDir == null) {
+      throw new IllegalArgumentException("Campaign directory must not be null");
+    }
+
+    validateSaveFileStem(oldFileName);
+    final String newSlug = slugifySaveName(newDisplayName);
+    final Path normalizedDir = campaignDir.toAbsolutePath().normalize();
+    final Path source = normalizedDir.resolve(oldFileName + ".dsav").normalize();
+    final Path target = normalizedDir.resolve(newSlug + ".dsav").normalize();
+
+    if(!normalizedDir.equals(source.getParent()) || !normalizedDir.equals(target.getParent())) {
+      throw new IllegalArgumentException("Save rename escapes campaign directory");
+    }
+
+    if(!Files.exists(source)) {
+      throw new IOException("Save file does not exist: " + source.getFileName());
+    }
+
+    if(!source.equals(target) && Files.exists(target)) {
+      throw new FileAlreadyExistsException(target.toString());
+    }
+
+    if(source.equals(target)) {
+      return target;
+    }
+
+    try {
+      Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+    } catch(final AtomicMoveNotSupportedException ignored) {
+      Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    return target;
+  }
+
+  private void menuRename() {
+    if(this.closing) {
+      return;
+    }
+
+    final CompletableFuture<SavedGame> selectedSave = this.saveList.getSelected();
+    if(selectedSave == null || selectedSave.state() != Future.State.SUCCESS) {
+      playMenuSound(40);
+      return;
+    }
+
+    final SavedGame savedGame = selectedSave.resultNow();
+    if(savedGame == null) {
+      playMenuSound(40);
+      return;
+    }
+
+    playMenuSound(2);
+    menuStack.pushScreen(new InputBoxScreen(new RawText("Rename save:"), savedGame.saveName, (result, newName) -> {
+      if(result != MessageBoxResult.YES) {
+        return;
+      }
+
+      try {
+        renameSaveFile(savedGame.campaign.path, savedGame.fileName, newName);
+        this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen("Save renamed", MessageBoxType.ALERT, r -> this.close())));
+      } catch(final FileAlreadyExistsException e) {
+        this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.save_game.save_name_in_use"), MessageBoxType.ALERT, r -> { })));
+      } catch(final IllegalArgumentException | IOException e) {
+        LOGGER.error("Failed to rename save", e);
+        this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen("Failed to rename save", MessageBoxType.ALERT, r -> { })));
+      }
+    }));
   }
 
   private void onHighlight(@Nullable final CompletableFuture<SavedGame> save) {

@@ -41,10 +41,6 @@ public class TmdObjTable1c {
     this.vert_top_00 = new Vector3f[this.n_vert_04];
     Arrays.setAll(this.vert_top_00, i -> verts.readSvec3_0(i * 0x8, new Vector3f()));
 
-    for(int i = 0; i < this.vert_top_00.length; i++) {
-      this.vert_top_00[i] = verts.readSvec3_0(i * 0x8, new Vector3f());
-    }
-
     this.normal_top_08 = new Vector3f[this.n_normal_0c];
     Arrays.setAll(this.normal_top_08, i -> normals.readSvec3_12(i * 0x8, new Vector3f()));
 
@@ -55,6 +51,9 @@ public class TmdObjTable1c {
       final int startOffset = primitivesOffset;
       final int header = primitives.readInt(primitivesOffset);
       final int count = header & 0xffff;
+      if(count == 0) {
+        throw new IllegalArgumentException("Invalid TMD primitive packet count 0 in " + name + " at offset " + primitivesOffset);
+      }
 
       final int packetSize = CtmdTransformer.primitivePacketSize(header);
       final byte[][] packetData = new byte[count][];

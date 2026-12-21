@@ -1,16 +1,27 @@
 package legend.lodmod;
 
 import legend.core.GameEngine;
+import legend.game.combat.EncounterLoader;
 import legend.game.combat.encounters.ArenaEncounter;
 import legend.game.combat.encounters.Encounter;
 import legend.game.combat.encounters.EncounterRegistryEvent;
 import legend.game.combat.encounters.MelbuEncounter;
 import legend.game.combat.encounters.PhasedEncounter;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.joml.Vector3f;
 import org.legendofdragoon.modloader.registries.Registrar;
 import org.legendofdragoon.modloader.registries.RegistryDelegate;
+import org.legendofdragoon.modloader.registries.RegistryId;
+
+import javax.annotation.Nullable;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Path;
 
 public final class LodEncounters {
+  private static final Logger LOGGER = LogManager.getFormatterLogger(LodEncounters.class);
+
   private LodEncounters() { }
 
   private static final Registrar<Encounter, EncounterRegistryEvent> ENCOUNTER_REGISTRAR = new Registrar<>(GameEngine.REGISTRIES.encounters, LodMod.MOD_ID);
@@ -1045,7 +1056,60 @@ public final class LodEncounters {
     "scissorhands_130",
   };
 
+  public static int loadOverlaysFromJson(final String json, final String sourceName) {
+    return EncounterLoader.loadOverlaysFromJson(json, sourceName);
+  }
+
+  public static int loadOverlaysFromStream(final InputStream stream, final String sourceName) throws IOException {
+    return EncounterLoader.loadOverlaysFromStream(stream, sourceName);
+  }
+
+  public static int loadOverlaysFromDirectory(final Path encountersDir) {
+    return EncounterLoader.loadOverlaysFromDirectory(encountersDir);
+  }
+
+  /**
+   * Loads declarative encounter overlays from {@code modsRoot/&lt;mod&gt;/data/encounters/*.json}.
+   */
+  public static int loadModOverlays(final Path modsRoot) {
+    return EncounterLoader.loadModOverlays(modsRoot);
+  }
+
+  public static void registerOverlay(final EncounterLoader.EncounterDefinition definition) {
+    EncounterLoader.registerDefinition(definition);
+  }
+
+  @Nullable
+  public static EncounterLoader.EncounterDefinition getOverlay(@Nullable final String id) {
+    return EncounterLoader.getDefinition(id);
+  }
+
+  public static void clearOverlays() {
+    EncounterLoader.clearDefinitions();
+  }
+
   static void register(final EncounterRegistryEvent event) {
     ENCOUNTER_REGISTRAR.registryEvent(event);
+
+    for(final EncounterLoader.EncounterDefinition definition : EncounterLoader.getAllDefinitions().values()) {
+      if(definition.uniqueMonsterIds().size() > 3) {
+        LOGGER.warn(
+          "Skipping registry registration of encounter overlay '%s' (%d unique monsters exceeds legacy Encounter cap of 3)",
+          definition.id(),
+          definition.uniqueMonsterIds().size()
+        );
+        continue;
+      }
+
+      event.register(parseEncounterId(definition.id()), definition.toEncounter());
+    }
+  }
+
+  private static RegistryId parseEncounterId(final String rawId) {
+    final int colon = rawId.indexOf(':');
+    if(colon >= 0) {
+      return new RegistryId(rawId.substring(0, colon), rawId.substring(colon + 1));
+    }
+    return new RegistryId(LodMod.MOD_ID, rawId);
   }
 }

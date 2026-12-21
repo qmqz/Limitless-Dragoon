@@ -28,9 +28,13 @@ import legend.game.combat.environment.BattleMenuBackgroundUvMetrics04;
 import legend.game.combat.environment.CombatPortraitBorderMetrics0c;
 import legend.game.combat.environment.SpBarBorderMetrics04;
 import legend.game.combat.types.BattleHudStatLabelMetrics0c;
+import legend.game.combat.types.CombatantStruct1a8;
+import legend.game.i18n.I18n;
 import legend.game.inventory.WhichMenu;
 import legend.game.inventory.screens.BattleOptionsCategoryScreen;
 import legend.game.inventory.screens.FontOptions;
+import legend.game.inventory.screens.HorizontalAlign;
+import legend.game.inventory.screens.TextColour;
 import legend.game.modding.events.battle.StatDisplayEvent;
 import legend.game.saves.ConfigStorage;
 import legend.game.saves.ConfigStorageLocation;
@@ -57,6 +61,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
 import static legend.core.GameEngine.CONFIG;
 import static legend.core.GameEngine.EVENTS;
@@ -81,6 +87,7 @@ import static legend.game.modding.coremod.CoreMod.DISPLAY_ELEMENT_ICON_CONFIG;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_BACK;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_CONFIRM;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_DOWN;
+import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_HELP;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_LEFT;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_RIGHT;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_UP;
@@ -107,6 +114,109 @@ import static legend.lodmod.LodMod.INPUT_ACTION_BTTL_TRANSFORM;
 public class BattleHud {
   private static final Logger LOGGER = LogManager.getFormatterLogger(BattleHud.class);
   private static final Marker BATTLE = MarkerManager.getMarker("BATTLE");
+  private static final FontOptions ENEMY_INFO_FONT = new FontOptions().colour(TextColour.WHITE).shadowColour(TextColour.BLACK).horizontalAlign(HorizontalAlign.LEFT).size(0.66f);
+
+  public enum BattleItemSortMode {
+    DEFAULT,
+    ALPHABETICAL,
+    CATEGORY,
+    QUANTITY_DESC,
+  }
+
+  private static volatile boolean enemyInfoVisible = Boolean.getBoolean("sc.enemyInfo");
+  private static volatile BattleItemSortMode battleItemSortMode = parseBattleItemSortMode(System.getProperty("sc.battleItemSort"));
+
+  private UiBox enemyInfoBox;
+
+  private static BattleItemSortMode parseBattleItemSortMode(final String raw) {
+    if(raw == null || raw.isBlank()) {
+      return BattleItemSortMode.DEFAULT;
+    }
+
+    try {
+      return BattleItemSortMode.valueOf(raw.trim().toUpperCase(java.util.Locale.ROOT));
+    } catch(final IllegalArgumentException ignored) {
+      return BattleItemSortMode.DEFAULT;
+    }
+  }
+
+  public static boolean isEnemyInfoVisible() {
+    return enemyInfoVisible;
+  }
+
+  public static void setEnemyInfoVisible(final boolean visible) {
+    enemyInfoVisible = visible;
+  }
+
+  public static boolean toggleEnemyInfoVisible() {
+    final boolean next = !enemyInfoVisible;
+    enemyInfoVisible = next;
+    return next;
+  }
+
+  public static BattleItemSortMode getBattleItemSortMode() {
+    return battleItemSortMode;
+  }
+
+  public static void setBattleItemSortMode(final BattleItemSortMode mode) {
+    battleItemSortMode = mode != null ? mode : BattleItemSortMode.DEFAULT;
+  }
+
+  public static BattleItemSortMode cycleBattleItemSortMode() {
+    final BattleItemSortMode[] modes = BattleItemSortMode.values();
+    final BattleItemSortMode next = modes[(battleItemSortMode.ordinal() + 1) % modes.length];
+    battleItemSortMode = next;
+    return next;
+  }
+
+  /** Wrap-around loop scrolling helper for battle item/spell lists (Upstream #2918). */
+  public static int wrapBattleListIndex(final int currentIndex, final int delta, final int count) {
+    if(count <= 0) {
+      return 0;
+    }
+
+    return Math.floorMod(currentIndex + delta, count);
+  }
+
+  /** Returns a sorted/grouped copy of battle items according to the selected sort mode (Upstream #2646). */
+  public static <T> List<T> sortBattleItems(final List<T> items, final BattleItemSortMode mode, final Function<T, String> nameExtractor, final Function<T, String> categoryExtractor, final ToIntFunction<T> quantityExtractor) {
+    final List<T> sorted = new ArrayList<>(items);
+    final BattleItemSortMode effectiveMode = mode != null ? mode : BattleItemSortMode.DEFAULT;
+    switch(effectiveMode) {
+      case DEFAULT -> { }
+      case ALPHABETICAL -> sorted.sort(Comparator.comparing(item -> safeLower(nameExtractor.apply(item))));
+      case CATEGORY -> sorted.sort(Comparator
+        .comparing((T item) -> safeLower(categoryExtractor.apply(item)))
+        .thenComparing(item -> safeLower(nameExtractor.apply(item))));
+      case QUANTITY_DESC -> sorted.sort(Comparator
+        .comparingInt(quantityExtractor).reversed()
+        .thenComparing(item -> safeLower(nameExtractor.apply(item))));
+    }
+
+    return sorted;
+  }
+
+  private static String safeLower(@Nullable final String value) {
+    return value == null ? "" : value.toLowerCase(java.util.Locale.ROOT);
+  }
+
+  public static List<String> formatEnemyInfoLines(final String name, final int currentHp, final int maxHp, final String elementName, final List<String> weaknesses, final List<String> resistances, final List<String> immunities, final List<String> drops) {
+    final int safeMax = Math.max(1, maxHp);
+    final int clampedCur = Math.max(0, currentHp);
+    final int percent = Math.min(100, Math.round(clampedCur * 100.0f / safeMax));
+    final List<String> lines = new ArrayList<>();
+    lines.add(String.format("%s [%s]", name, elementName));
+    lines.add(String.format("HP: %d/%d (%d%%)", clampedCur, safeMax, percent));
+    lines.add("Weak: " + (weaknesses.isEmpty() ? "None" : String.join(", ", weaknesses)));
+    if(!resistances.isEmpty()) {
+      lines.add("Resist: " + String.join(", ", resistances));
+    }
+    if(!immunities.isEmpty()) {
+      lines.add("Immune: " + String.join(", ", immunities));
+    }
+    lines.add("Drops: " + (drops.isEmpty() ? "None" : String.join(", ", drops)));
+    return lines;
+  }
 
   private static final CombatPortraitBorderMetrics0c[] combatPortraitBorderVertexCoords_800c6e9c = {
     new CombatPortraitBorderMetrics0c(0, 0, 1, 1, 0, 0, 0, 0, -1, -1, 1, -1),
@@ -785,7 +895,10 @@ public class BattleHud {
             }
 
             //LAB_800f0d10
-            str = this.getTargetEnemyName(monsterBent, this.battle.currentEnemyNames_800c69d0[enemySlot]);
+            final String baseName = enemySlot < this.battle.currentEnemyNames_800c69d0.length && this.battle.currentEnemyNames_800c69d0[enemySlot] != null
+              ? this.battle.currentEnemyNames_800c69d0[enemySlot]
+              : monsterBent.getName();
+            str = this.getTargetEnemyName(monsterBent, baseName);
             targetBent = monsterBent;
           } else if(menu.targetType_50 == 0) {
             targetBent = battleState_8006e398.playerBents_e40.get(targetCombatant).innerStruct_00;
@@ -796,7 +909,10 @@ public class BattleHud {
             targetBent = battleState_8006e398.allBents_e0c.get(targetCombatant).innerStruct_00;
             if(targetBent instanceof final MonsterBattleEntity monsterBent) {
               //LAB_800f0e24
-              str = this.getTargetEnemyName(monsterBent, this.battle.currentEnemyNames_800c69d0[targetCombatant]);
+              final String baseName = targetCombatant < this.battle.currentEnemyNames_800c69d0.length && this.battle.currentEnemyNames_800c69d0[targetCombatant] != null
+                ? this.battle.currentEnemyNames_800c69d0[targetCombatant]
+                : monsterBent.getName();
+              str = this.getTargetEnemyName(monsterBent, baseName);
             } else {
               str = targetBent.getName();
             }
@@ -829,6 +945,10 @@ public class BattleHud {
               //LAB_800f0ec0
               str = ailments_800fb3a0[statusBit];
             }
+          }
+
+          if(enemyInfoVisible && targetBent instanceof final MonsterBattleEntity inspectedMonster) {
+            this.renderEnemyInfoCard(inspectedMonster, str);
           }
         }
 
@@ -1837,7 +1957,78 @@ public class BattleHud {
    * @param targetType 0: chars, 1: monsters, 2: all
    */
   @Method(0x800f7768L)
+  private static String shortRegistryName(final RegistryId id) {
+    final String raw = id.toString();
+    final int colon = raw.indexOf(':');
+    return colon >= 0 && colon + 1 < raw.length() ? raw.substring(colon + 1) : raw;
+  }
+
+  private void renderEnemyInfoCard(final MonsterBattleEntity monster, final String displayName) {
+    final VitalsStat hpStat = monster.stats.getStat(LodMod.HP_STAT.get());
+    final Element monsterElement = monster.getElement();
+    final List<String> weaknesses = new ArrayList<>();
+    final List<String> resistances = new ArrayList<>();
+    final List<String> immunities = new ArrayList<>();
+
+    for(final RegistryId elementId : REGISTRIES.elements) {
+      final Element candidate = REGISTRIES.elements.getEntry(elementId).get();
+      if(candidate == LodMod.NO_ELEMENT.get()) {
+        continue;
+      }
+
+      final String label = shortRegistryName(elementId);
+      if(monster.monsterElementalImmunity_74.contains(candidate)) {
+        immunities.add(label);
+      } else if(candidate.isStrongAgainst(monsterElement)) {
+        weaknesses.add(label);
+      } else if(candidate.isWeakAgainst(monsterElement)) {
+        resistances.add(label);
+      }
+    }
+
+    if(monster.physicalImmunity_110 || (monster.damageReductionFlags_6e & 0x8) != 0) {
+      immunities.add("Phys");
+    } else if(monster.physicalResistance_114 || (monster.damageReductionFlags_6e & 0x2) != 0) {
+      resistances.add("Phys");
+    }
+
+    if(monster.magicalImmunity_112 || (monster.damageReductionFlags_6e & 0x4) != 0) {
+      immunities.add("Magic");
+    } else if(monster.magicalResistance_116 || (monster.damageReductionFlags_6e & 0x1) != 0) {
+      resistances.add("Magic");
+    }
+
+    final List<String> drops = new ArrayList<>();
+    if(monster.combatant_144 != null) {
+      for(final CombatantStruct1a8.ItemDrop drop : monster.combatant_144.drops) {
+        drops.add(String.format("%s (%d%%)", I18n.translate(drop.item().getNameTranslationKey()), drop.chance()));
+      }
+    }
+
+    final List<String> lines = formatEnemyInfoLines(displayName, hpStat.getCurrent(), hpStat.getMax(), shortRegistryName(monsterElement.getRegistryId()), weaknesses, resistances, immunities, drops);
+    final int boxX = 8;
+    final int boxY = 40;
+    final int boxW = 152;
+    final int boxH = 8 + lines.size() * 9;
+    if(this.enemyInfoBox == null) {
+      this.enemyInfoBox = new UiBox(boxX, boxY, boxW, boxH);
+    } else {
+      this.enemyInfoBox.setPos(boxX, boxY);
+      this.enemyInfoBox.setSize(boxW, boxH);
+    }
+
+    this.enemyInfoBox.render(CONFIG.getConfig(UI_BACKGROUND_COLOUR.get()));
+    for(int i = 0; i < lines.size(); i++) {
+      renderText(lines.get(i), boxX + 5, boxY + 4 + i * 9, ENEMY_INFO_FONT);
+    }
+  }
+
   public int handleTargeting(final int targetType, final boolean targetAll) {
+    if(PLATFORM.isActionPressed(INPUT_ACTION_MENU_HELP.get())) {
+      toggleEnemyInfoVisible();
+      playMenuSound(1);
+    }
+
     if(this.battle.targetBents_800c71f0 == null || targetType < 0 || targetType >= this.battle.targetBents_800c71f0.length) {
       this.battleMenu_800c6c34.displayTargetArrowAndName_4c = false;
       this.battleMenu_800c6c34.target_48 = -1;

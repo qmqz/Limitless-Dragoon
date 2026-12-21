@@ -47,6 +47,124 @@ import static legend.lodmod.LodMod.INPUT_ACTION_BTTL_COUNTER;
 public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.VoidType> {
   private static final Logger LOGGER = LogManager.getFormatterLogger(AdditionOverlaysEffect44.class);
   private static final FontOptions UI_WHITE_SHADOWED = new FontOptions().colour(TextColour.WHITE).shadowColour(TextColour.BLACK).horizontalAlign(HorizontalAlign.CENTRE);
+  private static final FontOptions FEEDBACK_PERFECT = new FontOptions().colour(TextColour.LIME).shadowColour(TextColour.BLACK).horizontalAlign(HorizontalAlign.CENTRE);
+  private static final FontOptions FEEDBACK_EARLY = new FontOptions().colour(TextColour.YELLOW).shadowColour(TextColour.BLACK).horizontalAlign(HorizontalAlign.CENTRE);
+  private static final FontOptions FEEDBACK_LATE = new FontOptions().colour(TextColour.RED).shadowColour(TextColour.BLACK).horizontalAlign(HorizontalAlign.CENTRE);
+
+  public static final int TIMING_FEEDBACK_DURATION_FRAMES = 30;
+  public static final float MIN_TIMING_WINDOW_MULTIPLIER = 0.25f;
+  public static final float MAX_TIMING_WINDOW_MULTIPLIER = 5.0f;
+
+  public enum AutoAdditionPreset {
+    OFF,
+    AUTO_NORMAL,
+    AUTO_ALL_AND_COUNTERS,
+  }
+
+  public enum TimingGrade {
+    PERFECT,
+    EARLY,
+    LATE,
+    WRONG_BUTTON,
+  }
+
+  public record TimingFeedback(TimingGrade grade, int frameDelta, String label) { }
+
+  private static volatile AutoAdditionPreset autoAdditionPreset = parseAutoAdditionPreset(System.getProperty("sc.autoAdditionPreset"));
+  private static volatile Float timingWindowMultiplierOverride;
+  private static volatile boolean timingFeedbackEnabled = Boolean.getBoolean("sc.additionTimingFeedback");
+
+  private static AutoAdditionPreset parseAutoAdditionPreset(final String raw) {
+    if(raw == null || raw.isBlank()) {
+      return AutoAdditionPreset.OFF;
+    }
+
+    try {
+      return AutoAdditionPreset.valueOf(raw.trim().toUpperCase(java.util.Locale.ROOT));
+    } catch(final IllegalArgumentException ignored) {
+      return AutoAdditionPreset.OFF;
+    }
+  }
+
+  public static AutoAdditionPreset getAutoAdditionPreset() {
+    return autoAdditionPreset;
+  }
+
+  public static void setAutoAdditionPreset(final AutoAdditionPreset preset) {
+    autoAdditionPreset = preset != null ? preset : AutoAdditionPreset.OFF;
+  }
+
+  public static Float getTimingWindowMultiplierOverride() {
+    return timingWindowMultiplierOverride;
+  }
+
+  public static void setTimingWindowMultiplierOverride(final Float multiplier) {
+    if(multiplier == null || !Float.isFinite(multiplier)) {
+      timingWindowMultiplierOverride = null;
+    } else {
+      timingWindowMultiplierOverride = java.lang.Math.clamp(multiplier, MIN_TIMING_WINDOW_MULTIPLIER, MAX_TIMING_WINDOW_MULTIPLIER);
+    }
+  }
+
+  public static boolean isTimingFeedbackEnabled() {
+    return timingFeedbackEnabled;
+  }
+
+  public static void setTimingFeedbackEnabled(final boolean enabled) {
+    timingFeedbackEnabled = enabled;
+  }
+
+  public static int resolveEffectiveAutoCompleteType(final int requestedAutoCompleteType, final AutoAdditionPreset preset) {
+    final AutoAdditionPreset effectivePreset = preset != null ? preset : AutoAdditionPreset.OFF;
+    if(requestedAutoCompleteType == 0 && effectivePreset != AutoAdditionPreset.OFF) {
+      return 2;
+    }
+
+    return requestedAutoCompleteType;
+  }
+
+  public static boolean shouldAutoCompleteHit(final int effectiveAutoCompleteType, final boolean isCounter, final AutoAdditionPreset preset) {
+    final AutoAdditionPreset effectivePreset = preset != null ? preset : AutoAdditionPreset.OFF;
+    if(effectivePreset == AutoAdditionPreset.AUTO_ALL_AND_COUNTERS) {
+      return true;
+    }
+
+    if(effectivePreset == AutoAdditionPreset.AUTO_NORMAL) {
+      return !isCounter;
+    }
+
+    return effectiveAutoCompleteType == 1 || effectiveAutoCompleteType == 2;
+  }
+
+  public static TimingFeedback evaluateTimingFeedback(final int currentFrame, final int lowerBound, final int upperBound, final boolean wrongButton) {
+    if(wrongButton) {
+      return new TimingFeedback(TimingGrade.WRONG_BUTTON, 0, "Wrong");
+    }
+
+    final int safeUpper = Math.max(lowerBound, upperBound);
+    if(currentFrame < lowerBound) {
+      final int delta = currentFrame - lowerBound;
+      return new TimingFeedback(TimingGrade.EARLY, delta, String.format("Early (%df)", delta));
+    }
+
+    if(currentFrame > safeUpper) {
+      final int delta = currentFrame - safeUpper;
+      return new TimingFeedback(TimingGrade.LATE, delta, String.format("Late (+%df)", delta));
+    }
+
+    final int center = lowerBound + (safeUpper - lowerBound) / 2;
+    final int delta = currentFrame - center;
+    if(Math.abs(delta) <= 1) {
+      final String label = delta == 0 ? "Perfect (0f)" : String.format("Perfect (%+df)", delta);
+      return new TimingFeedback(TimingGrade.PERFECT, delta, label);
+    }
+
+    if(delta < 0) {
+      return new TimingFeedback(TimingGrade.EARLY, delta, String.format("Early (%df)", delta));
+    }
+
+    return new TimingFeedback(TimingGrade.LATE, delta, String.format("Late (+%df)", delta));
+  }
 
   public int attackerScriptIndex_00;
   public int targetScriptIndex_04;
@@ -78,6 +196,8 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
   private boolean bufferedAttackPress;
   private boolean bufferedCounterPress;
   private boolean centerSquareJustTriggered;
+  private TimingFeedback lastTimingFeedback;
+  private int lastTimingFeedbackFramesRemaining;
 
   public Obj reticleBorderShadow;
   public final MV transforms = new MV();
@@ -107,7 +227,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
     this.additionComplete_32 = 0;
     this.numFramesToRenderCenterSquare_38 = 0;
     this.lastCompletedHit_39 = 0;
-    this.autoCompleteType_3a = autoCompleteType;
+    this.autoCompleteType_3a = resolveEffectiveAutoCompleteType(autoCompleteType, autoAdditionPreset);
     final AdditionOverlaysHit20[] hitArray = new AdditionOverlaysHit20[hitCount];
     Arrays.setAll(hitArray, AdditionOverlaysHit20::new);
     this.hitOverlays_40 = hitArray;
@@ -265,7 +385,8 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
     //LAB_80106298
     // Increase timing window for additions (hitPropertyIndex 3 is totalSuccessFrames)
     if(hitPropertyIndex == 3 && hitPropertyValue > 0) {
-      final float multiplier = CONFIG.getConfig(ADDITION_TIMING_WINDOW_CONFIG.get());
+      final Float override = timingWindowMultiplierOverride;
+      final float multiplier = override != null ? override : CONFIG.getConfig(ADDITION_TIMING_WINDOW_CONFIG.get());
       if(multiplier != 1.0f) {
         final int originalValue = hitPropertyValue;
         hitPropertyValue = Math.max(1, (int)(hitPropertyValue * multiplier));
@@ -534,6 +655,9 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
       if(this.numFramesToRenderCenterSquare_38 > 0 && !this.centerSquareJustTriggered) {
         this.numFramesToRenderCenterSquare_38--;
       }
+      if(this.lastTimingFeedbackFramesRemaining > 0) {
+        this.lastTimingFeedbackFramesRemaining--;
+      }
       this.centerSquareJustTriggered = false;
 
       this.currentFrame_34++;
@@ -546,6 +670,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
         if(this.currentFrame_34 >= hitArray[hitNum].frameSuccessUpperBound_12 + 1) {
           if(this.hitCompletionState[hitNum] == 0) {
             this.hitCompletionState[hitNum] = -2;
+            this.recordTimingFeedback(this.currentFrame_34, hitArray[hitNum], false);
             this.propagateFailedAdditionHitFlag(hitArray, hitNum);
 
             //LAB_80107478
@@ -605,6 +730,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
           final boolean canProcessInput = this.currentFrame_34 >= 9 || this.currentFrame_34 >= hitOverlay.frameSuccessLowerBound_10;
           final boolean attackPressedNow = PLATFORM.isActionPressed(INPUT_ACTION_BTTL_ATTACK.get());
           final boolean counterPressedNow = PLATFORM.isActionPressed(INPUT_ACTION_BTTL_COUNTER.get());
+          final boolean autoCompleteThisHit = shouldAutoCompleteHit(this.autoCompleteType_3a, hitOverlay.isCounter_1c, autoAdditionPreset);
           if(!canProcessInput) {
             if(attackPressedNow) {
               this.bufferedAttackPress = true;
@@ -612,7 +738,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
             if(counterPressedNow) {
               this.bufferedCounterPress = true;
             }
-          } else if(this.autoCompleteType_3a < 1 || this.autoCompleteType_3a > 2) {
+          } else if(!autoCompleteThisHit) {
             //LAB_8010763c
             if(this.autoCompleteType_3a != 3) {
               final boolean attackPressed = attackPressedNow || this.bufferedAttackPress;
@@ -626,8 +752,9 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
               //LAB_80107664
               if(pressedRight || pressedWrong) {
                 this.hitCompletionState[hitNum] = -1;
+                final boolean isWrongButton = !pressedRight || pressedWrong;
 
-                if(!pressedRight || pressedWrong) {
+                if(isWrongButton) {
                   //LAB_801076d8
                   //LAB_801076dc
                   this.hitCompletionState[hitNum] = -3;
@@ -635,6 +762,8 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
                   this.hitCompletionState[hitNum] = 1;
                   hitOverlay.hitSuccessful_01 = true;
                 }
+
+                this.recordTimingFeedback(this.currentFrame_34, hitOverlay, isWrongButton);
 
                 //LAB_801076f0
                 if(this.hitCompletionState[hitNum] < 0) {
@@ -657,6 +786,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
             if(this.currentFrame_34 >= hitOverlay.frameSuccessLowerBound_10 && this.currentFrame_34 <= hitOverlay.frameSuccessUpperBound_12) {
               this.hitCompletionState[hitNum] = 1;
               hitOverlay.hitSuccessful_01 = true;
+              this.recordTimingFeedback(this.currentFrame_34, hitOverlay, false);
 
               //LAB_8010771c
               this.numFramesToRenderCenterSquare_38 = 2;
@@ -715,10 +845,30 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
             this.renderAdditionCentreSolidSquare(this, hitArray[this.lastCompletedHit_39], this.hitCompletionState[this.lastCompletedHit_39], manager);
           }
         }
+
+        if(timingFeedbackEnabled && this.lastTimingFeedback != null && this.lastTimingFeedbackFramesRemaining > 0) {
+          final FontOptions feedbackStyle = switch(this.lastTimingFeedback.grade()) {
+            case PERFECT -> FEEDBACK_PERFECT;
+            case EARLY -> FEEDBACK_EARLY;
+            case LATE, WRONG_BUTTON -> FEEDBACK_LATE;
+          };
+          final int oldZ = textZ_800bdf00;
+          textZ_800bdf00 = 0;
+          try {
+            renderText(this.lastTimingFeedback.label(), centreScreenX_1f8003dc, centreScreenY_1f8003de - 8.0f, feedbackStyle);
+          } finally {
+            textZ_800bdf00 = oldZ;
+          }
+        }
       }
     }
 
     //LAB_801073b4
+  }
+
+  private void recordTimingFeedback(final int frame, final AdditionOverlaysHit20 hitOverlay, final boolean wrongButton) {
+    this.lastTimingFeedback = evaluateTimingFeedback(frame, hitOverlay.frameSuccessLowerBound_10, hitOverlay.frameSuccessUpperBound_12, wrongButton);
+    this.lastTimingFeedbackFramesRemaining = TIMING_FEEDBACK_DURATION_FRAMES;
   }
 
   @Override

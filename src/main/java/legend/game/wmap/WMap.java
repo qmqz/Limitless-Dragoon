@@ -42,6 +42,7 @@ import legend.game.sound.SoundFile;
 import legend.game.sound.SoundFileIndices;
 import legend.game.sound.Sshd;
 import legend.game.submap.EncounterRateMode;
+import legend.game.submap.SMap;
 import legend.game.tim.Tim;
 import legend.game.tmd.TmdObjLoader;
 import legend.game.tmd.TmdWithId;
@@ -3377,8 +3378,9 @@ public class WMap extends EngineState<WMap> {
 
       //LAB_800e15e4
       modelAndAnimData.models_0c[modelAndAnimData.modelIndex_1e4].coord2_14.transforms.rotate.y += finalAngle / 2.0f / (3.0f / vsyncMode_8007a3b8);
-      modelAndAnimData.models_0c[modelAndAnimData.modelIndex_1e4].coord2_14.transforms.rotate.x = modelAndAnimData.playerRotation_a4.x;
-      modelAndAnimData.models_0c[modelAndAnimData.modelIndex_1e4].coord2_14.transforms.rotate.z = modelAndAnimData.playerRotation_a4.z;
+      final boolean suppressQueenFuryRocking = modelAndAnimData.modelIndex_1e4 == 1 && SMap.isBoatRockingDisabled();
+      modelAndAnimData.models_0c[modelAndAnimData.modelIndex_1e4].coord2_14.transforms.rotate.x = SMap.applyBoatRockingOffset(modelAndAnimData.playerRotation_a4.x, suppressQueenFuryRocking);
+      modelAndAnimData.models_0c[modelAndAnimData.modelIndex_1e4].coord2_14.transforms.rotate.z = SMap.applyBoatRockingOffset(modelAndAnimData.playerRotation_a4.z, suppressQueenFuryRocking);
     }
 
     //LAB_800e16f8
@@ -3682,10 +3684,15 @@ public class WMap extends EngineState<WMap> {
       return;
     }
 
+    final float userEncounterMultiplier = SMap.effectiveEncounterRateMultiplier(SMap.isEncountersEnabled(), SMap.getEncounterRateMultiplier());
+    if(userEncounterMultiplier <= 0.0f) {
+      return;
+    }
+
     //LAB_800e3780
     //LAB_800e3794
     final DirectionalPathSegmentData08 directionalPathSegment = directionalPathSegmentData_800f2248[this.mapState_800c6798.directionalPathIndex_12];
-    this.encounterAccumulator_800c6ae8 += Math.round(directionalPathSegment.encounterRate_03 * encounterRateMultiplier * 70 / (3.0f / vsyncMode_8007a3b8));
+    this.encounterAccumulator_800c6ae8 += Math.round(directionalPathSegment.encounterRate_03 * encounterRateMultiplier * userEncounterMultiplier * 70 / (3.0f / vsyncMode_8007a3b8));
 
     if(this.encounterAccumulator_800c6ae8 >= 5120) {
       this.encounterAccumulator_800c6ae8 = 0;

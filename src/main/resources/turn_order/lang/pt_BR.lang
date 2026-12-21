@@ -1,0 +1,4 @@
+# Mod metadata
+turn_order.name=Ordem de Turnos
+
+turn_order.config.show_turn_order.label=Mostrar ordem de turnos

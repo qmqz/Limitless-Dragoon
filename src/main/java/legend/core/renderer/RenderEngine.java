@@ -10,6 +10,7 @@ import legend.core.Version;
 import legend.core.gpu.Bpp;
 import legend.core.gte.MV;
 import legend.core.lang.RawText;
+import legend.core.platform.SdlWindow;
 import legend.core.platform.Window;
 import legend.core.platform.WindowEvents;
 import legend.core.platform.input.InputAction;
@@ -17,6 +18,8 @@ import legend.core.platform.input.InputKey;
 import legend.core.platform.input.InputMod;
 import legend.game.combat.Battle;
 import legend.game.debugger.Debugger;
+import legend.game.modding.events.config.ConfigLoadedEvent;
+import legend.game.modding.events.config.ConfigUpdatedEvent;
 import legend.game.scripting.FlowControl;
 import legend.game.scripting.RunningScript;
 import legend.game.scripting.ScriptDescription;
@@ -27,8 +30,10 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
+import org.legendofdragoon.modloader.events.EventListener;
 import org.lwjgl.BufferUtils;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.FloatBuffer;
 import java.nio.file.Paths;
@@ -38,6 +43,7 @@ import java.util.Deque;
 import java.util.EnumMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -97,6 +103,20 @@ import static legend.game.modding.coremod.CoreMod.WIDESCREEN_MODE_CONFIG;
 
 public class RenderEngine {
   private static final Logger LOGGER = LogManager.getFormatterLogger(RenderEngine.class);
+  private static final int TRANSFORMS2_FLOATS_PER_MODEL = 4 * 4 + 4;
+  private static final int LIGHT_FLOATS_PER_MODEL = 4 * 4 + 3 * 4 + 4;
+
+  /** Pluggable UI/overlay pass executed on the backbuffer after CRT/post-processing. */
+  @FunctionalInterface
+  public interface PostProcessOverlayPass {
+    void render(int viewportX, int viewportY, int viewportWidth, int viewportHeight);
+  }
+
+  /** Optional CRT pixelation exclusion rect provider returning {@code [minX, minY, maxX, maxY]} UVs. */
+  @FunctionalInterface
+  public interface CrtExclusionBoundsProvider {
+    boolean getBounds(float[] outBounds);
+  }
 
   public static boolean vramViewer;
 
@@ -122,8 +142,49 @@ public class RenderEngine {
   private final FloatBuffer clutAnimationBuffer = BufferUtils.createFloatBuffer(2 * 2 * 1024); // 2 sets of 2 vectors
   private int clutAnimationBufferIndex;
   private boolean frameSkip = true;
+  private SdlWindow.VsyncMode vsyncMode = SdlWindow.VsyncMode.OFF;
   private TurnOrderMod turnOrderMod;
   private boolean turnOrderModSearched;
+  private final List<PostProcessOverlayPass> postProcessOverlayPasses = new ArrayList<>();
+  @Nullable
+  private CrtExclusionBoundsProvider crtExclusionBoundsProvider;
+  private final float[] crtExclusionBounds = new float[4];
+  private final int[] viewportScratch = new int[4];
+  private final int[] copySavedState = new int[5];
+  @Nullable
+  private Mesh copyQuad;
+  @Nullable
+  private Shader<CopyShaderOptions> copyShader;
+  @Nullable
+  private CopyShaderOptions copyShaderOptions;
+
+  // Cached config values invalidated by ConfigUpdatedEvent / ConfigLoadedEvent
+  private boolean configCacheValid;
+  private WidescreenMode cachedWidescreenMode = WidescreenMode.WIDESCREEN;
+  private Resolution cachedResolution = Resolution.NATIVE;
+  private boolean cachedDisableMouseInput;
+  private boolean cachedEnableCrt;
+  private float cachedScanlinesOpacity;
+  private float cachedGrilleOpacity;
+  private PixelateMode cachedPixelateMode = PixelateMode.NONE;
+  private boolean cachedRoll;
+  private float cachedRollSpeed;
+  private float cachedRollSize;
+  private float cachedRollVariation;
+  private float cachedRollIntensity;
+  private float cachedNoiseOpacity;
+  private float cachedNoiseSpeed;
+  private float cachedStaticIntensity;
+  private float cachedAberration;
+  private float cachedBrightness = 1.1f;
+  private boolean cachedDiscolour;
+  private float cachedEdgeWarp;
+  private float cachedVignetteIntensity;
+  private float cachedVignetteOpacity;
+  private float cachedBloomIntensity;
+  private float cachedBloomThreshold;
+  private float cachedBloomRadius = 4.0f;
+  private boolean cachedShowTurnOrder;
 
   public static final ShaderType<SimpleShaderOptions> SIMPLE_SHADER = new ShaderType<>(
     options -> loadShader("Simple", "simple", "simple", options),
@@ -390,9 +451,12 @@ public class RenderEngine {
   }
 
   public void updateProjections() {
-    if(CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get()) == WidescreenMode.WIDESCREEN) {
+    this.ensureConfigCache();
+    final int windowWidth = this.window.getWidth();
+    final int windowHeight = Math.max(1, this.window.getHeight());
+    if(this.cachedWidescreenMode == WidescreenMode.WIDESCREEN) {
       // window aspect ratio multiplied by retail width stretch amount
-      this.renderAspectRatio = (this.window.getWidth() * this.mainBatch.nativeWidth) / (this.window.getHeight() * 320.0f);
+      this.renderAspectRatio = (windowWidth * this.mainBatch.nativeWidth) / (windowHeight * 320.0f);
     } else {
       this.renderAspectRatio = this.getNativeAspectRatio();
     }
@@ -436,11 +500,124 @@ public class RenderEngine {
     return oldCallback;
   }
 
+  public void setVsyncMode(final SdlWindow.VsyncMode mode) {
+    this.vsyncMode = mode;
+    if(this.window instanceof final SdlWindow sdlWindow) {
+      sdlWindow.setVsyncMode(mode);
+      this.vsyncMode = sdlWindow.getVsyncMode();
+    }
+  }
+
+  public SdlWindow.VsyncMode getVsyncMode() {
+    if(this.window instanceof final SdlWindow sdlWindow) {
+      return sdlWindow.getVsyncMode();
+    }
+    return this.vsyncMode;
+  }
+
+  public void addPostProcessOverlayPass(final PostProcessOverlayPass pass) {
+    if(pass != null && !this.postProcessOverlayPasses.contains(pass)) {
+      this.postProcessOverlayPasses.add(pass);
+    }
+  }
+
+  public void removePostProcessOverlayPass(final PostProcessOverlayPass pass) {
+    this.postProcessOverlayPasses.remove(pass);
+  }
+
+  public void clearPostProcessOverlayPasses() {
+    this.postProcessOverlayPasses.clear();
+  }
+
+  public void setCrtExclusionBoundsProvider(@Nullable final CrtExclusionBoundsProvider provider) {
+    this.crtExclusionBoundsProvider = provider;
+  }
+
+  @EventListener
+  public void onConfigUpdated(final ConfigUpdatedEvent event) {
+    this.configCacheValid = false;
+  }
+
+  @EventListener
+  public void onConfigLoaded(final ConfigLoadedEvent event) {
+    this.configCacheValid = false;
+  }
+
+  private void ensureConfigCache() {
+    if(this.configCacheValid) {
+      return;
+    }
+
+    boolean allReady = true;
+    if(WIDESCREEN_MODE_CONFIG.isValid()) {
+      this.cachedWidescreenMode = CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get());
+    } else {
+      allReady = false;
+    }
+    if(this.api instanceof final GlCommonBase base) {
+      base.setCachedWidescreenMode(this.cachedWidescreenMode);
+    }
+
+    if(RESOLUTION_CONFIG.isValid()) {
+      this.cachedResolution = CONFIG.getConfig(RESOLUTION_CONFIG.get());
+    } else {
+      allReady = false;
+    }
+    if(DISABLE_MOUSE_INPUT_CONFIG.isValid()) {
+      this.cachedDisableMouseInput = CONFIG.getConfig(DISABLE_MOUSE_INPUT_CONFIG.get());
+    } else {
+      allReady = false;
+    }
+
+    if(SHADER_ENABLE_CRT_CONFIG.isValid()) {
+      this.cachedEnableCrt = CONFIG.getConfig(SHADER_ENABLE_CRT_CONFIG.get());
+      this.cachedScanlinesOpacity = CONFIG.getConfig(SHADER_SCANLINES_OPACITY_CONFIG.get());
+      this.cachedGrilleOpacity = CONFIG.getConfig(SHADER_GRILLE_OPACITY_CONFIG.get());
+      this.cachedPixelateMode = CONFIG.getConfig(SHADER_PIXELATE_CONFIG.get());
+      this.cachedRoll = CONFIG.getConfig(SHADER_ROLL_CONFIG.get());
+      this.cachedRollSpeed = CONFIG.getConfig(SHADER_ROLL_SPEED_CONFIG.get());
+      this.cachedRollSize = CONFIG.getConfig(SHADER_ROLL_SIZE_CONFIG.get());
+      this.cachedRollVariation = CONFIG.getConfig(SHADER_ROLL_VARIATION_CONFIG.get());
+      this.cachedRollIntensity = CONFIG.getConfig(SHADER_ROLL_INTENSITY_CONFIG.get());
+      this.cachedNoiseOpacity = CONFIG.getConfig(SHADER_NOISE_OPACITY_CONFIG.get());
+      this.cachedNoiseSpeed = CONFIG.getConfig(SHADER_NOISE_SPEED_CONFIG.get());
+      this.cachedStaticIntensity = CONFIG.getConfig(SHADER_STATIC_INTENSITY_CONFIG.get());
+      this.cachedAberration = CONFIG.getConfig(SHADER_ABERRATION_CONFIG.get());
+      this.cachedBrightness = CONFIG.getConfig(SHADER_BRIGHTNESS_CONFIG.get());
+      this.cachedDiscolour = CONFIG.getConfig(SHADER_DISCOLOUR_CONFIG.get());
+      this.cachedEdgeWarp = CONFIG.getConfig(SHADER_EDGE_WARP_CONFIG.get());
+      this.cachedVignetteIntensity = CONFIG.getConfig(SHADER_VIGNETTE_INTENSITY_CONFIG.get());
+      this.cachedVignetteOpacity = CONFIG.getConfig(SHADER_VIGNETTE_OPACITY_CONFIG.get());
+      this.cachedBloomIntensity = CONFIG.getConfig(SHADER_BLOOM_INTENSITY_CONFIG.get());
+      this.cachedBloomThreshold = CONFIG.getConfig(SHADER_BLOOM_THRESHOLD_CONFIG.get());
+      this.cachedBloomRadius = CONFIG.getConfig(SHADER_BLOOM_RADIUS_CONFIG.get());
+    } else {
+      allReady = false;
+    }
+
+    if(legend.turnorder.TurnOrderConfigs.SHOW_TURN_ORDER.isValid()) {
+      this.cachedShowTurnOrder = CONFIG.getConfig(legend.turnorder.TurnOrderConfigs.SHOW_TURN_ORDER.get());
+    } else {
+      allReady = false;
+    }
+
+    this.configCacheValid = allReady;
+  }
+
   public void delete() {
     if(this.postQuad != null) {
       this.postQuad.delete();
       this.postQuad = null;
     }
+
+    if(this.copyQuad != null) {
+      this.copyQuad.delete();
+      this.copyQuad = null;
+    }
+    this.copyShader = null;
+    this.copyShaderOptions = null;
+    this.postProcessOverlayPasses.clear();
+    this.crtExclusionBoundsProvider = null;
 
     if(this.transformsUniform != null) {
       this.transformsUniform.delete();
@@ -518,6 +695,18 @@ public class RenderEngine {
 
     this.api = this.window.getRenderApi();
     this.api.init();
+    EVENTS.register(this);
+
+    final String vsyncProp = System.getProperty("sc.vsync");
+    if(vsyncProp != null) {
+      switch(vsyncProp.trim().toLowerCase(Locale.ROOT)) {
+        case "on", "1", "true" -> this.vsyncMode = SdlWindow.VsyncMode.ON;
+        case "adaptive", "-1" -> this.vsyncMode = SdlWindow.VsyncMode.ADAPTIVE;
+        case "off", "0", "false" -> this.vsyncMode = SdlWindow.VsyncMode.OFF;
+        default -> LOGGER.warn("Unknown sc.vsync mode '%s'; keeping %s", vsyncProp, this.vsyncMode);
+      }
+    }
+    this.setVsyncMode(this.vsyncMode);
 
     this.window.events().onResize(this::onResize);
 
@@ -527,7 +716,7 @@ public class RenderEngine {
     this.window.events().onInputActionReleased(this::onInputActionReleased);
 
     ShaderManager.addShader(SIMPLE_SHADER);
-    ShaderManager.addShader(COPY_SHADER);
+    this.copyShader = ShaderManager.addShader(COPY_SHADER);
     final Shader<ShaderOptionsScreen> screenShader = ShaderManager.addShader(SCREEN_SHADER);
     final ShaderOptionsScreen screenShaderOptions = screenShader.makeOptions();
     this.standardShader = ShaderManager.addShader(STANDARD_SHADER);
@@ -631,6 +820,8 @@ public class RenderEngine {
           task.run();
         }
       }
+
+      this.ensureConfigCache();
 
       if(this.resizeRenderBuffers) {
         this.resizeRenderBuffers = false;
@@ -736,15 +927,19 @@ public class RenderEngine {
         // use screen shader
         screenShader.use();
 
-        final boolean enableCrt = CONFIG.getConfig(SHADER_ENABLE_CRT_CONFIG.get());
+        final int windowWidth = this.window.getWidth();
+        final int windowHeight = this.window.getHeight();
+        final int safeWindowHeight = Math.max(1, windowHeight);
+
+        final boolean enableCrt = this.cachedEnableCrt;
         screenShaderOptions.enableCrt(enableCrt);
 
         if(enableCrt) {
           screenShaderOptions.enableCrt(true);
           screenShaderOptions.time((float)this.vsyncCount / 1000.0f);
-          screenShaderOptions.scanlinesOpacity(CONFIG.getConfig(SHADER_SCANLINES_OPACITY_CONFIG.get()));
-          screenShaderOptions.grilleOpacity(CONFIG.getConfig(SHADER_GRILLE_OPACITY_CONFIG.get()));
-          final PixelateMode pixelateMode = CONFIG.getConfig(SHADER_PIXELATE_CONFIG.get());
+          screenShaderOptions.scanlinesOpacity(this.cachedScanlinesOpacity);
+          screenShaderOptions.grilleOpacity(this.cachedGrilleOpacity);
+          final PixelateMode pixelateMode = this.cachedPixelateMode;
           screenShaderOptions.pixelate(pixelateMode != PixelateMode.NONE);
 
           final float resWidth;
@@ -752,90 +947,60 @@ public class RenderEngine {
           switch(pixelateMode) {
             case P240 -> {
               resHeight = 240.0f;
-              resWidth = resHeight * ((float)this.window.getWidth() / Math.max(1, this.window.getHeight()));
+              resWidth = resHeight * ((float)windowWidth / safeWindowHeight);
             }
             case P480 -> {
               resHeight = 480.0f;
-              resWidth = resHeight * ((float)this.window.getWidth() / Math.max(1, this.window.getHeight()));
+              resWidth = resHeight * ((float)windowWidth / safeWindowHeight);
             }
             case P720 -> {
               resHeight = 720.0f;
-              resWidth = resHeight * ((float)this.window.getWidth() / Math.max(1, this.window.getHeight()));
+              resWidth = resHeight * ((float)windowWidth / safeWindowHeight);
             }
             case NATIVE_1_4 -> {
-              resWidth = this.window.getWidth() / 4.0f;
-              resHeight = this.window.getHeight() / 4.0f;
+              resWidth = windowWidth / 4.0f;
+              resHeight = windowHeight / 4.0f;
             }
             case NATIVE_1_3 -> {
-              resWidth = this.window.getWidth() / 3.0f;
-              resHeight = this.window.getHeight() / 3.0f;
+              resWidth = windowWidth / 3.0f;
+              resHeight = windowHeight / 3.0f;
             }
             case NATIVE_1_2 -> {
-              resWidth = this.window.getWidth() / 2.0f;
-              resHeight = this.window.getHeight() / 2.0f;
+              resWidth = windowWidth / 2.0f;
+              resHeight = windowHeight / 2.0f;
             }
             default -> {
-              resWidth = this.window.getWidth() / 2.0f;
-              resHeight = this.window.getHeight() / 1.5f;
+              resWidth = windowWidth / 2.0f;
+              resHeight = windowHeight / 1.5f;
             }
           }
           screenShaderOptions.resolution(resWidth, resHeight);
-          screenShaderOptions.roll(CONFIG.getConfig(SHADER_ROLL_CONFIG.get()));
-          screenShaderOptions.rollSpeed(CONFIG.getConfig(SHADER_ROLL_SPEED_CONFIG.get()));
-          screenShaderOptions.rollSize(CONFIG.getConfig(SHADER_ROLL_SIZE_CONFIG.get()));
-          screenShaderOptions.rollVariation(CONFIG.getConfig(SHADER_ROLL_VARIATION_CONFIG.get()));
-          screenShaderOptions.distortionIntensity(CONFIG.getConfig(SHADER_ROLL_INTENSITY_CONFIG.get()) / 10.0f);
-          screenShaderOptions.noiseOpacity(CONFIG.getConfig(SHADER_NOISE_OPACITY_CONFIG.get()));
-          screenShaderOptions.noiseSpeed(CONFIG.getConfig(SHADER_NOISE_SPEED_CONFIG.get()));
-          screenShaderOptions.staticIntensity(CONFIG.getConfig(SHADER_STATIC_INTENSITY_CONFIG.get()) / 10.0f);
-          screenShaderOptions.aberration(CONFIG.getConfig(SHADER_ABERRATION_CONFIG.get()) / 10.0f);
-          screenShaderOptions.brightness(CONFIG.getConfig(SHADER_BRIGHTNESS_CONFIG.get()));
-          screenShaderOptions.discolour(CONFIG.getConfig(SHADER_DISCOLOUR_CONFIG.get()));
-          screenShaderOptions.warpAmount(CONFIG.getConfig(SHADER_EDGE_WARP_CONFIG.get()));
-          screenShaderOptions.vignetteIntensity(CONFIG.getConfig(SHADER_VIGNETTE_INTENSITY_CONFIG.get()));
-          screenShaderOptions.vignetteOpacity(CONFIG.getConfig(SHADER_VIGNETTE_OPACITY_CONFIG.get()));
-          screenShaderOptions.bloomIntensity(CONFIG.getConfig(SHADER_BLOOM_INTENSITY_CONFIG.get()));
-          screenShaderOptions.bloomThreshold(CONFIG.getConfig(SHADER_BLOOM_THRESHOLD_CONFIG.get()));
-          screenShaderOptions.bloomRadius(CONFIG.getConfig(SHADER_BLOOM_RADIUS_CONFIG.get()));
-          if(this.turnOrderMod == null && !this.turnOrderModSearched && currentEngineState_8004dd04 instanceof legend.game.combat.Battle) {
-            this.turnOrderModSearched = true;
-            for(final var container : MODS.getLoadedMods()) {
-              if(container.mod instanceof TurnOrderMod) {
-                this.turnOrderMod = (TurnOrderMod)container.mod;
-                break;
-              }
-            }
-          }
-
-          if(this.turnOrderMod != null && this.turnOrderMod.isVisible() && currentEngineState_8004dd04 instanceof final legend.game.combat.Battle battle && !battle.isBattleDisabled() && CONFIG.getConfig(legend.turnorder.TurnOrderConfigs.SHOW_TURN_ORDER.get())) {
-            final float xOffset = this.getWidescreenOrthoOffsetX();
-            final float minX = 3.5f / (320.0f + xOffset);
-            final float maxX = (3.5f + this.turnOrderMod.getCurrentWidth()) / (320.0f + xOffset);
-            final float minY = (240.0f - 4.0f - this.turnOrderMod.getCurrentHeight()) / 240.0f;
-            final float maxY = (240.0f - 4.0f) / 240.0f;
-            screenShaderOptions.turnOrderBounds(minX, minY, maxX, maxY);
-          } else {
-            screenShaderOptions.turnOrderBounds(0.0f, 0.0f, 0.0f, 0.0f);
-          }
+          screenShaderOptions.roll(this.cachedRoll);
+          screenShaderOptions.rollSpeed(this.cachedRollSpeed);
+          screenShaderOptions.rollSize(this.cachedRollSize);
+          screenShaderOptions.rollVariation(this.cachedRollVariation);
+          screenShaderOptions.distortionIntensity(this.cachedRollIntensity / 10.0f);
+          screenShaderOptions.noiseOpacity(this.cachedNoiseOpacity);
+          screenShaderOptions.noiseSpeed(this.cachedNoiseSpeed);
+          screenShaderOptions.staticIntensity(this.cachedStaticIntensity / 10.0f);
+          screenShaderOptions.aberration(this.cachedAberration / 10.0f);
+          screenShaderOptions.brightness(this.cachedBrightness);
+          screenShaderOptions.discolour(this.cachedDiscolour);
+          screenShaderOptions.warpAmount(this.cachedEdgeWarp);
+          screenShaderOptions.vignetteIntensity(this.cachedVignetteIntensity);
+          screenShaderOptions.vignetteOpacity(this.cachedVignetteOpacity);
+          screenShaderOptions.bloomIntensity(this.cachedBloomIntensity);
+          screenShaderOptions.bloomThreshold(this.cachedBloomThreshold);
+          screenShaderOptions.bloomRadius(this.cachedBloomRadius);
+          this.applyCrtExclusionBounds(screenShaderOptions);
         }
 
-        // draw final screen quad
-        int offsetX = 0;
-        int offsetY = 0;
-        int viewportWidth = this.window.getWidth();
-        int viewportHeight = this.window.getHeight();
-
-        if(CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get()) == WidescreenMode.ORIGINAL) {
-          final float targetWidth = this.window.getHeight() * 4.0f / 3.0f;
-          if(targetWidth <= this.window.getWidth()) {
-            viewportWidth = Math.round(targetWidth);
-            offsetX = (this.window.getWidth() - viewportWidth) / 2;
-          } else {
-            final float targetHeight = this.window.getWidth() * 3.0f / 4.0f;
-            viewportHeight = Math.round(targetHeight);
-            offsetY = (this.window.getHeight() - viewportHeight) / 2;
-          }
-        }
+        // draw final screen quad using HiDPI pixel dimensions
+        GlCommonBase.computeViewportRect(windowWidth, windowHeight, this.cachedWidescreenMode, this.viewportScratch);
+        final int offsetX = this.viewportScratch[0];
+        final int offsetY = this.viewportScratch[1];
+        final int viewportWidth = this.viewportScratch[2];
+        final int viewportHeight = this.viewportScratch[3];
 
         this.api.viewport(offsetX, offsetY, viewportWidth, viewportHeight);
 
@@ -844,19 +1009,21 @@ public class RenderEngine {
 
         // If we don't unbind the framebuffer textures, window resizing will crash since it has to resize the framebuffer
         this.api.unbindTexture();
+
+        this.runPostProcessOverlayPasses(offsetX, offsetY, viewportWidth, viewportHeight);
       }
 
       // If we're paused, don't reset the pool so that we keep rendering the same scene over and over again
       if(!this.paused) {
         if(this.frameSkipIndex == 0) {
-          this.resetBatches();
-
           // Delete stuff marked for deletion
           Obj.deleteObjects();
           Texture.deleteTextures();
-
-          this.scissorStack.reset();
         }
+
+        // Always reset queued pools and scissor stack — including skipped frames — to stop QueuePool growth during frame-skip
+        this.resetBatches();
+        this.scissorStack.reset();
 
         if(this.frameSkip) {
           if(this.frameSkipIndex == Config.getGameSpeedMultiplier() - 1) {
@@ -900,6 +1067,7 @@ public class RenderEngine {
 
         try {
           ShaderManager.reload();
+          this.copyShaderOptions = null;
         } catch(final IOException e) {
           LOGGER.error("Failed to reload shaders", e);
         }
@@ -909,6 +1077,66 @@ public class RenderEngine {
     });
   }
 
+  private void runPostProcessOverlayPasses(final int viewportX, final int viewportY, final int viewportWidth, final int viewportHeight) {
+    for(int i = 0; i < this.postProcessOverlayPasses.size(); i++) {
+      this.postProcessOverlayPasses.get(i).render(viewportX, viewportY, viewportWidth, viewportHeight);
+    }
+  }
+
+  private void applyCrtExclusionBounds(final ShaderOptionsScreen screenShaderOptions) {
+    if(this.crtExclusionBoundsProvider == null) {
+      this.resolveDefaultCrtExclusionProvider();
+    }
+
+    if(this.crtExclusionBoundsProvider != null && this.crtExclusionBoundsProvider.getBounds(this.crtExclusionBounds)) {
+      screenShaderOptions.turnOrderBounds(
+        this.crtExclusionBounds[0],
+        this.crtExclusionBounds[1],
+        this.crtExclusionBounds[2],
+        this.crtExclusionBounds[3]
+      );
+    } else {
+      screenShaderOptions.turnOrderBounds(0.0f, 0.0f, 0.0f, 0.0f);
+    }
+  }
+
+  // Legacy fallback adapter preserving TurnOrderMod CRT exclusion until TurnOrderMod registers its own provider
+  private void resolveDefaultCrtExclusionProvider() {
+    if(this.turnOrderMod == null && !this.turnOrderModSearched && currentEngineState_8004dd04 instanceof Battle) {
+      this.turnOrderModSearched = true;
+      for(final var container : MODS.getLoadedMods()) {
+        if(container.mod instanceof final TurnOrderMod found) {
+          this.turnOrderMod = found;
+          this.crtExclusionBoundsProvider = outBounds -> {
+            if(this.turnOrderMod.isVisible() && currentEngineState_8004dd04 instanceof final Battle battle && !battle.isBattleDisabled() && this.cachedShowTurnOrder) {
+              final float xOffset = this.getWidescreenOrthoOffsetX();
+              outBounds[0] = 3.5f / (320.0f + xOffset);
+              outBounds[1] = (240.0f - 4.0f - this.turnOrderMod.getCurrentHeight()) / 240.0f;
+              outBounds[2] = (3.5f + this.turnOrderMod.getCurrentWidth()) / (320.0f + xOffset);
+              outBounds[3] = (240.0f - 4.0f) / 240.0f;
+              return true;
+            }
+            return false;
+          };
+          break;
+        }
+      }
+    }
+  }
+
+  private static void uploadUniformRange(final ShaderUniformBuffer uniform, final FloatBuffer buffer, final int floatCount) {
+    final int clamped = Math.min(floatCount, buffer.capacity());
+    if(clamped <= 0) {
+      return;
+    }
+    try {
+      buffer.position(0).limit(clamped);
+      uniform.set(0L, buffer);
+    } finally {
+      buffer.clear();
+    }
+  }
+
   private void renderFrame() {
     // Reset CLUT animations
     this.clutAnimationBufferIndex = 0;
@@ -916,11 +1144,11 @@ public class RenderEngine {
     // Run game callback
     this.renderCallback.run();
 
-    // Upload CLUT animations
+    // Upload only the active CLUT animation entries plus the -1 sentinel vec4
     if(this.clutAnimationBufferIndex < this.clutAnimationBuffer.capacity()) {
       this.clutAnimationBuffer.put(this.clutAnimationBufferIndex, -1);
     }
-    this.clutAnimationUniform.set(this.clutAnimationBuffer);
+    uploadUniformRange(this.clutAnimationUniform, this.clutAnimationBuffer, this.clutAnimationBufferIndex + 4);
   }
 
   private void renderBatch(final RenderBatch batch) {
@@ -963,12 +1191,13 @@ public class RenderEngine {
 
       // Load the next 128 model transforms into the buffers
       if(modelIndex == 0) {
-        for(int storeIndex = 0; storeIndex < Math.min(128, pool.size() - i); storeIndex++) {
+        final int chunkCount = Math.min(128, pool.size() - i);
+        for(int storeIndex = 0; storeIndex < chunkCount; storeIndex++) {
           pool.get(i + storeIndex).storeTransforms(storeIndex, this.transforms2Buffer);
         }
 
-        this.transforms2Uniform.set(this.transforms2Buffer);
-        this.lightUniform.set(this.lightBuffer);
+        uploadUniformRange(this.transforms2Uniform, this.transforms2Buffer, chunkCount * TRANSFORMS2_FLOATS_PER_MODEL);
+        uploadUniformRange(this.lightUniform, this.lightBuffer, chunkCount * LIGHT_FLOATS_PER_MODEL);
       }
 
       final QueuedModel<?, ?> entry = pool.get(i);
@@ -1013,14 +1242,23 @@ public class RenderEngine {
     for(int i = 0; i < pool.size(); i++) {
       final int modelIndex = i & 0x7f;
 
-      // Load the next 128 model transforms into the buffers
+      // Load the next 128 model transforms into the buffers (only uploading used translucent slots)
       if(modelIndex == 0) {
-        for(int storeIndex = 0; storeIndex < Math.min(128, pool.size() - i); storeIndex++) {
-          pool.get(i + storeIndex).storeTransforms(storeIndex, this.transforms2Buffer);
+        final int chunkCount = Math.min(128, pool.size() - i);
+        int maxUsedSlot = -1;
+        for(int storeIndex = 0; storeIndex < chunkCount; storeIndex++) {
+          final QueuedModel<?, ?> candidate = pool.get(i + storeIndex);
+          if(candidate.hasTranslucency()) {
+            candidate.storeTransforms(storeIndex, this.transforms2Buffer);
+            maxUsedSlot = storeIndex;
+          }
         }
 
-        this.transforms2Uniform.set(this.transforms2Buffer);
-        this.lightUniform.set(this.lightBuffer);
+        if(maxUsedSlot >= 0) {
+          final int usedCount = maxUsedSlot + 1;
+          uploadUniformRange(this.transforms2Uniform, this.transforms2Buffer, usedCount * TRANSFORMS2_FLOATS_PER_MODEL);
+          uploadUniformRange(this.lightUniform, this.lightBuffer, usedCount * LIGHT_FLOATS_PER_MODEL);
+        }
       }
 
       final QueuedModel<?, ?> entry = pool.get(i);
@@ -1070,40 +1308,77 @@ public class RenderEngine {
     this.clutAnimationBuffer.put(this.clutAnimationBufferIndex++, replacementY);
   }
 
+  private Mesh ensureCopyQuad() {
+    if(this.copyQuad == null) {
+      this.copyQuad = this.api.makeMesh("Persistent texture copy quad", VertexOrder.TRIANGLE_STRIP, new float[] {
+        0.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 1.0f, 0.0f, 1.0f,
+        1.0f, 0.0f, 1.0f, 0.0f,
+        1.0f, 1.0f, 1.0f, 1.0f,
+      }, 4);
+      this.copyQuad.attribute(0, 0L, 2, 4);
+      this.copyQuad.attribute(1, 2L, 2, 4);
+    }
+    return this.copyQuad;
+  }
+
   /** Duplicates the passed in texture into a new texture. New texture must be deleted by the caller. Can only be called on the render thread. */
   public Texture copyTexture(final String copyName, final Texture texture) {
-    final String name = "Texture copier " + texture.name + " -> " + copyName;
     final Texture copy = Texture.copyAttributesFrom(copyName, texture);
-    final FrameBuffer buffer = FrameBuffer.create(name, builder -> builder.attachment(FrameBufferAttachmentType.COLOUR, copy));
-    final Shader<CopyShaderOptions> shader = ShaderManager.getShader(COPY_SHADER);
-    final CopyShaderOptions options = shader.makeOptions();
+    final Shader<CopyShaderOptions> shader = this.copyShader != null ? this.copyShader : (this.copyShader = ShaderManager.getShader(COPY_SHADER));
+    if(this.copyShaderOptions == null) {
+      this.copyShaderOptions = shader.makeOptions();
+    }
 
+    final Mesh quad = this.ensureCopyQuad();
     final int w = texture.width;
     final int h = texture.height;
 
-    this.api.translucency(null);
-    this.api.backfaceCulling(false);
-    this.api.disableDepthTest();
+    final GlCommonBase glBase = this.api instanceof final GlCommonBase base ? base : null;
+    final boolean prevCulling = glBase != null && glBase.getBackfaceCulling();
+    final boolean prevDepthTest = glBase != null && glBase.isDepthTestEnabled();
+    final DepthComparator prevDepthComparator = glBase != null ? glBase.getActiveDepthComparator() : null;
+    final Translucency prevTranslucency = glBase != null ? glBase.getTranslucency() : null;
 
-    buffer.bind();
-    texture.use();
+    final boolean usingPersistentFbo = this.api.beginCopyToTexture(copy, this.copySavedState);
+    FrameBuffer fallbackBuffer = null;
 
-    this.api.viewport(0, 0, w, h);
-    options.projection.ortho2DLH(0.0f, w, 0.0f, h);
-    shader.use();
-    options.apply();
+    try {
+      if(!usingPersistentFbo) {
+        final String name = "Texture copier " + texture.name + " -> " + copyName;
+        fallbackBuffer = FrameBuffer.create(name, builder -> builder.attachment(FrameBufferAttachmentType.COLOUR, copy));
+        fallbackBuffer.bind();
+      }
 
-    final Mesh mesh = this.api.makeMesh(name, VertexOrder.TRIANGLE_STRIP, new float[] {
-      0, 0, 0, 0,
-      0, h, 0, 1,
-      w, 0, 1, 0,
-      w, h, 1, 1,
-    }, 4);
-    mesh.attribute(0, 0L, 2, 4);
-    mesh.attribute(1, 2L, 2, 4);
-    mesh.draw();
-    mesh.delete();
-    buffer.delete();
+      this.api.translucency(null);
+      this.api.backfaceCulling(false);
+      this.api.disableDepthTest();
+
+      texture.use();
+      this.api.viewport(0, 0, w, h);
+      this.copyShaderOptions.projection.ortho2DLH(0.0f, 1.0f, 0.0f, 1.0f);
+      shader.use();
+      this.copyShaderOptions.apply();
+      quad.draw();
+    } finally {
+      this.api.unbindTexture();
+      if(usingPersistentFbo) {
+        this.api.endCopyToTexture(this.copySavedState);
+      } else if(fallbackBuffer != null) {
+        fallbackBuffer.delete();
+        this.api.unbindFramebuffer();
+      }
+
+      if(glBase != null) {
+        this.api.backfaceCulling(prevCulling);
+        if(prevDepthTest) {
+          this.api.enableDepthTest(prevDepthComparator != null ? prevDepthComparator : DepthComparator.LESS);
+        } else {
+          this.api.disableDepthTest();
+        }
+        this.api.translucency(prevTranslucency);
+      }
+    }
 
     return copy;
   }
@@ -1309,7 +1584,8 @@ public class RenderEngine {
 
     LOGGER.info("Resizing window to %dx%d", width, height);
 
-    final Resolution res = CONFIG.getConfig(RESOLUTION_CONFIG.get());
+    this.ensureConfigCache();
+    final Resolution res = this.cachedResolution;
     if(res == Resolution.NATIVE) {
       this.renderHeight = height;
     } else {
@@ -1425,7 +1701,8 @@ public class RenderEngine {
         this.movingUp = false;
         this.movingDown = false;
 
-        if(CONFIG.getConfig(DISABLE_MOUSE_INPUT_CONFIG.get()) && PLATFORM.hasGamepad()) {
+        this.ensureConfigCache();
+        if(this.cachedDisableMouseInput && PLATFORM.hasGamepad()) {
           this.window.hideCursor();
         } else {
           this.window.showCursor();

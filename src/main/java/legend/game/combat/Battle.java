@@ -27,6 +27,7 @@ import legend.game.characters.CharacterAdditionInfo;
 import legend.game.characters.CharacterData2c;
 import legend.game.characters.Element;
 import legend.game.characters.Stat;
+import legend.game.characters.StatCollection;
 import legend.game.characters.StatMod;
 import legend.game.characters.StatModConfig;
 import legend.game.characters.StatModType;
@@ -100,6 +101,7 @@ import legend.game.combat.ui.BattleHud;
 import legend.game.combat.ui.BattleMenuStruct58;
 import legend.game.inventory.Equipment;
 import legend.game.inventory.EquipmentAttackType;
+import legend.game.inventory.Inventory;
 import legend.game.inventory.ItemStack;
 import legend.game.inventory.SpellStats0c;
 import legend.game.inventory.WhichMenu;
@@ -193,6 +195,7 @@ import static legend.game.DrgnFiles.loadDrgnDirSync;
 import static legend.game.DrgnFiles.loadDrgnFile;
 import static legend.game.DrgnFiles.loadDrgnFiles;
 import static legend.game.DrgnFiles.loadFile;
+import static legend.game.EngineStates.currentEngineState_8004dd04;
 import static legend.game.EngineStates.engineStateOnceLoaded_8004dd24;
 import static legend.game.EngineStates.postBattleEngineState_800bc91c;
 import static legend.game.EngineStates.previousEngineState_8004dd28;
@@ -240,6 +243,7 @@ import static legend.game.Scus94491BpeSegment_800b.battleLoaded_800bc94c;
 import static legend.game.Scus94491BpeSegment_800b.battleStage_800bb0f4;
 import static legend.game.Scus94491BpeSegment_800b.characterStatsLoaded_800be5d0;
 import static legend.game.Scus94491BpeSegment_800b.encounter;
+import static legend.game.Scus94491BpeSegment_800b.encounterId_800bb0f8;
 import static legend.game.Scus94491BpeSegment_800b.equipmentOverflow;
 import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
 import static legend.game.Scus94491BpeSegment_800b.goldGainedFromCombat_800bc920;
@@ -262,6 +266,7 @@ import static legend.game.combat.SBtld._8011517c;
 import static legend.game.combat.SBtld.clearCombatVars;
 import static legend.game.combat.SBtld.loadAdditions;
 import static legend.game.combat.SEffe.addGenericAttachment;
+import static legend.game.combat.SEffe.additionOverlayActive_80119f41;
 import static legend.game.combat.SEffe.allocateEffectManager;
 import static legend.game.combat.SEffe.applyScreenDarkening;
 import static legend.game.combat.SEffe.loadDeffStageEffects;
@@ -736,9 +741,161 @@ public class Battle extends EngineState<Battle> {
     this.inputRepeat = 0;
   }
 
+  public static final int MIN_COMBAT_TURBO = 1;
+  public static final int MAX_COMBAT_TURBO = 4;
+
+  private static volatile int combatTurboMultiplier = clampCombatTurbo(Integer.getInteger("sc.combatTurbo", 1));
+  private static volatile boolean showStatusMissText = Boolean.getBoolean("sc.showStatusMiss");
+  private static volatile BattleRetrySnapshot retrySnapshot;
+
+  public static final class BattleRetrySnapshot {
+    public final Encounter encounter;
+    public final int encounterId;
+    public final int stageId;
+    public final List<CharacterData2c> partyData;
+    public final List<Integer> partyCharIds;
+    public final Inventory inventory;
+    public final List<Equipment> equipment;
+    public final int gold;
+    public final int battleCount;
+    public final int turnCount;
+    public final int submapCut;
+    public final int submapScene;
+
+    public BattleRetrySnapshot(final Encounter encounter, final int encounterId, final int stageId, final List<CharacterData2c> partyData, final List<Integer> partyCharIds, final Inventory inventory, final List<Equipment> equipment, final int gold, final int battleCount, final int turnCount, final int submapCut, final int submapScene) {
+      this.encounter = encounter;
+      this.encounterId = encounterId;
+      this.stageId = stageId;
+      this.partyData = List.copyOf(partyData);
+      this.partyCharIds = List.copyOf(partyCharIds);
+      this.inventory = inventory;
+      this.equipment = List.copyOf(equipment);
+      this.gold = gold;
+      this.battleCount = battleCount;
+      this.turnCount = turnCount;
+      this.submapCut = submapCut;
+      this.submapScene = submapScene;
+    }
+  }
+
+  public static int clampCombatTurbo(final int multiplier) {
+    return java.lang.Math.clamp(multiplier, MIN_COMBAT_TURBO, MAX_COMBAT_TURBO);
+  }
+
+  public static int getCombatTurboMultiplier() {
+    return combatTurboMultiplier;
+  }
+
+  public static void setCombatTurboMultiplier(final int multiplier) {
+    combatTurboMultiplier = clampCombatTurbo(multiplier);
+  }
+
+  public static int cycleCombatTurboMultiplier() {
+    final int next = combatTurboMultiplier >= MAX_COMBAT_TURBO ? MIN_COMBAT_TURBO : combatTurboMultiplier + 1;
+    combatTurboMultiplier = next;
+    return next;
+  }
+
+  public static int resolveCombatTickMultiplier(final int configuredMultiplier, final boolean additionOverlayActive) {
+    return additionOverlayActive ? MIN_COMBAT_TURBO : clampCombatTurbo(configuredMultiplier);
+  }
+
+  public static boolean isShowStatusMissText() {
+    return showStatusMissText;
+  }
+
+  public static void setShowStatusMissText(final boolean show) {
+    showStatusMissText = show;
+  }
+
+  public static boolean canRetryBattle() {
+    final BattleRetrySnapshot snapshot = retrySnapshot;
+    return snapshot != null && snapshot.encounter != null;
+  }
+
+  @Nullable
+  public static BattleRetrySnapshot getRetrySnapshot() {
+    return retrySnapshot;
+  }
+
+  public static void clearRetrySnapshot() {
+    retrySnapshot = null;
+  }
+
+  public static BattleRetrySnapshot captureRetrySnapshot(final GameState52c gameState, final Encounter currentEncounter, final int currentEncounterId, final int stageId, final int submapCut, final int submapScene) {
+    final List<CharacterData2c> partyCopies = new ArrayList<>(gameState.charData_32c.size());
+    for(final CharacterData2c original : gameState.charData_32c) {
+      final StatCollection statsCopy = new StatCollection();
+      statsCopy.set(original.stats);
+      final CharacterData2c copy = new CharacterData2c(gameState, original.template, statsCopy);
+      copy.set(original);
+      partyCopies.add(copy);
+    }
+
+    final List<Integer> charIdsCopy = new ArrayList<>(gameState.charIds_88.size());
+    for(int i = 0; i < gameState.charIds_88.size(); i++) {
+      charIdsCopy.add(gameState.charIds_88.getInt(i));
+    }
+
+    final Inventory inventoryCopy = new Inventory(gameState.items_2e9);
+    inventoryCopy.disableEvents();
+    final List<Equipment> equipmentCopy = new ArrayList<>(gameState.equipment_1e8);
+    return new BattleRetrySnapshot(currentEncounter, currentEncounterId, stageId, partyCopies, charIdsCopy, inventoryCopy, equipmentCopy, gameState.gold_94, gameState.battleCount_b4, gameState.turnCount_b8, submapCut, submapScene);
+  }
+
+  public static void restoreRetrySnapshot(final GameState52c gameState, final BattleRetrySnapshot snapshot) {
+    for(int i = 0; i < snapshot.partyData.size() && i < gameState.charData_32c.size(); i++) {
+      gameState.charData_32c.get(i).set(snapshot.partyData.get(i));
+    }
+
+    gameState.charIds_88.clear();
+    for(final int charId : snapshot.partyCharIds) {
+      gameState.charIds_88.add(charId);
+    }
+
+    gameState.items_2e9.disableEvents();
+    try {
+      gameState.items_2e9.clear();
+      gameState.items_2e9.setMaxSize(snapshot.inventory.getMaxSize());
+      for(int i = 0; i < snapshot.inventory.getSize(); i++) {
+        gameState.items_2e9.give(snapshot.inventory.get(i).copy());
+      }
+    } finally {
+      gameState.items_2e9.enableEvents();
+    }
+
+    gameState.equipment_1e8.clear();
+    gameState.equipment_1e8.addAll(snapshot.equipment);
+    gameState.gold_94 = snapshot.gold;
+    gameState.battleCount_b4 = snapshot.battleCount;
+    gameState.turnCount_b8 = snapshot.turnCount;
+  }
+
+  public static boolean retryBattle() {
+    final BattleRetrySnapshot snapshot = retrySnapshot;
+    if(snapshot == null || snapshot.encounter == null || gameState_800babc8 == null) {
+      return false;
+    }
+
+    restoreRetrySnapshot(gameState_800babc8, snapshot);
+    submapCut_80052c30 = snapshot.submapCut;
+    submapScene_80052c34 = snapshot.submapScene;
+    SBtld.startEncounter(snapshot.encounter, snapshot.stageId);
+    encounterId_800bb0f8 = snapshot.encounterId;
+
+    final var battleType = LodEngineStateTypes.BATTLE.get();
+    if(currentEngineState_8004dd04 instanceof final Battle activeBattle) {
+      previousEngineState_8004dd28 = battleType;
+      activeBattle.destroy();
+      currentEngineState_8004dd04 = null;
+    }
+    engineStateOnceLoaded_8004dd24 = battleType;
+    return true;
+  }
+
   @Override
   public int tickMultiplier() {
-    return 1;
+    return resolveCombatTickMultiplier(combatTurboMultiplier, additionOverlayActive_80119f41 != 0);
   }
 
   @Override
@@ -1396,6 +1553,11 @@ public class Battle extends EngineState<Battle> {
       bent = battleState_8006e398.getMonsterById(charOrMonsterIndex);
     }
 
+    if(bent == null || bent.soundFile == null || bent.soundFile.indices_08 == null || soundIndex < 0 || soundIndex >= bent.soundFile.indices_08.length) {
+      LOGGER.warn(BATTLE, "Skipping combatant sound %d for missing combatant/soundFile (type=%d, id=%d)", soundIndex, type, charOrMonsterIndex);
+      return;
+    }
+
     //LAB_8001a128
     //LAB_8001a12c
     //LAB_8001a134
@@ -2007,6 +2169,9 @@ public class Battle extends EngineState<Battle> {
     LOGGER.info(BATTLE, "Battle starting");
 
     this.battleCancelled = false;
+    if(encounter != null && gameState_800babc8 != null) {
+      retrySnapshot = captureRetrySnapshot(gameState_800babc8, encounter, encounterId_800bb0f8, battleStage_800bb0f4, submapCut_80052c30, submapScene_80052c34);
+    }
     getShadowTim().uploadToGpu();
 
     this.FUN_800c8624();
@@ -4669,14 +4834,18 @@ public class Battle extends EngineState<Battle> {
   @ScriptParam(direction = ScriptParam.Direction.IN, type = ScriptParam.Type.INT, name = "index", description = "The input battleState_8006e398._580 array index")
   @Method(0x800cd740L)
   public FlowControl scriptLoadModelToCombatantFromGlobalAssets(final RunningScript<?> script) {
-    final BattleAsset08 v0 = battleState_8006e398.getGlobalAsset(script.params_20[0].get());
+    final int combatantIndex = script.params_20[0].get();
+    final int assetIndex = script.params_20[1].get();
+    final BattleAsset08 v0 = battleState_8006e398.getGlobalAsset(assetIndex);
 
-    if(v0.state_04 == 1) {
+    if(v0 == null || v0.state_04 == 1) {
       //LAB_800cd794
       return FlowControl.PAUSE_AND_REWIND;
     }
 
-    this.combatants_8005e398[script.params_20[0].get()]._1a4 = (short)script.params_20[1].get();
+    if(combatantIndex >= 0 && combatantIndex < this.combatants_8005e398.length && this.combatants_8005e398[combatantIndex] != null) {
+      this.combatants_8005e398[combatantIndex]._1a4 = (short)assetIndex;
+    }
 
     //LAB_800cd798
     return FlowControl.CONTINUE;
@@ -4687,14 +4856,18 @@ public class Battle extends EngineState<Battle> {
   @ScriptParam(direction = ScriptParam.Direction.IN, type = ScriptParam.Type.INT, name = "p1")
   @Method(0x800cd7a8L)
   public FlowControl FUN_800cd7a8(final RunningScript<?> script) {
-    final BattleAsset08 v0 = battleState_8006e398.getGlobalAsset(script.params_20[0].get());
+    final int combatantIndex = script.params_20[0].get();
+    final int assetIndex = script.params_20[1].get();
+    final BattleAsset08 v0 = battleState_8006e398.getGlobalAsset(assetIndex);
 
-    if(v0.state_04 == 1) {
+    if(v0 == null || v0.state_04 == 1) {
       //LAB_800cd7fc
       return FlowControl.PAUSE_AND_REWIND;
     }
 
-    this.combatants_8005e398[script.params_20[0].get()]._1a6 = (short)script.params_20[1].get();
+    if(combatantIndex >= 0 && combatantIndex < this.combatants_8005e398.length && this.combatants_8005e398[combatantIndex] != null) {
+      this.combatants_8005e398[combatantIndex]._1a6 = (short)assetIndex;
+    }
 
     //LAB_800cd800
     return FlowControl.CONTINUE;
@@ -9068,7 +9241,29 @@ public class Battle extends EngineState<Battle> {
 
     //LAB_800f7fe0
     //LAB_800f7fe4
+    if(effect == -1 && effectChance > 0 && showStatusMissText && this.hud != null) {
+      final int defenderIndex = this.findBentScriptIndex(defender);
+      if(defenderIndex >= 0) {
+        this.hud.addStatusMissForBent(defenderIndex, true);
+      }
+    }
+
     return effect;
+  }
+
+  private int findBentScriptIndex(@Nullable final BattleEntity27c target) {
+    if(battleState_8006e398 == null || target == null) {
+      return -1;
+    }
+
+    for(int i = 0; i < battleState_8006e398.getAllBentCount(); i++) {
+      final ScriptState<? extends BattleEntity27c> state = battleState_8006e398.allBents_e0c.get(i);
+      if(state != null && state.innerStruct_00 == target) {
+        return state.index;
+      }
+    }
+
+    return -1;
   }
 
   @Method(0x800f84c8L)
@@ -9421,7 +9616,13 @@ public class Battle extends EngineState<Battle> {
     final int characterId = script.params_20[0].get();
 
     if(characterId != -1) {
-      this.dragoonSpaceElement_800c6b64 = battleState_8006e398.getPlayerById(characterId).getElement();
+      final PlayerBattleEntity player = battleState_8006e398.getPlayerById(characterId);
+      if(player != null) {
+        this.dragoonSpaceElement_800c6b64 = player.getElement();
+      } else {
+        LOGGER.warn(BATTLE, "Ignoring dragoon space element for missing player ID %d", characterId);
+        this.dragoonSpaceElement_800c6b64 = null;
+      }
     } else {
       this.dragoonSpaceElement_800c6b64 = null;
     }
