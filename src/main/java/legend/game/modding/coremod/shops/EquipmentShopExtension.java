@@ -96,7 +96,9 @@ public class EquipmentShopExtension extends ShopExtension<Equipment> {
         this.selectedCharSlot = finalI1;
         final AtlasIcon portrait = this.portraits[this.selectedCharSlot];
         this.charHighlight.setX(portrait.getX() + 8);
-        this.menuSelectChar5Select();
+        if(this.entry != null) {
+          this.menuSelectChar5Select();
+        }
         return InputPropagation.HANDLED;
       });
     }

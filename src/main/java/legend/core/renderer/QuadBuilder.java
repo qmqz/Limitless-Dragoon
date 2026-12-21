@@ -6,6 +6,7 @@ import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -273,13 +274,32 @@ public class QuadBuilder {
     vertexSize += COLOUR_SIZE;
     vertexSize += FLAGS_SIZE;
 
-    final float[] vertices = new float[this.quads.size() * 4 * vertexSize];
+    final int quadCount = this.quads.size();
+    final float[] vertices = new float[quadCount * 4 * vertexSize];
     int offset = 0;
     for(final Quad quad : this.quads) {
       offset = this.setVertices(offset, vertices, quad);
     }
 
-    final Mesh mesh = RENDERER.api().makeMesh(this.name, VertexOrder.TRIANGLE_STRIP, vertices, this.quads.size() * 4, (this.flags & TEXTURED_FLAG) != 0, this.translucency != null, this.translucency, this.bufferUsage);
+    final boolean multiQuad = quadCount > 1;
+    final Mesh mesh;
+    if(multiQuad) {
+      final int[] indices = new int[quadCount * 6];
+      int indexOffset = 0;
+      for(int i = 0; i < quadCount; i++) {
+        final int baseVertex = i * 4;
+        indices[indexOffset++] = baseVertex;
+        indices[indexOffset++] = baseVertex + 1;
+        indices[indexOffset++] = baseVertex + 2;
+        indices[indexOffset++] = baseVertex + 2;
+        indices[indexOffset++] = baseVertex + 1;
+        indices[indexOffset++] = baseVertex + 3;
+      }
+
+      mesh = RENDERER.api().makeMesh(this.name, VertexOrder.TRIANGLES, vertices, indices, (this.flags & TEXTURED_FLAG) != 0, this.translucency != null, this.translucency, this.bufferUsage);
+    } else {
+      mesh = RENDERER.api().makeMesh(this.name, VertexOrder.TRIANGLE_STRIP, vertices, quadCount * 4, (this.flags & TEXTURED_FLAG) != 0, this.translucency != null, this.translucency, this.bufferUsage);
+    }
 
     mesh.attribute(0, 0L, POS_SIZE, vertexSize);
 
@@ -308,7 +328,39 @@ public class QuadBuilder {
 
     mesh.attribute(meshIndex, meshOffset, FLAGS_SIZE, vertexSize);
 
-    return new MeshObj(this.name, new Mesh[] { mesh }, (this.flags & TEXTURED_FLAG) != 0 && !this.disableBackfaceCulling);
+    final boolean backfaceCulling = (this.flags & TEXTURED_FLAG) != 0 && !this.disableBackfaceCulling;
+    if(multiQuad) {
+      // Translate caller 4-vertex quad ranges into 6-index triangle ranges while whole-mesh draws render cleanly
+      return new MeshObj(this.name, new Mesh[] { mesh }, backfaceCulling) {
+        @Override
+        public void render(final int layer, final int startVertex, final int vertexCount) {
+          if(vertexCount == 0) {
+            super.render(layer, 0, 0);
+          } else {
+            validateQuadSubDraw(startVertex, vertexCount);
+            super.render(layer, (startVertex / 4) * 6, (vertexCount / 4) * 6);
+          }
+        }
+
+        @Override
+        public void render(@Nullable final Translucency translucency, final int layer, final int startVertex, final int vertexCount) {
+          if(vertexCount == 0) {
+            super.render(translucency, layer, 0, 0);
+          } else {
+            validateQuadSubDraw(startVertex, vertexCount);
+            super.render(translucency, layer, (startVertex / 4) * 6, (vertexCount / 4) * 6);
+          }
+        }
+      };
+    }
+
+    return new MeshObj(this.name, new Mesh[] { mesh }, backfaceCulling);
+  }
+
+  private static void validateQuadSubDraw(final int startVertex, final int vertexCount) {
+    if(startVertex < 0 || vertexCount < 0 || startVertex % 4 != 0 || vertexCount % 4 != 0) {
+      throw new IllegalArgumentException("Multi-quad sub-draw must align to 4-vertex quad boundaries: start=" + startVertex + ", count=" + vertexCount);
+    }
   }
 
   private static class Quad {

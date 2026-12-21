@@ -28,7 +28,10 @@ public class Brackets extends Control {
   }
 
   public void setClut(final int clut) {
-    this.clut = clut;
+    if(this.clut != clut) {
+      this.clut = clut;
+      this.rebuild();
+    }
   }
 
   @Override

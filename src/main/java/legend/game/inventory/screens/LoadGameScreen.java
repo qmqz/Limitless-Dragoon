@@ -7,6 +7,7 @@ import legend.game.inventory.screens.controls.Background;
 import legend.game.inventory.screens.controls.BigList;
 import legend.game.inventory.screens.controls.BlankSaveCard;
 import legend.game.inventory.screens.controls.Glyph;
+import legend.game.inventory.screens.controls.InvalidSaveCard;
 import legend.game.saves.Campaign;
 import legend.game.saves.SavedGame;
 import legend.game.types.MessageBoxResult;
@@ -18,6 +19,7 @@ import javax.annotation.Nullable;
 import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
 import java.util.function.Consumer;
 
 import static legend.game.sound.Audio.playMenuSound;
@@ -32,6 +34,7 @@ import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_DELETE;
 
 public class LoadGameScreen extends MenuScreen {
   private static final Logger LOGGER = LogManager.getFormatterLogger(LoadGameScreen.class);
+  private static final String LOAD_GAME_TITLE_KEY = "lod_core.ui.load_game.load_game";
 
   private final Campaign campaign;
   private final BigList<CompletableFuture<SavedGame>> saveList;
@@ -40,7 +43,7 @@ public class LoadGameScreen extends MenuScreen {
   private final Runnable closed;
   private boolean closing;
 
-  private boolean updateSave;
+  private volatile boolean updateSave;
 
   public LoadGameScreen(final List<CompletableFuture<SavedGame>> saves, final Consumer<SavedGame> saveSelected, final Runnable closed, final Campaign campaign) {
     this.saveSelected = saveSelected;
@@ -56,21 +59,49 @@ public class LoadGameScreen extends MenuScreen {
     this.addControl(Glyph.glyph(79)).setPos(192, 155);
 
     this.saveList = this.addControl(new BigList<>(savedGame -> {
-      if(!savedGame.isDone()) {
-        return new I18nText("lod_core.ui.load_game.loading");
+      if(savedGame == null) {
+        return new I18nText("lod_core.ui.load_game.invalid_save");
       }
 
-      return new RawText(savedGame.resultNow().saveName);
+      return switch(savedGame.state()) {
+        case RUNNING -> new I18nText("lod_core.ui.load_game.loading");
+        case SUCCESS -> {
+          final SavedGame resolved = savedGame.resultNow();
+          yield resolved != null ? new RawText(resolved.saveName) : new I18nText("lod_core.ui.load_game.invalid_save");
+        }
+        case FAILED, CANCELLED -> new I18nText("lod_core.ui.load_game.invalid_save");
+      };
     }));
 
     this.saveList.setPos(16, 16);
     this.saveList.setSize(360, 144);
     this.saveList.onHighlight(this::onHighlight);
     this.saveList.onSelection(save -> {
-      if(save.isDone()) {
-        this.onSelection(save.resultNow());
-      } else {
+      if(save == null) {
         playMenuSound(40);
+        return;
+      }
+
+      switch(save.state()) {
+        case SUCCESS -> {
+          final SavedGame resolved = save.resultNow();
+          if(resolved != null) {
+            this.onSelection(resolved);
+          } else {
+            playMenuSound(4);
+            menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.load_game.load_fail"), MessageBoxType.ALERT, result -> { }));
+          }
+        }
+        case FAILED -> {
+          LOGGER.error("Failed to load save", save.exceptionNow());
+          playMenuSound(4);
+          menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.load_game.load_fail"), MessageBoxType.ALERT, result -> { }));
+        }
+        case CANCELLED -> {
+          playMenuSound(4);
+          menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.load_game.load_fail"), MessageBoxType.ALERT, result -> { }));
+        }
+        case RUNNING -> playMenuSound(40);
       }
     });
     this.setFocus(this.saveList);
@@ -83,25 +114,39 @@ public class LoadGameScreen extends MenuScreen {
     this.addHotkey(new I18nText("lod_core.ui.load_game.back"), INPUT_ACTION_MENU_BACK, this::menuEscape);
   }
 
-  private void onHighlight(final CompletableFuture<SavedGame> save) {
+  private void onHighlight(@Nullable final CompletableFuture<SavedGame> save) {
     synchronized(this.saveList) {
       if(this.saveCard != null) {
         this.removeControl(this.saveCard);
       }
 
-      if(save.isDone()) {
-        this.saveCard = this.addControl(save.resultNow().createSaveCard());
-        this.saveCard.alwaysReceiveInput();
+      if(save != null && save.state() == Future.State.SUCCESS) {
+        final SavedGame resolved = save.resultNow();
+        if(resolved != null) {
+          this.saveCard = this.addControl(resolved.createSaveCard());
+          this.saveCard.alwaysReceiveInput();
+        } else {
+          this.saveCard = this.addControl(new InvalidSaveCard());
+        }
+      } else if(save != null && save.state() == Future.State.FAILED) {
+        LOGGER.error("Failed to load save", save.exceptionNow());
+        this.saveCard = this.addControl(new InvalidSaveCard());
+      } else if(save != null && save.state() == Future.State.CANCELLED) {
+        this.saveCard = this.addControl(new InvalidSaveCard());
       } else {
         this.saveCard = this.addControl(new BlankSaveCard());
 
-        save.thenAcceptAsync(f -> {
-          synchronized(this.saveList) {
-            if(this.saveList.getSelected() == save) {
-              this.updateSave = true;
+        if(save != null) {
+          save.whenCompleteAsync((f, err) -> {
+            synchronized(this.saveList) {
+              if(this.saveList.getSelected() == save) {
+                this.updateSave = true;
+              } else if(err != null) {
+                LOGGER.error("Failed to load save", err);
+              }
             }
-          }
-        });
+          });
+        }
       }
 
       this.saveCard.setPos(16, 160);
@@ -135,7 +180,8 @@ public class LoadGameScreen extends MenuScreen {
 
   @Override
   protected void render() {
-    renderText("Load Game", 188, 10, UI_TEXT_CENTERED);
+    final String title = I18n.translate(LOAD_GAME_TITLE_KEY);
+    renderText(title == null || title.equals(LOAD_GAME_TITLE_KEY) ? "Load Game" : title, 188, 10, UI_TEXT_CENTERED);
 
     synchronized(this.saveList) {
       if(this.updateSave) {
@@ -144,7 +190,8 @@ public class LoadGameScreen extends MenuScreen {
       }
     }
 
-    if(this.closing && fullScreenEffect_800bb140.currentColour_28 == 0xff) {
+    if(this.closing && fullScreenEffect_800bb140.currentColour_28 >= 0xff) {
+      this.closing = false;
       this.closed.run();
     }
   }
@@ -161,18 +208,32 @@ public class LoadGameScreen extends MenuScreen {
       return;
     }
 
-    if(this.saveList.getSelected() != null && this.saveList.getSelected().isDone()) {
+    final CompletableFuture<SavedGame> selectedSave = this.saveList.getSelected();
+    if(selectedSave == null) {
+      return;
+    }
+
+    if(selectedSave.state() == Future.State.SUCCESS) {
+      final SavedGame savedGame = selectedSave.resultNow();
+      if(savedGame == null) {
+        return;
+      }
+
       menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.load_game.delete_confirm"), MessageBoxType.CONFIRMATION, result -> {
         if(result == MessageBoxResult.YES) {
           try {
-            this.campaign.deleteSave(this.saveList.getSelected().resultNow().fileName);
-            this.saveList.removeEntry(this.saveList.getSelected());
+            this.campaign.deleteSave(savedGame.fileName);
+            synchronized(this.saveList) {
+              this.saveList.removeEntry(selectedSave);
+            }
           } catch(final IOException e) {
             LOGGER.error("Failed to delete save", e);
             this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.load_game.delete_fail"), MessageBoxType.ALERT, result1 -> {})));
           }
         }
       }));
+    } else if(selectedSave.state() == Future.State.FAILED) {
+      LOGGER.error("Failed to load save", selectedSave.exceptionNow());
     }
   }
 

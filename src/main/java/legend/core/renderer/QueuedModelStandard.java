@@ -57,6 +57,20 @@ public class QueuedModelStandard extends QueuedModel<ShaderOptionsStandard, Queu
     this.hasTranslucencyOverride = false;
     this.alpha = -1.0f;
     this.useTextureAlpha = false;
+    this.lightTransforms.set(this.transforms);
+    this.lightUsed = false;
+  }
+
+  @Override
+  void setTransforms(final MV transforms) {
+    super.setTransforms(transforms);
+    this.lightTransforms.set(this.transforms);
+  }
+
+  @Override
+  void setTransforms(final Matrix4f transforms) {
+    super.setTransforms(transforms);
+    this.lightTransforms.set(this.transforms);
   }
 
   @Override

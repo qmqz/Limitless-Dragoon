@@ -1,5 +1,6 @@
 package legend.game.debugger;
 
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.TextField;
@@ -19,6 +20,7 @@ import org.apache.logging.log4j.Logger;
 import java.util.Comparator;
 
 import static legend.core.GameEngine.REGISTRIES;
+import static legend.core.GameEngine.RENDERER;
 import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
 
 public class GameStateEditorController {
@@ -185,7 +187,9 @@ public class GameStateEditorController {
     for(final CharacterData2c character : gameState_800babc8.charData_32c) {
       this.getCharacter.getItems().add(character);
     }
-    this.getCharacter.getSelectionModel().select(0);
+    if(!this.getCharacter.getItems().isEmpty()) {
+      this.getCharacter.getSelectionModel().select(0);
+    }
 
     this.textPathIndex.setText(String.format("%#x", gameState_800babc8.pathIndex_4d8));
     this.textDotIndex.setText(String.format("%#x", gameState_800babc8.dotIndex_4da));
@@ -206,7 +210,29 @@ public class GameStateEditorController {
     return newValue;
   }
 
+  private int parseInt(final String inputText, final int oldValue) {
+    try {
+      return Integer.parseInt(inputText.trim());
+    } catch(final NumberFormatException e) {
+      LOGGER.warn("Bad value entered: %s. Restoring previous value: %d", inputText, oldValue);
+      return oldValue;
+    }
+  }
+
+  private float parseFloat(final String inputText, final float oldValue) {
+    try {
+      return Float.parseFloat(inputText.trim());
+    } catch(final NumberFormatException e) {
+      LOGGER.warn("Bad value entered: %s. Restoring previous value: %s", inputText, oldValue);
+      return oldValue;
+    }
+  }
+
   private void parseHexOrDec(final String inputText, final int index, final Flags gameStateData) {
+    if(index < 0 || index >= gameStateData.count()) {
+      return;
+    }
+
     int newValue;
     try {
       newValue = inputText.toUpperCase().trim().startsWith("0X") ? (int)Long.parseLong(inputText.toUpperCase().trim().substring(2), 16) : Integer.parseInt(inputText);
@@ -220,12 +246,28 @@ public class GameStateEditorController {
 
   @FXML
   public void getScriptData() {
-    this.textScriptData.setText(String.format("%#x", gameState_800babc8.scriptData_08[this.getScriptData.getSelectionModel().getSelectedIndex()]));
+    final int index = this.getScriptData.getSelectionModel().getSelectedIndex();
+    if(index < 0 || index >= gameState_800babc8.scriptData_08.length) {
+      this.textScriptData.setText("");
+      return;
+    }
+
+    this.textScriptData.setText(String.format("%#x", gameState_800babc8.scriptData_08[index]));
   }
 
   @FXML
   public void setScriptData() {
-    gameState_800babc8.scriptData_08[this.getScriptData.getSelectionModel().getSelectedIndex()] = this.parseHexOrDec(this.textScriptData.getText(), gameState_800babc8.scriptData_08[this.getScriptData.getSelectionModel().getSelectedIndex()]);
+    final int index = this.getScriptData.getSelectionModel().getSelectedIndex();
+    if(index < 0) {
+      return;
+    }
+
+    final String inputText = this.textScriptData.getText();
+    RENDERER.addTask(() -> {
+      if(index < gameState_800babc8.scriptData_08.length) {
+        gameState_800babc8.scriptData_08[index] = this.parseHexOrDec(inputText, gameState_800babc8.scriptData_08[index]);
+      }
+    });
   }
 
   private void initParty() {
@@ -235,40 +277,65 @@ public class GameStateEditorController {
       this.getParty.getItems().add(i);
     }
 
-    this.getParty.getSelectionModel().select(0);
+    if(!this.getParty.getItems().isEmpty()) {
+      this.getParty.getSelectionModel().select(0);
+    }
     this.getParty();
   }
 
   @FXML
   public void getParty() {
-    if(this.getParty.getSelectionModel().getSelectedIndex() == -1) {
+    final int charSlot = this.getParty.getSelectionModel().getSelectedIndex();
+    if(charSlot < 0 || charSlot >= gameState_800babc8.charIds_88.size()) {
       this.textParty.setText("");
       return;
     }
 
-    this.textParty.setText(String.valueOf(gameState_800babc8.charIds_88.getInt(this.getParty.getSelectionModel().getSelectedIndex())));
+    this.textParty.setText(String.valueOf(gameState_800babc8.charIds_88.getInt(charSlot)));
   }
 
   @FXML
   public void setParty() {
     final int charSlot = this.getParty.getSelectionModel().getSelectedIndex();
-    final int charId = Integer.parseInt(this.textParty.getText());
-    gameState_800babc8.charIds_88.set(charSlot, charId);
+    if(charSlot < 0) {
+      return;
+    }
+
+    final String inputText = this.textParty.getText();
+    RENDERER.addTask(() -> {
+      if(charSlot < gameState_800babc8.charIds_88.size()) {
+        gameState_800babc8.charIds_88.set(charSlot, this.parseInt(inputText, gameState_800babc8.charIds_88.getInt(charSlot)));
+      }
+    });
   }
 
   @FXML
   public void addParty() {
-    gameState_800babc8.charIds_88.add(0);
-    this.initParty();
-    this.getParty.getSelectionModel().select(this.getParty.getItems().size() - 1);
-    this.getParty();
+    RENDERER.addTask(() -> {
+      gameState_800babc8.charIds_88.add(0);
+      Platform.runLater(() -> {
+        this.initParty();
+        if(!this.getParty.getItems().isEmpty()) {
+          this.getParty.getSelectionModel().select(this.getParty.getItems().size() - 1);
+        }
+        this.getParty();
+      });
+    });
   }
 
   @FXML
   public void removeParty() {
     final int charSlot = this.getParty.getSelectionModel().getSelectedIndex();
-    gameState_800babc8.charIds_88.removeInt(charSlot);
-    this.initParty();
+    if(charSlot < 0) {
+      return;
+    }
+
+    RENDERER.addTask(() -> {
+      if(charSlot < gameState_800babc8.charIds_88.size()) {
+        gameState_800babc8.charIds_88.removeInt(charSlot);
+        Platform.runLater(this::initParty);
+      }
+    });
   }
 
   @FXML
@@ -278,7 +345,8 @@ public class GameStateEditorController {
 
   @FXML
   public void setGold() {
-    gameState_800babc8.gold_94 = Integer.parseInt(this.textGold.getText());
+    final String inputText = this.textGold.getText();
+    RENDERER.addTask(() -> gameState_800babc8.gold_94 = this.parseInt(inputText, gameState_800babc8.gold_94));
   }
 
   @FXML
@@ -288,7 +356,8 @@ public class GameStateEditorController {
 
   @FXML
   public void setChapter() {
-    gameState_800babc8.chapterIndex_98 = Integer.parseInt(this.textChapter.getText());
+    final String inputText = this.textChapter.getText();
+    RENDERER.addTask(() -> gameState_800babc8.chapterIndex_98 = this.parseInt(inputText, gameState_800babc8.chapterIndex_98));
   }
 
   @FXML
@@ -298,7 +367,8 @@ public class GameStateEditorController {
 
   @FXML
   public void setStardust() {
-    gameState_800babc8.stardust_9c = Integer.parseInt(this.textStardust.getText());
+    final String inputText = this.textStardust.getText();
+    RENDERER.addTask(() -> gameState_800babc8.stardust_9c = this.parseInt(inputText, gameState_800babc8.stardust_9c));
   }
 
   @FXML
@@ -308,7 +378,8 @@ public class GameStateEditorController {
 
   @FXML
   public void setTimestamp() {
-    gameState_800babc8.timestamp_a0 = Integer.parseInt(this.textTimestamp.getText());
+    final String inputText = this.textTimestamp.getText();
+    RENDERER.addTask(() -> gameState_800babc8.timestamp_a0 = this.parseInt(inputText, gameState_800babc8.timestamp_a0));
   }
 
   @FXML
@@ -318,7 +389,8 @@ public class GameStateEditorController {
 
   @FXML
   public void setSubmapScene() {
-    gameState_800babc8.submapScene_a4 = Integer.parseInt(this.textSubmapScene.getText());
+    final String inputText = this.textSubmapScene.getText();
+    RENDERER.addTask(() -> gameState_800babc8.submapScene_a4 = this.parseInt(inputText, gameState_800babc8.submapScene_a4));
   }
 
   @FXML
@@ -328,7 +400,8 @@ public class GameStateEditorController {
 
   @FXML
   public void setSubmapCut() {
-    gameState_800babc8.submapCut_a8 = Integer.parseInt(this.textSubmapCut.getText());
+    final String inputText = this.textSubmapCut.getText();
+    RENDERER.addTask(() -> gameState_800babc8.submapCut_a8 = this.parseInt(inputText, gameState_800babc8.submapCut_a8));
   }
 
   @FXML
@@ -338,7 +411,8 @@ public class GameStateEditorController {
 
   @FXML
   public void setScriptEngine1() {
-    gameState_800babc8._b0 = this.parseHexOrDec(this.textScriptEngine1.getText(), gameState_800babc8._b0);
+    final String inputText = this.textScriptEngine1.getText();
+    RENDERER.addTask(() -> gameState_800babc8._b0 = this.parseHexOrDec(inputText, gameState_800babc8._b0));
   }
 
   @FXML
@@ -348,7 +422,8 @@ public class GameStateEditorController {
 
   @FXML
   public void setScriptEngine2() {
-    gameState_800babc8.battleCount_b4 = this.parseHexOrDec(this.textScriptEngine2.getText(), gameState_800babc8.battleCount_b4);
+    final String inputText = this.textScriptEngine2.getText();
+    RENDERER.addTask(() -> gameState_800babc8.battleCount_b4 = this.parseHexOrDec(inputText, gameState_800babc8.battleCount_b4));
   }
 
   @FXML
@@ -358,47 +433,96 @@ public class GameStateEditorController {
 
   @FXML
   public void setScriptEngine3() {
-    gameState_800babc8.turnCount_b8 = this.parseHexOrDec(this.textScriptEngine3.getText(), gameState_800babc8.turnCount_b8);
+    final String inputText = this.textScriptEngine3.getText();
+    RENDERER.addTask(() -> gameState_800babc8.turnCount_b8 = this.parseHexOrDec(inputText, gameState_800babc8.turnCount_b8));
   }
 
   @FXML
   public void getScriptFlags1() {
-    this.textScriptFlags1.setText(String.format("%#x", gameState_800babc8.scriptFlags2_bc.getRaw(this.getScriptFlags1.getSelectionModel().getSelectedIndex())));
+    final int index = this.getScriptFlags1.getSelectionModel().getSelectedIndex();
+    if(index < 0 || index >= gameState_800babc8.scriptFlags2_bc.count()) {
+      this.textScriptFlags1.setText("");
+      return;
+    }
+
+    this.textScriptFlags1.setText(String.format("%#x", gameState_800babc8.scriptFlags2_bc.getRaw(index)));
   }
 
   @FXML
   public void setScriptFlags1() {
-    this.parseHexOrDec(this.textScriptFlags1.getText(), this.getScriptFlags1.getSelectionModel().getSelectedIndex(), gameState_800babc8.scriptFlags2_bc);
+    final int index = this.getScriptFlags1.getSelectionModel().getSelectedIndex();
+    if(index < 0) {
+      return;
+    }
+
+    final String inputText = this.textScriptFlags1.getText();
+    RENDERER.addTask(() -> this.parseHexOrDec(inputText, index, gameState_800babc8.scriptFlags2_bc));
   }
 
   @FXML
   public void getScriptFlags2() {
-    this.textScriptFlags2.setText(String.format("%#x", gameState_800babc8.scriptFlags1_13c.getRaw(this.getScriptFlags2.getSelectionModel().getSelectedIndex())));
+    final int index = this.getScriptFlags2.getSelectionModel().getSelectedIndex();
+    if(index < 0 || index >= gameState_800babc8.scriptFlags1_13c.count()) {
+      this.textScriptFlags2.setText("");
+      return;
+    }
+
+    this.textScriptFlags2.setText(String.format("%#x", gameState_800babc8.scriptFlags1_13c.getRaw(index)));
   }
 
   @FXML
   public void setScriptFlags2() {
-    this.parseHexOrDec(this.textScriptFlags2.getText(), this.getScriptFlags2.getSelectionModel().getSelectedIndex(), gameState_800babc8.scriptFlags1_13c);
+    final int index = this.getScriptFlags2.getSelectionModel().getSelectedIndex();
+    if(index < 0) {
+      return;
+    }
+
+    final String inputText = this.textScriptFlags2.getText();
+    RENDERER.addTask(() -> this.parseHexOrDec(inputText, index, gameState_800babc8.scriptFlags1_13c));
   }
 
   @FXML
   public void getData2() {
-    this.textData2.setText(String.format("%#x", gameState_800babc8.wmapFlags_15c.getRaw(this.getData2.getSelectionModel().getSelectedIndex())));
+    final int index = this.getData2.getSelectionModel().getSelectedIndex();
+    if(index < 0 || index >= gameState_800babc8.wmapFlags_15c.count()) {
+      this.textData2.setText("");
+      return;
+    }
+
+    this.textData2.setText(String.format("%#x", gameState_800babc8.wmapFlags_15c.getRaw(index)));
   }
 
   @FXML
   public void setData2() {
-    this.parseHexOrDec(this.textData2.getText(), this.getData2.getSelectionModel().getSelectedIndex(), gameState_800babc8.wmapFlags_15c);
+    final int index = this.getData2.getSelectionModel().getSelectedIndex();
+    if(index < 0) {
+      return;
+    }
+
+    final String inputText = this.textData2.getText();
+    RENDERER.addTask(() -> this.parseHexOrDec(inputText, index, gameState_800babc8.wmapFlags_15c));
   }
 
   @FXML
   public void getData3() {
-    this.textData3.setText(String.format("%#x", gameState_800babc8.visitedLocations_17c.getRaw(this.getData3.getSelectionModel().getSelectedIndex())));
+    final int index = this.getData3.getSelectionModel().getSelectedIndex();
+    if(index < 0 || index >= gameState_800babc8.visitedLocations_17c.count()) {
+      this.textData3.setText("");
+      return;
+    }
+
+    this.textData3.setText(String.format("%#x", gameState_800babc8.visitedLocations_17c.getRaw(index)));
   }
 
   @FXML
   public void setData3() {
-    this.parseHexOrDec(this.textData3.getText(), this.getData3.getSelectionModel().getSelectedIndex(), gameState_800babc8.visitedLocations_17c);
+    final int index = this.getData3.getSelectionModel().getSelectedIndex();
+    if(index < 0) {
+      return;
+    }
+
+    final String inputText = this.textData3.getText();
+    RENDERER.addTask(() -> this.parseHexOrDec(inputText, index, gameState_800babc8.visitedLocations_17c));
   }
 
   @FXML
@@ -408,14 +532,21 @@ public class GameStateEditorController {
   }
 
   private void goodSelectorOnSelect(final Good good) {
-    gameState_800babc8.goods_19c.give(good, GoodsSource.DEBUGGER);
-
-    if(!this.goodsList.getItems().contains(good)) {
-      this.goodsList.getItems().add(good);
+    if(good == null) {
+      return;
     }
 
-    this.goodsList.getItems().sort(Comparator.comparing(e -> e.getRegistryId().toString()));
-    this.goodsList.getSelectionModel().select(good);
+    RENDERER.addTask(() -> {
+      gameState_800babc8.goods_19c.give(good, GoodsSource.DEBUGGER);
+      Platform.runLater(() -> {
+        if(!this.goodsList.getItems().contains(good)) {
+          this.goodsList.getItems().add(good);
+        }
+
+        this.goodsList.getItems().sort(Comparator.comparing(e -> e.getRegistryId().toString()));
+        this.goodsList.getSelectionModel().select(good);
+      });
+    });
   }
 
   private void goodSelectorOnCancel() {
@@ -425,28 +556,66 @@ public class GameStateEditorController {
   @FXML
   public void takeGood() {
     final Good good = this.goodsList.getValue();
-    gameState_800babc8.goods_19c.take(good);
-    this.goodsList.getItems().remove(good);
+    if(good == null) {
+      return;
+    }
+
+    RENDERER.addTask(() -> {
+      gameState_800babc8.goods_19c.take(good);
+      Platform.runLater(() -> this.goodsList.getItems().remove(good));
+    });
   }
 
   @FXML
   public void getData4() {
-    this.textData4.setText(String.format("%#x", gameState_800babc8._1a4[this.getData4.getSelectionModel().getSelectedIndex()]));
+    final int index = this.getData4.getSelectionModel().getSelectedIndex();
+    if(index < 0 || index >= gameState_800babc8._1a4.length) {
+      this.textData4.setText("");
+      return;
+    }
+
+    this.textData4.setText(String.format("%#x", gameState_800babc8._1a4[index]));
   }
 
   @FXML
   public void setData4() {
-    gameState_800babc8._1a4[this.getData4.getSelectionModel().getSelectedIndex()] = this.parseHexOrDec(this.textData4.getText(), gameState_800babc8._1a4[this.getData4.getSelectionModel().getSelectedIndex()]);
+    final int index = this.getData4.getSelectionModel().getSelectedIndex();
+    if(index < 0) {
+      return;
+    }
+
+    final String inputText = this.textData4.getText();
+    RENDERER.addTask(() -> {
+      if(index < gameState_800babc8._1a4.length) {
+        gameState_800babc8._1a4[index] = this.parseHexOrDec(inputText, gameState_800babc8._1a4[index]);
+      }
+    });
   }
 
   @FXML
   public void getChestFlags() {
-    this.textChestFlags.setText(String.format("%#x", gameState_800babc8.chestFlags_1c4[this.getChestFlags.getSelectionModel().getSelectedIndex()]));
+    final int index = this.getChestFlags.getSelectionModel().getSelectedIndex();
+    if(index < 0 || index >= gameState_800babc8.chestFlags_1c4.length) {
+      this.textChestFlags.setText("");
+      return;
+    }
+
+    this.textChestFlags.setText(String.format("%#x", gameState_800babc8.chestFlags_1c4[index]));
   }
 
   @FXML
   public void setChestFlags() {
-    gameState_800babc8.chestFlags_1c4[this.getChestFlags.getSelectionModel().getSelectedIndex()] = this.parseHexOrDec(this.textChestFlags.getText(), gameState_800babc8.chestFlags_1c4[this.getChestFlags.getSelectionModel().getSelectedIndex()]);
+    final int index = this.getChestFlags.getSelectionModel().getSelectedIndex();
+    if(index < 0) {
+      return;
+    }
+
+    final String inputText = this.textChestFlags.getText();
+    RENDERER.addTask(() -> {
+      if(index < gameState_800babc8.chestFlags_1c4.length) {
+        gameState_800babc8.chestFlags_1c4[index] = this.parseHexOrDec(inputText, gameState_800babc8.chestFlags_1c4[index]);
+      }
+    });
   }
 
   @FXML
@@ -456,9 +625,17 @@ public class GameStateEditorController {
   }
 
   private void equipmentSelectorOnSelect(final Equipment equipment) {
-    gameState_800babc8.equipment_1e8.add(equipment);
-    this.equipmentList.getItems().add(equipment);
-    this.equipmentList.getSelectionModel().select(this.equipmentList.getItems().size() - 1);
+    if(equipment == null) {
+      return;
+    }
+
+    RENDERER.addTask(() -> {
+      gameState_800babc8.equipment_1e8.add(equipment);
+      Platform.runLater(() -> {
+        this.equipmentList.getItems().add(equipment);
+        this.equipmentList.getSelectionModel().select(this.equipmentList.getItems().size() - 1);
+      });
+    });
   }
 
   private void equipmentSelectorOnCancel() {
@@ -468,8 +645,20 @@ public class GameStateEditorController {
   @FXML
   public void takeEquipment() {
     final int index = this.equipmentList.getSelectionModel().getSelectedIndex();
-    gameState_800babc8.equipment_1e8.remove(index);
-    this.equipmentList.getItems().remove(index);
+    if(index < 0) {
+      return;
+    }
+
+    RENDERER.addTask(() -> {
+      if(index < gameState_800babc8.equipment_1e8.size()) {
+        gameState_800babc8.equipment_1e8.remove(index);
+        Platform.runLater(() -> {
+          if(index < this.equipmentList.getItems().size()) {
+            this.equipmentList.getItems().remove(index);
+          }
+        });
+      }
+    });
   }
 
   @FXML
@@ -479,9 +668,17 @@ public class GameStateEditorController {
   }
 
   private void itemSelectorOnSelect(final Item item) {
-    gameState_800babc8.items_2e9.give(new ItemStack(item), true);
-    this.itemList.getItems().add(item);
-    this.itemList.getSelectionModel().select(this.itemList.getItems().size() - 1);
+    if(item == null) {
+      return;
+    }
+
+    RENDERER.addTask(() -> {
+      gameState_800babc8.items_2e9.give(new ItemStack(item), true);
+      Platform.runLater(() -> {
+        this.itemList.getItems().add(item);
+        this.itemList.getSelectionModel().select(this.itemList.getItems().size() - 1);
+      });
+    });
   }
 
   private void itemSelectorOnCancel() {
@@ -491,13 +688,32 @@ public class GameStateEditorController {
   @FXML
   public void takeItem() {
     final int index = this.itemList.getSelectionModel().getSelectedIndex();
-    gameState_800babc8.items_2e9.takeFromSlot(index, gameState_800babc8.items_2e9.get(index).getSize());
-    this.itemList.getItems().remove(index);
+    if(index < 0) {
+      return;
+    }
+
+    RENDERER.addTask(() -> {
+      if(index < gameState_800babc8.items_2e9.getSize()) {
+        final ItemStack stack = gameState_800babc8.items_2e9.get(index);
+        if(stack != null) {
+          gameState_800babc8.items_2e9.takeFromSlot(index, stack.getSize());
+        }
+        Platform.runLater(() -> {
+          if(index < this.itemList.getItems().size()) {
+            this.itemList.getItems().remove(index);
+          }
+        });
+      }
+    });
   }
 
   @FXML
   public void editCharacter() throws Exception {
     final int id = this.getCharacter.getSelectionModel().getSelectedIndex();
+    if(id < 0 || id >= gameState_800babc8.charData_32c.size()) {
+      return;
+    }
+
     final CharacterEditor charEditor = new CharacterEditor(gameState_800babc8.charData_32c.get(id));
     charEditor.start(new Stage());
   }
@@ -511,16 +727,36 @@ public class GameStateEditorController {
   @FXML
   public void removeCharacter() {
     final int index = this.getCharacter.getSelectionModel().getSelectedIndex();
-    gameState_800babc8.charData_32c.remove(index);
-    gameState_800babc8.charIds_88.removeIf(i -> i == index);
-    this.getCharacter.getItems().remove(index);
+    if(index < 0) {
+      return;
+    }
+
+    RENDERER.addTask(() -> {
+      if(index < gameState_800babc8.charData_32c.size()) {
+        gameState_800babc8.charData_32c.remove(index);
+        gameState_800babc8.charIds_88.removeIf(i -> i == index);
+        Platform.runLater(() -> {
+          if(index < this.getCharacter.getItems().size()) {
+            this.getCharacter.getItems().remove(index);
+          }
+        });
+      }
+    });
   }
 
   private void characterSelectorOnSelect(final CharacterTemplate template) {
-    final CharacterData2c character = template.make(gameState_800babc8);
-    gameState_800babc8.addCharacter(character);
-    this.getCharacter.getItems().add(character);
-    this.getCharacter.getSelectionModel().select(this.getCharacter.getItems().size() - 1);
+    if(template == null) {
+      return;
+    }
+
+    RENDERER.addTask(() -> {
+      final CharacterData2c character = template.make(gameState_800babc8);
+      gameState_800babc8.addCharacter(character);
+      Platform.runLater(() -> {
+        this.getCharacter.getItems().add(character);
+        this.getCharacter.getSelectionModel().select(this.getCharacter.getItems().size() - 1);
+      });
+    });
   }
 
   private void characterSelectorOnCancel() {
@@ -534,7 +770,8 @@ public class GameStateEditorController {
 
   @FXML
   public void setPathIndex() {
-    gameState_800babc8.pathIndex_4d8 = this.parseHexOrDec(this.textPathIndex.getText(), gameState_800babc8.pathIndex_4d8);
+    final String inputText = this.textPathIndex.getText();
+    RENDERER.addTask(() -> gameState_800babc8.pathIndex_4d8 = this.parseHexOrDec(inputText, gameState_800babc8.pathIndex_4d8));
   }
 
   @FXML
@@ -544,7 +781,8 @@ public class GameStateEditorController {
 
   @FXML
   public void setDotIndex() {
-    gameState_800babc8.dotIndex_4da = this.parseHexOrDec(this.textDotIndex.getText(), gameState_800babc8.dotIndex_4da);
+    final String inputText = this.textDotIndex.getText();
+    RENDERER.addTask(() -> gameState_800babc8.dotIndex_4da = this.parseHexOrDec(inputText, gameState_800babc8.dotIndex_4da));
   }
 
   @FXML
@@ -554,7 +792,8 @@ public class GameStateEditorController {
 
   @FXML
   public void setDotOffset() {
-    gameState_800babc8.dotOffset_4dc = Float.parseFloat(this.textDotOffset.getText());
+    final String inputText = this.textDotOffset.getText();
+    RENDERER.addTask(() -> gameState_800babc8.dotOffset_4dc = this.parseFloat(inputText, gameState_800babc8.dotOffset_4dc));
   }
 
   @FXML
@@ -564,7 +803,8 @@ public class GameStateEditorController {
 
   @FXML
   public void setFacing() {
-    gameState_800babc8.facing_4dd = Integer.parseInt(this.textFacing.getText());
+    final String inputText = this.textFacing.getText();
+    RENDERER.addTask(() -> gameState_800babc8.facing_4dd = this.parseInt(inputText, gameState_800babc8.facing_4dd));
   }
 
   @FXML
@@ -574,7 +814,8 @@ public class GameStateEditorController {
 
   @FXML
   public void setAreaIndex() {
-    gameState_800babc8.directionalPathIndex_4de = this.parseHexOrDec(this.textAreaIndex.getText(), gameState_800babc8.directionalPathIndex_4de);
+    final String inputText = this.textAreaIndex.getText();
+    RENDERER.addTask(() -> gameState_800babc8.directionalPathIndex_4de = this.parseHexOrDec(inputText, gameState_800babc8.directionalPathIndex_4de));
   }
 
   private static class CharacterConverter extends StringConverter<CharacterData2c> {

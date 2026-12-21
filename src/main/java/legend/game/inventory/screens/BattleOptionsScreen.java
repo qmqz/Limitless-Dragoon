@@ -14,6 +14,7 @@ public class BattleOptionsScreen extends OptionsScreen {
     final Panel panel = Panel.panel();
     panel.setPos(12, 20);
     panel.setSize(296, 140);
+    panel.setZ(100);
     this.panel = panel;
 
     super(config, validLocations, category, unload);

@@ -1,6 +1,5 @@
 package legend.game.inventory.screens;
 
-import discord.DiscordRichPresence;
 import legend.core.gpu.Bpp;
 import legend.core.gpu.VramTexture;
 import legend.core.gpu.VramTextureSingle;
@@ -67,7 +66,7 @@ public class CreditsScreen extends MenuScreen {
     }
   }
 
-  private static final Logger LOGGER = LogManager.getFormatterLogger(DiscordRichPresence.class);
+  private static final Logger LOGGER = LogManager.getFormatterLogger(CreditsScreen.class);
 
   private int loadingStage;
   private final Runnable unload;

@@ -315,6 +315,7 @@ public class RenderEngine {
   private boolean frameAdvanceSingle;
   private boolean frameAdvance;
   private boolean reloadShaders;
+  private boolean turboActive;
 
   private int frameSkipIndex;
 
@@ -503,7 +504,7 @@ public class RenderEngine {
   /** Submit a task to be run at the start of the next frame */
   public void addTask(final Runnable task) {
     synchronized(this.tasks) {
-      this.tasks.push(task);
+      this.tasks.addLast(task);
     }
   }
 
@@ -820,13 +821,23 @@ public class RenderEngine {
 
         // draw final screen quad
         int offsetX = 0;
+        int offsetY = 0;
+        int viewportWidth = this.window.getWidth();
+        int viewportHeight = this.window.getHeight();
 
         if(CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get()) == WidescreenMode.ORIGINAL) {
-          final float width = this.window.getHeight() * 4.0f / 3.0f;
-          offsetX = (int)(this.window.getWidth() - width) / 2;
+          final float targetWidth = this.window.getHeight() * 4.0f / 3.0f;
+          if(targetWidth <= this.window.getWidth()) {
+            viewportWidth = Math.round(targetWidth);
+            offsetX = (this.window.getWidth() - viewportWidth) / 2;
+          } else {
+            final float targetHeight = this.window.getWidth() * 3.0f / 4.0f;
+            viewportHeight = Math.round(targetHeight);
+            offsetY = (this.window.getHeight() - viewportHeight) / 2;
+          }
         }
 
-        this.api.viewport(offsetX, 0, this.window.getWidth() - offsetX * 2, this.window.getHeight());
+        this.api.viewport(offsetX, offsetY, viewportWidth, viewportHeight);
 
         this.renderTextures[this.renderBufferIndex].use();
         this.postQuad.draw();
@@ -860,19 +871,22 @@ public class RenderEngine {
 
         final long frameTime = System.nanoTime() - this.lastFrame;
         this.lastFrame = System.nanoTime();
-        this.vsyncCount += 60.0d * Config.getGameSpeedMultiplier() / this.window.getFpsLimit();
+        this.vsyncCount += 60.0d * Config.getGameSpeedMultiplier() / Math.max(1, this.window.getFpsLimit());
 
         final int fpsLimit = Math.max(1, RENDERER.window().getFpsLimit() / Config.getGameSpeedMultiplier());
-        this.frameTimes[this.fpsIndex] = frameTime;
-        this.fpsIndex = (this.fpsIndex + 1) % fpsLimit;
+        final int sampleCount = Math.min(fpsLimit, this.frameTimes.length);
+        this.frameTimes[this.fpsIndex % this.frameTimes.length] = frameTime;
+        this.fpsIndex = (this.fpsIndex + 1) % sampleCount;
 
         if(this.fpsIndex == 0) {
           long avg = 0L;
-          for(int i = 0; i < fpsLimit; i++) {
+          for(int i = 0; i < sampleCount; i++) {
             avg += this.frameTimes[i];
           }
 
-          this.currentFps = 1_000_000_000.0f * fpsLimit / avg;
+          if(avg > 0L) {
+            this.currentFps = 1_000_000_000.0f * sampleCount / avg;
+          }
 
           if(!Version.isRelease()) {
             RENDERER.window().setTitle("Severed Chains %s - FPS: %.2f/%d scale: %.2f res: %dx%d".formatted(Version.FULL_VERSION, this.currentFps, fpsLimit, RENDERER.getRenderHeight() / 240.0f, this.getNativeWidth(), this.getNativeHeight()));
@@ -903,7 +917,9 @@ public class RenderEngine {
     this.renderCallback.run();
 
     // Upload CLUT animations
-    this.clutAnimationBuffer.put(this.clutAnimationBufferIndex, -1);
+    if(this.clutAnimationBufferIndex < this.clutAnimationBuffer.capacity()) {
+      this.clutAnimationBuffer.put(this.clutAnimationBufferIndex, -1);
+    }
     this.clutAnimationUniform.set(this.clutAnimationBuffer);
   }
 
@@ -1041,6 +1057,13 @@ public class RenderEngine {
   }
 
   public void addClutAnimation(final int originalX, final int originalY, final int replacementX, final int replacementY) {
+    // Reserve one 4-float slot for the -1 sentinel read by the shader
+    if(this.clutAnimationBufferIndex + 4 >= this.clutAnimationBuffer.capacity()) {
+      LOGGER.warn("CLUT animation buffer full (%d entries); dropping animation (%d, %d) -> (%d, %d)",
+        this.clutAnimationBuffer.capacity() / 4 - 1, originalX, originalY, replacementX, replacementY);
+      return;
+    }
+
     this.clutAnimationBuffer.put(this.clutAnimationBufferIndex++, originalX);
     this.clutAnimationBuffer.put(this.clutAnimationBufferIndex++, originalY);
     this.clutAnimationBuffer.put(this.clutAnimationBufferIndex++, replacementX);
@@ -1367,9 +1390,9 @@ public class RenderEngine {
         this.updateProjections();
 
         if(vramViewer) {
-          GameOverlay.addNotification(3, new RawText("Switched to OpenGL rendering"));
-        } else {
           GameOverlay.addNotification(3, new RawText("Switched to VRAM rendering"));
+        } else {
+          GameOverlay.addNotification(3, new RawText("Switched to OpenGL rendering"));
         }
       } else if(key == InputKey.F4 && mods.contains(InputMod.CTRL) && mods.contains(InputMod.SHIFT)) {
         throw new RuntimeException("Can't say I didn't warn you");
@@ -1387,11 +1410,26 @@ public class RenderEngine {
       LOGGER.info("Allow movement: %b", this.allowMovement);
 
       if(this.allowMovement) {
+        this.frameAdvance = false;
+        this.frameAdvanceSingle = false;
+        if(this.turboActive) {
+          this.turboActive = false;
+          Config.setGameSpeedMultiplier(1);
+        }
         this.window.disableCursor();
-      } else if(CONFIG.getConfig(DISABLE_MOUSE_INPUT_CONFIG.get()) && PLATFORM.hasGamepad()) {
-        this.window.hideCursor();
       } else {
-        this.window.showCursor();
+        this.movingForward = false;
+        this.movingBackward = false;
+        this.movingLeft = false;
+        this.movingRight = false;
+        this.movingUp = false;
+        this.movingDown = false;
+
+        if(CONFIG.getConfig(DISABLE_MOUSE_INPUT_CONFIG.get()) && PLATFORM.hasGamepad()) {
+          this.window.hideCursor();
+        } else {
+          this.window.showCursor();
+        }
       }
 
       return;
@@ -1429,18 +1467,22 @@ public class RenderEngine {
     } else if(action == INPUT_ACTION_GENERAL_TOGGLE_FULLSCREEN.get()) {
       Config.switchFullScreen();
     } else if(action == INPUT_ACTION_GENERAL_SPEED_UP.get()) {
+      this.turboActive = false;
       Config.setGameSpeedMultiplier(Math.min(Config.getGameSpeedMultiplier() + 1, 16));
       Config.setLoadedGameSpeedMultiplier(Config.getGameSpeedMultiplier());
     } else if(action == INPUT_ACTION_GENERAL_SLOW_DOWN.get()) {
+      this.turboActive = false;
       Config.setGameSpeedMultiplier(Math.max(Config.getGameSpeedMultiplier() - 1, 1));
       Config.setLoadedGameSpeedMultiplier(Config.getGameSpeedMultiplier());
     } else if(action == INPUT_ACTION_GENERAL_TOGGLE_SPEED.get()) {
+      this.turboActive = false;
       if(Config.getGameSpeedMultiplier() == 1) {
         Config.setGameSpeedMultiplier(Config.getLoadedGameSpeedMultiplier());
       } else {
         Config.setGameSpeedMultiplier(1);
       }
     } else if(action == INPUT_ACTION_GENERAL_TURBO.get()) {
+      this.turboActive = true;
       Config.setGameSpeedMultiplier(3);
     } else if(action == INPUT_ACTION_DEBUG_PAUSE.get()) {
       this.togglePause = !this.togglePause;
@@ -1460,27 +1502,26 @@ public class RenderEngine {
   }
 
   private void onInputActionReleased(final Window window, final InputAction action) {
-    if(this.allowMovement) {
-      if(action == INPUT_ACTION_FREECAM_FORWARD.get()) {
-        this.movingForward = false;
-      } else if(action == INPUT_ACTION_FREECAM_BACKWARD.get()) {
-        this.movingBackward = false;
-      } else if(action == INPUT_ACTION_FREECAM_LEFT.get()) {
-        this.movingLeft = false;
-      } else if(action == INPUT_ACTION_FREECAM_RIGHT.get()) {
-        this.movingRight = false;
-      } else if(action == INPUT_ACTION_FREECAM_UP.get()) {
-        this.movingUp = false;
-      } else if(action == INPUT_ACTION_FREECAM_DOWN.get()) {
-        this.movingDown = false;
-      }
-
-      return;
+    if(action == INPUT_ACTION_FREECAM_FORWARD.get()) {
+      this.movingForward = false;
+    } else if(action == INPUT_ACTION_FREECAM_BACKWARD.get()) {
+      this.movingBackward = false;
+    } else if(action == INPUT_ACTION_FREECAM_LEFT.get()) {
+      this.movingLeft = false;
+    } else if(action == INPUT_ACTION_FREECAM_RIGHT.get()) {
+      this.movingRight = false;
+    } else if(action == INPUT_ACTION_FREECAM_UP.get()) {
+      this.movingUp = false;
+    } else if(action == INPUT_ACTION_FREECAM_DOWN.get()) {
+      this.movingDown = false;
     }
 
     if(action == INPUT_ACTION_DEBUG_FRAME_ADVANCE_HOLD.get()) {
       this.frameAdvance = false;
-    } else if(action == INPUT_ACTION_GENERAL_TURBO.get()) {
+    }
+
+    if(action == INPUT_ACTION_GENERAL_TURBO.get() && this.turboActive) {
+      this.turboActive = false;
       Config.setGameSpeedMultiplier(1);
     }
   }

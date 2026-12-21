@@ -15,6 +15,7 @@ import legend.game.unpacker.ExpandableFileData;
 import legend.game.unpacker.FileData;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.legendofdragoon.modloader.registries.Registry;
 import org.legendofdragoon.modloader.registries.RegistryDelegate;
 import org.legendofdragoon.modloader.registries.RegistryId;
 
@@ -36,102 +37,158 @@ public final class ConfigStorage {
   private static final Logger LOGGER = LogManager.getFormatterLogger(ConfigStorage.class);
 
   public static void loadConfig(final ConfigCollection configs, final ConfigStorageLocation location, final Path file) {
+    loadConfig(configs, location, file, REGISTRIES.config, true);
+  }
+
+  static void loadConfig(final ConfigCollection configs, final ConfigStorageLocation location, final Path file, final Registry<ConfigEntry<?>> registry, final boolean postEvents) {
     LOGGER.info("Loading config %s from %s", location, file);
 
     if(!Files.exists(file)) {
-      configs.clearConfig(location);
+      configs.clearConfig(location, registry);
       return;
     }
 
-    final FileData data;
-
     try {
-      data = new FileData(Files.readAllBytes(file));
-      loadConfig(configs, location, data);
+      final FileData data = new FileData(Files.readAllBytes(file));
+      loadConfig(configs, location, data, registry, postEvents);
     } catch(final Throwable e) {
-      LOGGER.warn("Failed to load config file %s", file);
-      LOGGER.warn("Exception", e);
+      LOGGER.warn("Failed to load config file %s", file, e);
     }
   }
 
   public static void saveConfig(final ConfigCollection configs, final ConfigStorageLocation location, final Path file) {
-    LOGGER.info("Saving config %s to %s", location, file);
+    saveConfig(configs, location, file, REGISTRIES.config);
+  }
 
-    try {
-      Files.createDirectories(file.toAbsolutePath().getParent());
-    } catch(final IOException e) {
-      LOGGER.warn("Failed to create parent directories for config file %s", file);
-      LOGGER.warn("Exception", e);
-      return;
-    }
+  static void saveConfig(final ConfigCollection configs, final ConfigStorageLocation location, final Path file, final Registry<ConfigEntry<?>> registry) {
+    LOGGER.info("Saving config %s to %s", location, file);
 
     final FileData data = new ExpandableFileData(0x100);
     final IntRef size = new IntRef();
-    saveConfig(configs, location, data, size);
+    saveConfig(configs, location, data, size, registry);
 
     final byte[] out = new byte[size.get()];
     data.read(0, out, 0, out.length);
 
     try {
-      Files.write(file, out);
+      SaveManager.writeFileAtomically(file, out);
     } catch(final IOException e) {
-      LOGGER.warn("Failed to save config file %s", file);
-      LOGGER.warn("Exception", e);
+      LOGGER.warn("Failed to save config file %s", file, e);
     }
   }
 
   public static void loadConfig(final ConfigCollection configs, final ConfigStorageLocation storageLocation, final FileData data) {
+    loadConfig(configs, storageLocation, data, REGISTRIES.config, true);
+  }
+
+  static void loadConfig(final ConfigCollection configs, final ConfigStorageLocation storageLocation, final FileData data, final Registry<ConfigEntry<?>> registry, final boolean postEvents) {
     int offset = 0;
 
-    configs.clearConfig(storageLocation);
+    if(data.size() < 4) {
+      throw new IllegalArgumentException("Truncated config header (size: " + data.size() + ')');
+    }
 
     final int configCount = data.readInt(offset);
     offset += 4;
+    if(configCount < 0) {
+      throw new IllegalArgumentException("Negative config count: " + configCount);
+    }
+
+    final Map<ConfigEntry<?>, Object> parsedKnown = new HashMap<>();
+    final Map<RegistryId, byte[]> parsedUnknown = new HashMap<>();
 
     for(int configIndex = 0; configIndex < configCount; configIndex++) {
-      final RegistryId configId = data.readRegistryId(offset);
-      offset += configId.toString().length() + 3;
+      if(data.size() - offset < 3) {
+        throw new IllegalArgumentException("Truncated config ID length at entry " + configIndex);
+      }
 
-      final RegistryDelegate<ConfigEntry<?>> delegate = REGISTRIES.config.getEntry(configId);
+      final int idByteLength = data.readUByte(offset) | (data.readUByte(offset + 1) << 8) | (data.readUByte(offset + 2) << 16);
+      if(idByteLength < 0 || idByteLength > data.size() - offset - 3) {
+        throw new IllegalArgumentException("Invalid config ID length " + idByteLength + " at entry " + configIndex + " (remaining: " + (data.size() - offset - 3) + ')');
+      }
+
+      final RegistryId configId = data.readRegistryId(offset);
+      offset += 3 + idByteLength;
+
+      if(data.size() - offset < 4) {
+        throw new IllegalArgumentException("Truncated config value length for " + configId);
+      }
+
+      final int configValueLength = data.readInt(offset);
+      offset += 4;
+
+      if(configValueLength < 0 || configValueLength > data.size() - offset) {
+        throw new IllegalArgumentException("Invalid config value length " + configValueLength + " for " + configId + " (remaining: " + (data.size() - offset) + ')');
+      }
+
+      final byte[] configValueRaw = data.slice(offset, configValueLength).getBytes();
+      offset += configValueLength;
+
+      final RegistryDelegate<ConfigEntry<?>> delegate = registry.getEntry(configId);
 
       if(delegate.isValid()) {
         //noinspection rawtypes
         final ConfigEntry configEntry = delegate.get();
 
-        final int configValueLength = data.readInt(offset);
-        offset += 4;
-
-        final byte[] configValueRaw = data.slice(offset, configValueLength).getBytes();
-        offset += configValueLength;
-
         if(configEntry != null) {
           if(configEntry.storageLocation == storageLocation) {
             //noinspection unchecked
-            configs.setConfigQuietly(configEntry, configEntry.deserializer.apply(configValueRaw));
+            parsedKnown.put(configEntry, configEntry.deserializer.apply(configValueRaw));
           }
         } else {
           LOGGER.warn("Unknown config ID %s", configId);
+          parsedUnknown.put(configId, configValueRaw);
         }
       } else {
         LOGGER.warn("Unknown mod ID %s", configId);
-        final int configValueLength = data.readInt(offset);
-        offset += 4;
-        offset += configValueLength;
+        parsedUnknown.put(configId, configValueRaw);
       }
     }
 
-    EVENTS.postEvent(new ConfigLoadedEvent(configs, storageLocation));
-    RENDERER.setFrameSkipOption(CONFIG.getConfig(CoreMod.FRAME_SKIP_CONFIG.get()));
+    configs.clearConfig(storageLocation, registry);
+
+    for(final var entry : parsedKnown.entrySet()) {
+      //noinspection unchecked, rawtypes
+      configs.setConfigQuietly((ConfigEntry)entry.getKey(), entry.getValue());
+    }
+
+    for(final var entry : parsedUnknown.entrySet()) {
+      configs.setUnknownConfig(storageLocation, entry.getKey(), entry.getValue());
+    }
+
+    if(postEvents) {
+      EVENTS.postEvent(new ConfigLoadedEvent(configs, storageLocation));
+      if(storageLocation == ConfigStorageLocation.GLOBAL && configs == CONFIG) {
+        RENDERER.setFrameSkipOption(CONFIG.getConfig(CoreMod.FRAME_SKIP_CONFIG.get()));
+      }
+    }
   }
 
   public static void saveConfig(final ConfigCollection configs, final ConfigStorageLocation storageLocation, final FileData data, final IntRef offset) {
+    saveConfig(configs, storageLocation, data, offset, REGISTRIES.config);
+  }
+
+  static void saveConfig(final ConfigCollection configs, final ConfigStorageLocation storageLocation, final FileData data, final IntRef offset, final Registry<ConfigEntry<?>> registry) {
     final Map<RegistryId, byte[]> config = new HashMap<>();
 
-    for(final RegistryId configId : REGISTRIES.config) {
-      //noinspection rawtypes
-      final ConfigEntry configEntry = REGISTRIES.config.getEntry(configId).get();
+    // Preserve unknown / temporarily-disabled mod config entries for this storage location
+    for(final var entry : configs.getUnknownConfigs(storageLocation).entrySet()) {
+      final RegistryId configId = entry.getKey();
+      if(!registry.getEntry(configId).isValid()) {
+        config.put(configId, entry.getValue().clone());
+      }
+    }
 
-      if(configEntry.storageLocation == storageLocation) {
+    for(final RegistryId configId : registry) {
+      final RegistryDelegate<ConfigEntry<?>> delegate = registry.getEntry(configId);
+      if(!delegate.isValid()) {
+        continue;
+      }
+
+      //noinspection rawtypes
+      final ConfigEntry configEntry = delegate.get();
+
+      if(configEntry != null && configEntry.storageLocation == storageLocation) {
         //noinspection unchecked
         final Object value = configs.getConfig(configEntry);
 
@@ -187,7 +244,9 @@ public final class ConfigStorage {
     }
 
     EVENTS.postEvent(new ConfigLoadedEvent(configs, storageLocation));
-    RENDERER.setFrameSkipOption(CONFIG.getConfig(CoreMod.FRAME_SKIP_CONFIG.get()));
+    if(storageLocation == ConfigStorageLocation.GLOBAL && configs == CONFIG) {
+      RENDERER.setFrameSkipOption(CONFIG.getConfig(CoreMod.FRAME_SKIP_CONFIG.get()));
+    }
   }
 
   private static <T> void loadConfigValue(final ConfigCollection configs, final ConfigEntry<T> configEntry, final MapTag configTag, final boolean requireSchema) {
@@ -209,10 +268,15 @@ public final class ConfigStorage {
     tag.set(storageLocation.name(), locationTag);
 
     for(final RegistryId configId : REGISTRIES.config) {
-      //noinspection rawtypes
-      final ConfigEntry configEntry = REGISTRIES.config.getEntry(configId).get();
+      final RegistryDelegate<ConfigEntry<?>> delegate = REGISTRIES.config.getEntry(configId);
+      if(!delegate.isValid()) {
+        continue;
+      }
 
-      if(configEntry.storageLocation == storageLocation) {
+      //noinspection rawtypes
+      final ConfigEntry configEntry = delegate.get();
+
+      if(configEntry != null && configEntry.storageLocation == storageLocation) {
         //noinspection unchecked
         final Object value = configs.getConfig(configEntry);
 

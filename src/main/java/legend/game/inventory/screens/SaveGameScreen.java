@@ -7,6 +7,7 @@ import legend.game.inventory.screens.controls.Background;
 import legend.game.inventory.screens.controls.BigList;
 import legend.game.inventory.screens.controls.BlankSaveCard;
 import legend.game.inventory.screens.controls.Glyph;
+import legend.game.inventory.screens.controls.InvalidSaveCard;
 import legend.game.saves.SaveFailedException;
 import legend.game.saves.SavedGame;
 import legend.game.types.MessageBoxResult;
@@ -18,6 +19,7 @@ import javax.annotation.Nullable;
 import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
 
 import static legend.core.GameEngine.SAVES;
 import static legend.game.EngineStates.currentEngineState_8004dd04;
@@ -44,6 +46,8 @@ public class SaveGameScreen extends MenuScreen {
   private final boolean fadeOutOnClose;
   private boolean closing;
 
+  private volatile boolean updateSave;
+
   public SaveGameScreen(final Runnable unload) {
     this(unload, false);
   }
@@ -66,11 +70,14 @@ public class SaveGameScreen extends MenuScreen {
         return new I18nText("lod_core.ui.save_game.new_save");
       }
 
-      if(!savedGame.isDone()) {
-        return new I18nText("lod_core.ui.save_game.loading");
-      }
-
-      return new RawText(savedGame.resultNow().saveName);
+      return switch(savedGame.state()) {
+        case RUNNING -> new I18nText("lod_core.ui.save_game.loading");
+        case SUCCESS -> {
+          final SavedGame resolved = savedGame.resultNow();
+          yield resolved != null ? new RawText(resolved.saveName) : new I18nText("lod_core.ui.load_game.invalid_save");
+        }
+        case FAILED, CANCELLED -> new I18nText("lod_core.ui.load_game.invalid_save");
+      };
     }));
 
     this.saveList.setPos(16, 16);
@@ -79,10 +86,22 @@ public class SaveGameScreen extends MenuScreen {
     this.saveList.onSelection(save -> {
       if(save == null) {
         this.onSelection(null);
-      } else if(save.isDone()) {
-        this.onSelection(save.resultNow());
       } else {
-        playMenuSound(40);
+        switch(save.state()) {
+          case SUCCESS -> {
+            final SavedGame resolved = save.resultNow();
+            if(resolved != null) {
+              this.onSelection(resolved);
+            } else {
+              playMenuSound(40);
+            }
+          }
+          case FAILED -> {
+            LOGGER.error("Failed to load save", save.exceptionNow());
+            playMenuSound(40);
+          }
+          case RUNNING, CANCELLED -> playMenuSound(40);
+        }
       }
     });
     this.setFocus(this.saveList);
@@ -98,23 +117,35 @@ public class SaveGameScreen extends MenuScreen {
     this.addHotkey(new I18nText("lod_core.ui.save_game.back"), INPUT_ACTION_MENU_BACK, this::menuEscape);
   }
 
-  private void onHighlight(final CompletableFuture<SavedGame> save) {
+  private void onHighlight(@Nullable final CompletableFuture<SavedGame> save) {
     synchronized(this.saveList) {
       if(this.saveCard != null) {
         this.removeControl(this.saveCard);
       }
 
-      if(save != null && save.isDone()) {
-        this.saveCard = this.addControl(save.resultNow().createSaveCard());
-        this.saveCard.alwaysReceiveInput();
+      if(save != null && save.state() == Future.State.SUCCESS) {
+        final SavedGame resolved = save.resultNow();
+        if(resolved != null) {
+          this.saveCard = this.addControl(resolved.createSaveCard());
+          this.saveCard.alwaysReceiveInput();
+        } else {
+          this.saveCard = this.addControl(new InvalidSaveCard());
+        }
+      } else if(save != null && save.state() == Future.State.FAILED) {
+        LOGGER.error("Failed to load save", save.exceptionNow());
+        this.saveCard = this.addControl(new InvalidSaveCard());
+      } else if(save != null && save.state() == Future.State.CANCELLED) {
+        this.saveCard = this.addControl(new InvalidSaveCard());
       } else {
         this.saveCard = this.addControl(new BlankSaveCard());
 
         if(save != null) {
-          save.thenAcceptAsync(f -> {
+          save.whenCompleteAsync((f, err) -> {
             synchronized(this.saveList) {
               if(this.saveList.getSelected() == save) {
-                this.onHighlight(save);
+                this.updateSave = true;
+              } else if(err != null) {
+                LOGGER.error("Failed to load save", err);
               }
             }
           });
@@ -133,6 +164,13 @@ public class SaveGameScreen extends MenuScreen {
   @Override
   protected void render() {
     renderText(I18n.translate("lod_core.ui.save_game.save_game"), 188, 10, UI_TEXT_CENTERED);
+
+    synchronized(this.saveList) {
+      if(this.updateSave) {
+        this.onHighlight(this.saveList.getSelected());
+        this.updateSave = false;
+      }
+    }
 
     if(this.closing && fullScreenEffect_800bb140.currentColour_28 >= 0xff) {
       this.closing = false;
@@ -190,25 +228,39 @@ public class SaveGameScreen extends MenuScreen {
 
     playMenuSound(40);
 
-    if(this.saveList.size() == 1) {
+    final CompletableFuture<SavedGame> selectedSave = this.saveList.getSelected();
+    if(selectedSave == null) {
+      return;
+    }
+
+    // Account for the "New Save" entry at index 0
+    if(this.saveList.size() <= 2) {
       menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.save_game.cannot_delete_last_save"), MessageBoxType.ALERT, result -> {}));
       return;
     }
 
-    if(this.saveList.getSelected() != null && this.saveList.getSelected().isDone()) {
+    if(selectedSave.state() == Future.State.SUCCESS) {
+      final SavedGame savedGame = selectedSave.resultNow();
+      if(savedGame == null) {
+        return;
+      }
+
       menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.save_game.delete_confirm"), MessageBoxType.CONFIRMATION, result -> {
         if(result == MessageBoxResult.YES) {
           try {
-            final SavedGame savedGame = this.saveList.getSelected().resultNow();
             savedGame.campaign.deleteSave(savedGame.fileName);
-            this.saves.removeIf(save -> save.resultNow().fileName.equals(savedGame.fileName));
-            this.saveList.removeEntry(this.saveList.getSelected());
+            synchronized(this.saveList) {
+              this.saves.removeIf(save -> save == selectedSave || (save.state() == Future.State.SUCCESS && save.resultNow() != null && save.resultNow().fileName.equals(savedGame.fileName)));
+              this.saveList.removeEntry(selectedSave);
+            }
           } catch(final IOException e) {
             LOGGER.error("Failed to delete save", e);
             this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.save_game.delete_fail"), MessageBoxType.ALERT, result1 -> {})));
           }
         }
       }));
+    } else if(selectedSave.state() == Future.State.FAILED) {
+      LOGGER.error("Failed to load save", selectedSave.exceptionNow());
     }
   }
 

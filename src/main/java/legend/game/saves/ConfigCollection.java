@@ -4,10 +4,12 @@ import legend.core.lang.I18nText;
 import legend.core.lang.TextComponent;
 import legend.game.i18n.I18n;
 import legend.game.modding.events.config.ConfigUpdatedEvent;
+import org.legendofdragoon.modloader.registries.Registry;
 import org.legendofdragoon.modloader.registries.RegistryDelegate;
 import org.legendofdragoon.modloader.registries.RegistryId;
 
 import javax.annotation.Nullable;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -20,6 +22,7 @@ import static legend.core.GameEngine.REGISTRIES;
 public class ConfigCollection {
   private final boolean notifyChanges;
   private final Map<RegistryId, Object> configValues = new HashMap<>();
+  private final Map<ConfigStorageLocation, Map<RegistryId, byte[]>> unknownConfigValues = new EnumMap<>(ConfigStorageLocation.class);
   private final Map<RegistryId, Set<String>> locked = new HashMap<>();
   @Nullable
   private ConfigPresetState presetState;
@@ -83,31 +86,76 @@ public class ConfigCollection {
     return this.configValues.containsKey(config.getRegistryId());
   }
 
+  void setUnknownConfig(final ConfigStorageLocation storageLocation, final RegistryId id, final byte[] rawBytes) {
+    this.unknownConfigValues
+      .computeIfAbsent(storageLocation, ignored -> new HashMap<>())
+      .put(id, rawBytes.clone());
+  }
+
+  Map<RegistryId, byte[]> getUnknownConfigs(final ConfigStorageLocation storageLocation) {
+    final Map<RegistryId, byte[]> unknown = this.unknownConfigValues.get(storageLocation);
+    if(unknown == null || unknown.isEmpty()) {
+      return Map.of();
+    }
+
+    final Map<RegistryId, byte[]> copy = new HashMap<>(unknown.size());
+    for(final var entry : unknown.entrySet()) {
+      copy.put(entry.getKey(), entry.getValue().clone());
+    }
+    return copy;
+  }
+
   public void clearConfig() {
     this.configValues.clear();
+    this.unknownConfigValues.clear();
     this.presetState = null;
   }
 
   public void clearConfig(final ConfigStorageLocation storageLocation) {
+    this.clearConfig(storageLocation, REGISTRIES.config);
+  }
+
+  void clearConfig(final ConfigStorageLocation storageLocation, final Registry<ConfigEntry<?>> registry) {
     this.presetState = null;
+    this.unknownConfigValues.remove(storageLocation);
     this.configValues.keySet().removeIf(id -> {
-      final RegistryDelegate<ConfigEntry<?>> delegate = REGISTRIES.config.getEntry(id);
-      return !delegate.isValid() || delegate.get().storageLocation == storageLocation;
+      final RegistryDelegate<ConfigEntry<?>> delegate = registry.getEntry(id);
+      return delegate.isValid() && delegate.get().storageLocation == storageLocation;
     });
   }
 
   public void copyConfigFrom(final ConfigCollection other) {
     this.configValues.putAll(other.configValues);
+    for(final var locationEntry : other.unknownConfigValues.entrySet()) {
+      final Map<RegistryId, byte[]> target = this.unknownConfigValues.computeIfAbsent(locationEntry.getKey(), ignored -> new HashMap<>());
+      for(final var entry : locationEntry.getValue().entrySet()) {
+        target.put(entry.getKey(), entry.getValue().clone());
+      }
+    }
     this.presetState = null;
   }
 
   public void copyConfigFrom(final ConfigCollection other, final Set<ConfigStorageLocation> locations) {
+    this.copyConfigFrom(other, locations, REGISTRIES.config);
+  }
+
+  void copyConfigFrom(final ConfigCollection other, final Set<ConfigStorageLocation> locations, final Registry<ConfigEntry<?>> registry) {
     for(final var entry : other.configValues.entrySet()) {
       final RegistryId id = entry.getKey();
-      final ConfigEntry<?> config = REGISTRIES.config.getEntry(id).get();
+      final RegistryDelegate<ConfigEntry<?>> delegate = registry.getEntry(id);
 
-      if(locations.contains(config.storageLocation)) {
+      if(delegate.isValid() && locations.contains(delegate.get().storageLocation)) {
         this.configValues.put(id, entry.getValue());
+      }
+    }
+
+    for(final ConfigStorageLocation location : locations) {
+      final Map<RegistryId, byte[]> unknown = other.unknownConfigValues.get(location);
+      if(unknown != null && !unknown.isEmpty()) {
+        final Map<RegistryId, byte[]> target = this.unknownConfigValues.computeIfAbsent(location, ignored -> new HashMap<>());
+        for(final var entry : unknown.entrySet()) {
+          target.put(entry.getKey(), entry.getValue().clone());
+        }
       }
     }
 

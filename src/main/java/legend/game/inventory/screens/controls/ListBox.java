@@ -87,7 +87,7 @@ public class ListBox<T> extends Control {
   public T getSelectedEntry() {
     final int index = this.scroll + this.slot;
 
-    if(index >= this.entries.size()) {
+    if(index < 0 || index >= this.entries.size()) {
       return null;
     }
 

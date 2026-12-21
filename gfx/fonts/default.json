@@ -2091,7 +2091,7 @@
       "texV": 144,
       "y": 0
     },
-	"∞": {
+    "∞": {
       "colour": true,
       "texW": 9,
       "texH": 16,
@@ -2353,6 +2353,174 @@
       "x": 0,
       "h": 16,
       "texV": 112,
+      "y": 0
+    },
+    "0xe014": {
+      "desc": "Guide",
+      "colour": false,
+      "texW": 10,
+      "texH": 14,
+      "w": 10,
+      "texU": 64,
+      "x": 0,
+      "h": 14,
+      "texV": 112,
+      "y": 0
+    },
+    "0xe103": {
+      "desc": "Xbox Guide",
+      "colour": false,
+      "texW": 10,
+      "texH": 14,
+      "w": 10,
+      "texU": 64,
+      "x": 0,
+      "h": 14,
+      "texV": 112,
+      "y": 0
+    },
+    "0xe204": {
+      "desc": "PS Touchpad",
+      "colour": false,
+      "texW": 12,
+      "texH": 12,
+      "w": 12,
+      "texU": 96,
+      "x": 0,
+      "h": 12,
+      "texV": 112,
+      "y": 0
+    },
+    "0xe205": {
+      "desc": "PS Guide",
+      "colour": false,
+      "texW": 10,
+      "texH": 14,
+      "w": 10,
+      "texU": 80,
+      "x": 0,
+      "h": 14,
+      "texV": 112,
+      "y": 0
+    },
+    "0xe300": {
+      "desc": "Paddle 1",
+      "colour": false,
+      "texW": 8,
+      "texH": 12,
+      "w": 8,
+      "texU": 112,
+      "x": 0,
+      "h": 12,
+      "texV": 112,
+      "y": 0
+    },
+    "0xe301": {
+      "desc": "Paddle 2",
+      "colour": false,
+      "texW": 8,
+      "texH": 12,
+      "w": 8,
+      "texU": 128,
+      "x": 0,
+      "h": 12,
+      "texV": 112,
+      "y": 0
+    },
+    "0xe302": {
+      "desc": "Paddle 3",
+      "colour": false,
+      "texW": 8,
+      "texH": 12,
+      "w": 8,
+      "texU": 144,
+      "x": 0,
+      "h": 12,
+      "texV": 112,
+      "y": 0
+    },
+    "0xe303": {
+      "desc": "Paddle 4",
+      "colour": false,
+      "texW": 8,
+      "texH": 12,
+      "w": 8,
+      "texU": 160,
+      "x": 0,
+      "h": 12,
+      "texV": 112,
+      "y": 0
+    },
+    "0xe304": {
+      "desc": "Misc 1",
+      "colour": false,
+      "texW": 9,
+      "texH": 12,
+      "w": 9,
+      "texU": 176,
+      "x": 0,
+      "h": 12,
+      "texV": 112,
+      "y": 0
+    },
+    "0xe305": {
+      "desc": "Misc 2",
+      "colour": false,
+      "texW": 9,
+      "texH": 12,
+      "w": 9,
+      "texU": 192,
+      "x": 0,
+      "h": 12,
+      "texV": 112,
+      "y": 0
+    },
+    "0xe306": {
+      "desc": "Misc 3",
+      "colour": false,
+      "texW": 9,
+      "texH": 12,
+      "w": 9,
+      "texU": 208,
+      "x": 0,
+      "h": 12,
+      "texV": 112,
+      "y": 0
+    },
+    "0xe307": {
+      "desc": "Misc 4",
+      "colour": false,
+      "texW": 9,
+      "texH": 12,
+      "w": 9,
+      "texU": 224,
+      "x": 0,
+      "h": 12,
+      "texV": 112,
+      "y": 0
+    },
+    "0xe308": {
+      "desc": "Misc 5",
+      "colour": false,
+      "texW": 9,
+      "texH": 12,
+      "w": 9,
+      "texU": 240,
+      "x": 0,
+      "h": 12,
+      "texV": 112,
+      "y": 0
+    },
+    "0xe309": {
+      "desc": "Misc 6",
+      "colour": false,
+      "texW": 9,
+      "texH": 12,
+      "w": 9,
+      "texU": 16,
+      "x": 0,
+      "h": 12,
+      "texV": 128,
       "y": 0
     }
   }

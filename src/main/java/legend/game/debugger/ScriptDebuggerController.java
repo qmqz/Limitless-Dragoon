@@ -65,6 +65,9 @@ public class ScriptDebuggerController {
   @FXML
   public TextField childIndex;
 
+  private volatile boolean uninitialized;
+  private volatile int selectedScriptIndex = -1;
+
   public void initialize() {
     synchronized(INSTANCES) {
       for(int i = 0; i < SCRIPTS.count(); i++) {
@@ -83,11 +86,19 @@ public class ScriptDebuggerController {
           return null;
         }
       });
-      this.scriptSelector.setValue(this.scripts.getFirst());
+      this.scriptSelector.valueProperty().addListener((observable, oldValue, newValue) -> {
+        this.selectedScriptIndex = newValue != null ? newValue.index : -1;
+      });
+      if(!this.scripts.isEmpty()) {
+        this.scriptSelector.setValue(this.scripts.getFirst());
+      }
       this.scriptSelector.onActionProperty().set(event -> this.updateScriptVars());
 
       for(int i = 0; i < ScriptState.STORAGE_COUNT; i++) {
-        this.storage.add(new ListItem(paramIndex -> this.getScriptStorage(this.scriptSelector.getValue().index, paramIndex), i));
+        this.storage.add(new ListItem(paramIndex -> {
+          final int selectedScript = this.getSelectedScript();
+          return selectedScript >= 0 ? this.getScriptStorage(selectedScript, paramIndex) : "null";
+        }, i));
       }
 
       this.scriptStorage.setItems(this.storage);
@@ -109,17 +120,26 @@ public class ScriptDebuggerController {
 
   public void uninitialize() {
     synchronized(INSTANCES) {
+      // EventManager (mod-loader 4.3.5) stores WeakReference listeners with no unregister API;
+      // this flag disables callbacks immediately until EVENTS.clearStaleRefs() reaps the binding.
+      this.uninitialized = true;
       INSTANCES.remove(this);
     }
   }
 
   public void scriptLogClick(final ActionEvent event) {
     synchronized(INSTANCES) {
-      ScriptManager.scriptLog[this.getSelectedScript()] = this.scriptLog.isSelected();
+      final int selectedScript = this.getSelectedScript();
+      if(selectedScript < 0 || selectedScript >= ScriptManager.scriptLog.length) {
+        return;
+      }
+
+      final boolean logEnabled = this.scriptLog.isSelected();
+      ScriptManager.scriptLog[selectedScript] = logEnabled;
 
       for(final ScriptDebuggerController instance : INSTANCES) {
-        if(instance.getSelectedScript() == this.getSelectedScript()) {
-          instance.scriptLog.setSelected(this.scriptLog.isSelected());
+        if(instance.getSelectedScript() == selectedScript) {
+          instance.scriptLog.setSelected(logEnabled);
         }
       }
     }
@@ -127,19 +147,33 @@ public class ScriptDebuggerController {
 
   @FXML
   public void debugScript(final ActionEvent actionEvent) throws Exception {
+    final int selectedScript = this.getSelectedScript();
+    if(selectedScript < 0) {
+      return;
+    }
+
     final ScriptLiveDebugger scriptDebugger = new ScriptLiveDebugger();
-    scriptDebugger.setState(this.scriptSelector.getValue().index).start(new Stage());
+    scriptDebugger.setState(selectedScript).start(new Stage());
   }
 
   public void selectScript(final int index) {
+    if(index < 0 || index >= this.scripts.size()) {
+      return;
+    }
+
     this.scriptSelector.setValue(this.scripts.get(index));
   }
 
   public int getSelectedScript() {
-    return this.scriptSelector.getValue().index;
+    final ListItem selected = this.scriptSelector.getValue();
+    return selected != null ? selected.index : -1;
   }
 
   private void updateScriptName(final int scriptIndex) {
+    if(this.uninitialized || scriptIndex < 0 || scriptIndex >= this.scripts.size()) {
+      return;
+    }
+
     final ListItem item = this.scripts.get(scriptIndex);
     item.update();
 
@@ -154,7 +188,16 @@ public class ScriptDebuggerController {
   }
 
   private void updateScriptVars() {
-    final ScriptState<?> state = SCRIPTS.getState(this.scriptSelector.getValue().index);
+    if(this.uninitialized) {
+      return;
+    }
+
+    final int selectedScript = this.getSelectedScript();
+    if(selectedScript < 0) {
+      return;
+    }
+
+    final ScriptState<?> state = SCRIPTS.getState(selectedScript);
 
     if(state == null) {
       return;
@@ -172,7 +215,7 @@ public class ScriptDebuggerController {
 
     this.stack.clear();
     for(int stackIndex = 0; stackIndex < state.callStackDepth(); stackIndex++) {
-      this.stack.add(new ListItem(i -> this.getCommandStack(this.scriptSelector.getValue().index, i), stackIndex));
+      this.stack.add(new ListItem(i -> this.getCommandStack(selectedScript, i), stackIndex));
     }
 
     if(state.ticker_04 != null) {
@@ -232,10 +275,14 @@ public class ScriptDebuggerController {
 
   @EventListener
   public void onScriptLifecycle(final ScriptLifecycleEvent event) {
+    if(this.uninitialized) {
+      return;
+    }
+
     if(event.getLifecycle() == ScriptLifecycleEvent.Lifecycle.ALLOCATED || event.getLifecycle() == ScriptLifecycleEvent.Lifecycle.PRE_DEALLOCATE) {
       Platform.runLater(() -> this.updateScriptName(event.scriptIndex));
     } else if(event.getLifecycle() == ScriptLifecycleEvent.Lifecycle.POST_SCRIPT_VM_TICK) {
-      if(event.scriptIndex == this.scriptSelector.getValue().index) {
+      if(event.scriptIndex == this.selectedScriptIndex) {
         Platform.runLater(this::updateScriptVars);
       }
     }
@@ -243,8 +290,12 @@ public class ScriptDebuggerController {
 
   @EventListener
   public void onRender(final RenderEvent event) {
+    if(this.uninitialized) {
+      return;
+    }
+
     synchronized(INSTANCES) {
-      if(!INSTANCES.isEmpty() && this == INSTANCES.getFirst()) { // we only want it to happen once per frame
+      if(!this.uninitialized && !INSTANCES.isEmpty() && this == INSTANCES.getFirst()) { // we only want it to happen once per frame
         for(int i = 0; i < SCRIPTS.count(); i++) {
           final ScriptState<?> state = SCRIPTS.getState(i);
 

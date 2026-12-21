@@ -19,6 +19,10 @@ public class Action {
   }
 
   public void setExpectedFps(final int expectedFps) {
+    if(expectedFps <= 0) {
+      throw new IllegalArgumentException("expectedFps must be positive, got " + expectedFps);
+    }
+
     this.expectedFps = expectedFps;
     this.nanosPerTick = 1_000_000_000 / this.expectedFps;
   }

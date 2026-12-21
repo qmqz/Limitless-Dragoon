@@ -9,12 +9,15 @@ import legend.core.platform.input.InputAction;
 import legend.core.platform.input.InputMod;
 import legend.game.i18n.I18n;
 import legend.game.inventory.Equipment;
+import legend.game.inventory.Inventory;
 import legend.game.inventory.InventoryEntry;
 import legend.game.inventory.ItemIcon;
 import legend.game.inventory.ItemStack;
 import legend.game.inventory.WhichMenu;
+import legend.game.modding.coremod.CoreMod;
 import legend.game.modding.coremod.shops.EquipmentShopExtension;
 import legend.game.modding.coremod.shops.ItemShopExtension;
+import legend.game.modding.events.inventory.ShopBuyEvent;
 import legend.game.modding.events.inventory.ShopContentsEvent;
 import legend.game.modding.events.inventory.ShopSellEvent;
 import legend.game.modding.events.inventory.ShopSellPriceEvent;
@@ -30,6 +33,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 
+import static legend.core.GameEngine.CONFIG;
 import static legend.core.GameEngine.EVENTS;
 import static legend.game.FullScreenEffects.fullScreenEffect_800bb140;
 import static legend.game.FullScreenEffects.startFadeEffect;
@@ -41,14 +45,18 @@ import static legend.game.SItem.UI_TEXT_CENTERED;
 import static legend.game.SItem.UI_TEXT_DISABLED;
 import static legend.game.SItem.UI_TEXT_SELECTED_CENTERED;
 import static legend.game.SItem.addGold;
+import static legend.game.SItem.allocateOneFrameGlyph;
 import static legend.game.SItem.allocateUiElement;
 import static legend.game.SItem.cacheCharacterSlots;
 import static legend.game.SItem.initHighlight;
 import static legend.game.SItem.menuStack;
+import static legend.game.SItem.renderFraction;
 import static legend.game.SItem.renderGlyphs;
+import static legend.game.SItem.renderRightAlignedNumber;
 import static legend.game.SItem.renderString;
 import static legend.game.SItem.takeEquipment;
 import static legend.game.SItem.takeItemFromSlot;
+import static legend.game.Scus94491BpeSegment_800b.characterIndices_800bdbb8;
 import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
 import static legend.game.Text.renderText;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_BACK;
@@ -57,13 +65,17 @@ import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_CONFIRM;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_DOWN;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_END;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_HOME;
+import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_LEFT;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_PAGE_DOWN;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_PAGE_UP;
+import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_RIGHT;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_TOP;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_UP;
 import static legend.game.sound.Audio.playMenuSound;
 
 public class ShopScreen extends MenuScreen {
+  static final int MAX_GOLD = 99_999_999;
+
   private static final MenuGlyph06[] glyphs_80114510 = {
     new MenuGlyph06(69, 0, 0),
     new MenuGlyph06(70, 192, 0),
@@ -76,10 +88,9 @@ public class ShopScreen extends MenuScreen {
   };
 
   private final Shop shop;
+  private final FontOptions sellHeaderFontOptions = new FontOptions().set(UI_TEXT).size(0.8f);
   private final Object2IntMap<ShopExtension> extensions = new Object2IntOpenHashMap<>();
   private final UnknownShopExtension unknownExtension = new UnknownShopExtension();
-  private final ItemShopExtension itemExtension = new ItemShopExtension();
-  private final EquipmentShopExtension equipmentExtension = new EquipmentShopExtension();
   private ShopExtension activeExtension;
   private ShopEntry<? extends InventoryEntry> selectedEntry;
 
@@ -311,9 +322,117 @@ public class ShopScreen extends MenuScreen {
     this.activeExtension.drawShopDetails(this, this.shop, gameState_800babc8, this.selectedEntry);
   }
 
+  static int calculateStackSellGold(final int unitPrice, final int quantity) {
+    if(unitPrice <= 0 || quantity <= 0) {
+      return 0;
+    }
+
+    final long total = (long)unitPrice * quantity;
+    return (int)Math.min(total, MAX_GOLD);
+  }
+
+  static int calculateMaxItemBuyQuantity(
+    final long existingRemainingCapacity,
+    final int emptySlots,
+    final int occupiedSlots,
+    final int maxInventorySize,
+    final int maxStackSize,
+    final int bundleSize,
+    final int gold,
+    final int unitPrice
+  ) {
+    final int effectiveMaxStackSize = Math.max(1, maxStackSize);
+    final int effectiveBundleSize = Math.max(1, bundleSize);
+    final long totalItemRoom;
+
+    if(maxInventorySize <= 0) {
+      totalItemRoom = Integer.MAX_VALUE;
+    } else {
+      final long freeSlots = Math.max(0L, (long)maxInventorySize - occupiedSlots);
+      totalItemRoom =
+        Math.max(0L, existingRemainingCapacity) +
+        Math.max(0L, emptySlots) * effectiveMaxStackSize +
+        freeSlots * effectiveMaxStackSize;
+    }
+
+    final long maxBySpace = totalItemRoom / effectiveBundleSize;
+    if(unitPrice <= 0) {
+      return (int)Math.min(maxBySpace, Integer.MAX_VALUE);
+    }
+
+    final long maxByGold = Math.max(0, gold) / unitPrice;
+    return (int)Math.min(Math.min(maxBySpace, maxByGold), Integer.MAX_VALUE);
+  }
+
+  static int calculateMaxItemBuyQuantity(
+    final Inventory inventory,
+    final ItemStack entryStack,
+    final int maxInventorySize,
+    final int gold,
+    final int unitPrice
+  ) {
+    if(entryStack.isEmpty()) {
+      return 0;
+    }
+
+    long existingRemainingCapacity = 0L;
+    int emptySlots = 0;
+
+    for(int i = 0; i < inventory.getSize(); i++) {
+      final ItemStack current = inventory.get(i);
+      if(current.isEmpty()) {
+        emptySlots++;
+      } else if(current.isSameItem(entryStack.getItem())) {
+        existingRemainingCapacity += current.getRemainingCapacity();
+      }
+    }
+
+    return calculateMaxItemBuyQuantity(
+      existingRemainingCapacity,
+      emptySlots,
+      inventory.getSize(),
+      maxInventorySize,
+      entryStack.getMaxSize(),
+      entryStack.getSize(),
+      gold,
+      unitPrice
+    );
+  }
+
+  @Nullable
+  private ShopExtension findAttachedExtension(final Class<? extends ShopExtension> type) {
+    return this.extensions.object2IntEntrySet().stream()
+      .sorted(Comparator.comparingInt(Object2IntMap.Entry::getIntValue))
+      .map(Object2IntMap.Entry::getKey)
+      .filter(type::isInstance)
+      .findFirst()
+      .orElse(null);
+  }
+
+  private void drawSellHeader(final boolean isItemShop) {
+    final ShopExtension extension = this.findAttachedExtension(isItemShop ? ItemShopExtension.class : EquipmentShopExtension.class);
+    if(extension != null) {
+      extension.drawShopHeader(this, this.shop, gameState_800babc8, null, 16, 16);
+      return;
+    }
+
+    final Renderable58 renderable = allocateOneFrameGlyph(94, 16, 16);
+    renderable.metricsCount = 16; // truncate slash from renderable
+
+    renderText(I18n.translate(isItemShop ? "lod_core.ui.shop.items" : "lod_core.ui.shop.equipment"), 23, 23, this.sellHeaderFontOptions);
+    renderText(I18n.translate("lod_core.ui.shop.gold"), 23, 35.5f, this.sellHeaderFontOptions);
+    renderRightAlignedNumber(136, 36, gameState_800babc8.gold_94, 0);
+
+    if(isItemShop) {
+      renderFraction(136, 24, gameState_800babc8.items_2e9.getSize(), CONFIG.getConfig(CoreMod.INVENTORY_SIZE_CONFIG.get()));
+    } else {
+      renderFraction(136, 24, gameState_800babc8.equipment_1e8.size(), CONFIG.getConfig(CoreMod.EQUIPMENT_SIZE_CONFIG.get()));
+    }
+  }
+
   private void renderSellList(final int firstItem, final boolean isItemShop, final Renderable58 upArrow, final Renderable58 downArrow) {
     if(isItemShop) {
-      this.itemExtension.drawShopHeader(this, this.shop, gameState_800babc8, null, 16, 16);
+      this.drawSellHeader(true);
 
       for(int i = 0; firstItem + i < gameState_800babc8.items_2e9.getSize() && i < 6; i++) {
         final ItemStack stack = gameState_800babc8.items_2e9.get(firstItem + i);
@@ -325,12 +444,12 @@ public class ShopScreen extends MenuScreen {
         }
 
         final ShopSellPriceEvent event = EVENTS.postEvent(new ShopSellPriceEvent(this.shop, stack, stack.getSellPrice()));
-        this.renderFourDigitNumber(324, this.menuEntryY(i) + 4, event.price);
+        this.renderNumber(322, this.menuEntryY(i) + 4, event.price, 6);
       }
 
       downArrow.setVisible(firstItem + 6 <= gameState_800babc8.items_2e9.getSize() - 1);
     } else {
-      this.equipmentExtension.drawShopHeader(this, this.shop, gameState_800babc8, null, 16, 16);
+      this.drawSellHeader(false);
 
       for(int i = 0; firstItem + i < gameState_800babc8.equipment_1e8.size() && i < 6; i++) {
         final Equipment equipment = gameState_800babc8.equipment_1e8.get(firstItem + i);
@@ -360,11 +479,6 @@ public class ShopScreen extends MenuScreen {
 
     upArrow.setVisible(startItemIndex != 0);
     downArrow.setVisible(i + startItemIndex < list.size());
-  }
-
-  private void renderFourDigitNumber(final int x, final int y, final int value) {
-    // I didn't look at this method too closely, this may or may not be right
-    this.renderNumber(x, y, value, 4);
   }
 
   private int getShopMenuYOffset(final int slot) {
@@ -608,10 +722,55 @@ public class ShopScreen extends MenuScreen {
     this.menuState = MenuState.INIT_2;
   }
 
+  private void selectItemEntry(final ShopEntry<ItemStack> entry) {
+    if(gameState_800babc8.gold_94 < entry.price) {
+      this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.shop.not_enough_gold"), MessageBoxType.ALERT, result -> { })));
+      return;
+    }
+
+    final int maxQuantity = calculateMaxItemBuyQuantity(
+      gameState_800babc8.items_2e9,
+      entry.item,
+      CONFIG.getConfig(CoreMod.INVENTORY_SIZE_CONFIG.get()),
+      gameState_800babc8.gold_94,
+      entry.price
+    );
+
+    if(maxQuantity <= 0) {
+      menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.shop.inventory_full"), MessageBoxType.ALERT, onResult -> { }));
+      return;
+    }
+
+    final String itemText = I18n.translate(entry.item.getNameTranslationKey());
+    menuStack.pushScreen(new QuantityMessageBoxScreen(I18n.translate("lod_core.ui.shop.buy", itemText), 1, maxQuantity, MessageBoxType.CONFIRMATION, result -> {
+      if(result.messageBoxResult == MessageBoxResult.YES) {
+        EVENTS.postEvent(new ShopBuyEvent(this.shop, entry.item));
+
+        for(int i = 0; i < result.cycleValue; i++) {
+          if(gameState_800babc8.items_2e9.give(entry.item).isEmpty()) {
+            if(entry.price > 0) {
+              gameState_800babc8.gold_94 -= entry.price;
+            }
+          } else {
+            this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.shop.inventory_full"), MessageBoxType.ALERT, onResult -> { })));
+            break;
+          }
+        }
+      }
+    }));
+  }
+
   private void menuBuy4Select() {
     playMenuSound(2);
 
     final ShopEntry<? extends InventoryEntry<?>> inv = this.inv.get(this.invScroll_8011e0e4 + this.invIndex_8011e0e0);
+
+    if(this.activeExtension.getClass() == ItemShopExtension.class && inv.item instanceof ItemStack) {
+      @SuppressWarnings("unchecked")
+      final ShopEntry<ItemStack> itemEntry = (ShopEntry<ItemStack>)inv;
+      this.selectItemEntry(itemEntry);
+      return;
+    }
 
     if(this.activeExtension.selectEntry(this, this.shop, gameState_800babc8, inv, this.invScroll_8011e0e4 + this.invIndex_8011e0e0)) {
       this.menuState = MenuState.EXTENSION_5;
@@ -761,7 +920,7 @@ public class ShopScreen extends MenuScreen {
           if(taken) {
             EVENTS.postEvent(new ShopSellEvent(this.shop, inv));
             final ShopSellPriceEvent priceEvent = EVENTS.postEvent(new ShopSellPriceEvent(this.shop, inv, inv.getSellPrice()));
-            addGold(priceEvent.price);
+            addGold(calculateStackSellGold(priceEvent.price, this.sellType != 0 ? result.cycleValue : 1));
 
             if(count == 0) {
               menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.shop.you_have_nothing_to_sell"), MessageBoxType.ALERT, result1 -> {}));
@@ -928,6 +1087,14 @@ public class ShopScreen extends MenuScreen {
           return InputPropagation.HANDLED;
         }
 
+        if(action == INPUT_ACTION_MENU_LEFT.get() || action == INPUT_ACTION_MENU_RIGHT.get()) {
+          if(!this.inv.isEmpty() && this.activeExtension instanceof EquipmentShopExtension && !characterIndices_800bdbb8.isEmpty()) {
+            final int invIndex = this.invScroll_8011e0e4 + this.invIndex_8011e0e0;
+            final ShopEntry<? extends InventoryEntry<?>> inv = this.inv.get(invIndex);
+            return this.activeExtension.inputActionPressed(this, this.shop, gameState_800babc8, inv, invIndex, action, repeat);
+          }
+        }
+
         if(action == INPUT_ACTION_MENU_BACK.get() && !repeat) {
           this.menuMainShopRender3Escape();
           return InputPropagation.HANDLED;
@@ -980,6 +1147,14 @@ public class ShopScreen extends MenuScreen {
           this.menuBuy4NavigateDown();
           this.allowWrapY = false;
           return InputPropagation.HANDLED;
+        }
+
+        if(action == INPUT_ACTION_MENU_LEFT.get() || action == INPUT_ACTION_MENU_RIGHT.get()) {
+          if(!this.inv.isEmpty() && this.activeExtension instanceof EquipmentShopExtension && !characterIndices_800bdbb8.isEmpty()) {
+            final int invIndex = this.invScroll_8011e0e4 + this.invIndex_8011e0e0;
+            final ShopEntry<? extends InventoryEntry<?>> inv = this.inv.get(invIndex);
+            return this.activeExtension.inputActionPressed(this, this.shop, gameState_800babc8, inv, invIndex, action, repeat);
+          }
         }
 
         if(action == INPUT_ACTION_MENU_BACK.get() && !repeat) {
@@ -1039,6 +1214,14 @@ public class ShopScreen extends MenuScreen {
           this.menuSell10NavigateDown();
           this.allowWrapY = false;
           return InputPropagation.HANDLED;
+        }
+
+        if(action == INPUT_ACTION_MENU_LEFT.get() || action == INPUT_ACTION_MENU_RIGHT.get()) {
+          if(!this.inv.isEmpty() && this.activeExtension instanceof EquipmentShopExtension && !characterIndices_800bdbb8.isEmpty()) {
+            final int invIndex = this.invScroll_8011e0e4 + this.invIndex_8011e0e0;
+            final ShopEntry<? extends InventoryEntry<?>> inv = this.inv.get(invIndex);
+            return this.activeExtension.inputActionPressed(this, this.shop, gameState_800babc8, inv, invIndex, action, repeat);
+          }
         }
 
         if(action == INPUT_ACTION_MENU_BACK.get() && !repeat) {

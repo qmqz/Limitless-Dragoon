@@ -60,12 +60,12 @@ public final class MathHelper {
   }
 
   public static int colour24To15(final int colour) {
-    final byte m = (byte)((colour & 0xff000000) >>> 24);
-    final byte r = (byte)((colour & 0x00ff0000) >>> 16 + 3);
-    final byte g = (byte)((colour & 0x0000ff00) >>> 8 + 3);
-    final byte b = (byte)((colour & 0x000000ff) >>> 3);
+    final int m = colour >>> 31;
+    final int r = (colour & 0x00ff0000) >>> 16 + 3;
+    final int g = (colour & 0x0000ff00) >>> 8 + 3;
+    final int b = (colour & 0x000000ff) >>> 3;
 
-    return (m & 0xff) << 15 | (b & 0xff) << 10 | (g & 0xff) << 5 | r & 0xff;
+    return m << 15 | b << 10 | g << 5 | r;
   }
 
   public static void colourToFloat(final int colour, final float[] data, int offset) {

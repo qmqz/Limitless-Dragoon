@@ -53,10 +53,13 @@ public class CharSwapScreen extends MenuScreen {
 
   private final CharacterCard[] characterCard = new CharacterCard[3];
 
+  private final Glyph primaryUpArrow;
+  private final Glyph primaryDownArrow;
   private final Glyph upArrow;
   private final Glyph downArrow;
 
   private int primaryCharSlot;
+  private int primaryScroll;
   private int secondaryCharSlot;
   private int secondaryScroll;
   private Renderable58 primaryCharHighlight;
@@ -72,6 +75,14 @@ public class CharSwapScreen extends MenuScreen {
       this.characterCard[i].setPos(8, 16 + i * 72);
     }
 
+    this.primaryUpArrow = this.addControl(Glyph.blueSpinnerUp());
+    this.primaryUpArrow.setPos(this.characterCard[0].getX() + this.characterCard[0].getWidth() - 1, this.characterCard[0].getY());
+    this.primaryUpArrow.setVisibility(false);
+
+    this.primaryDownArrow = this.addControl(Glyph.blueSpinnerDown());
+    this.primaryDownArrow.setPos(this.characterCard[this.characterCard.length - 1].getX() + this.characterCard[this.characterCard.length - 1].getWidth() - 1, this.characterCard[this.characterCard.length - 1].getY() + this.characterCard[this.characterCard.length - 1].getHeight() - 18);
+    this.primaryDownArrow.setVisibility(false);
+
     this.upArrow = this.addControl(Glyph.blueSpinnerUp());
     this.upArrow.setPos(this.getWidth() - 3, 13);
 
@@ -86,6 +97,7 @@ public class CharSwapScreen extends MenuScreen {
         startFadeEffect(2, 10);
 
         this.primaryCharSlot = 0;
+        this.primaryScroll = 0;
         this.secondaryCharSlot = 0;
         this.secondaryScroll = 0;
 
@@ -153,22 +165,13 @@ public class CharSwapScreen extends MenuScreen {
       case 1 -> {
         deallocateRenderables(0xff);
         renderGlyphs(charSwapGlyphs_80114160, 0, 0);
-        this.primaryCharHighlight = allocateUiElement(0x7f, 0x7f, 16, this.getSlotY(this.primaryCharSlot));
+        this.primaryCharHighlight = allocateUiElement(0x7f, 0x7f, 16, this.getSlotY(0));
         initHighlight(this.primaryCharHighlight);
         this.primaryCharHighlight.z_3c += 0.5f;
-        this.renderCharacterSwapScreen();
 
-        for(int i = 0; i < this.characterCard.length; i++) {
-          if(i < gameState_800babc8.charIds_88.size()) {
-            this.characterCard[i].setCharacter(gameState_800babc8.getCharacterBySlot(i));
-            this.characterCard[i].setDontSelect(!CONFIG.getConfig(CoreMod.UNLOCK_PARTY_CONFIG.get()) && (gameState_800babc8.charData_32c.get(gameState_800babc8.charIds_88.getInt(i)).partyFlags_04 & CANT_REMOVE) != 0);
-            this.characterCard[i].show();
-          } else {
-            this.characterCard[i].hide();
-          }
-        }
-
+        this.adjustPrimaryScroll();
         this.adjustScroll();
+        this.renderCharacterSwapScreen();
         this.loadingStage++;
       }
 
@@ -241,19 +244,23 @@ public class CharSwapScreen extends MenuScreen {
     }
 
     if(this.loadingStage == 2) {
-      for(int i = 0; i < gameState_800babc8.charIds_88.size(); i++) {
-        if((CONFIG.getConfig(CoreMod.UNLOCK_PARTY_CONFIG.get()) || (gameState_800babc8.charData_32c.get(gameState_800babc8.charIds_88.getInt(i)).partyFlags_04 & CANT_REMOVE) == 0) && this.primaryCharSlot != i && MathHelper.inBox((int)x, (int)y, 8, this.getSlotY(i), 174, 65)) {
+      final int primarySlotCount = this.getPrimarySlotCount();
+      for(int i = 0; i < this.characterCard.length; i++) {
+        final int slot = this.primaryScroll + i;
+        if(slot < primarySlotCount && this.isPrimarySlotSelectable(slot) && this.primaryCharSlot != slot && MathHelper.inBox((int)x, (int)y, 8, this.getSlotY(i), 174, 65)) {
           playMenuSound(1);
-          this.primaryCharSlot = i;
-          this.primaryCharHighlight.y_44 = this.getSlotY(i);
+          this.primaryCharSlot = slot;
+          this.adjustPrimaryScroll();
           return InputPropagation.HANDLED;
         }
       }
     } else if(this.loadingStage == 3) {
+      final int totalSlots = this.getTotalSlotCount();
       for(int i = 0; i < SECONDARY_SLOTS; i++) {
-        if(this.secondaryCharSlot != i + this.secondaryScroll * SECONDARY_CHAR_PITCH && MathHelper.inBox((int)x, (int)y, this.getSecondaryCharX(i) - 8, this.getSecondaryCharY(i), 57, 102)) {
+        final int slot = i + this.secondaryScroll * SECONDARY_CHAR_PITCH;
+        if(slot < totalSlots && this.secondaryCharSlot != slot && MathHelper.inBox((int)x, (int)y, this.getSecondaryCharX(i) - 8, this.getSecondaryCharY(i), 57, 102)) {
           playMenuSound(1);
-          this.secondaryCharSlot = i + this.secondaryScroll * SECONDARY_CHAR_PITCH;
+          this.secondaryCharSlot = slot;
           this.adjustScroll();
           return InputPropagation.HANDLED;
         }
@@ -270,15 +277,23 @@ public class CharSwapScreen extends MenuScreen {
     }
 
     if(this.loadingStage == 2) {
-      for(int i = 0; i < gameState_800babc8.charIds_88.size(); i++) {
-        if(MathHelper.inBox((int)x, (int)y, 8, this.getSlotY(i), 174, 65)) {
+      final int primarySlotCount = this.getPrimarySlotCount();
+      for(int i = 0; i < this.characterCard.length; i++) {
+        final int slot = this.primaryScroll + i;
+        if(slot < primarySlotCount && MathHelper.inBox((int)x, (int)y, 8, this.getSlotY(i), 174, 65)) {
+          this.primaryCharSlot = slot;
+          this.adjustPrimaryScroll();
           this.menuStage2Select();
           return InputPropagation.HANDLED;
         }
       }
     } else if(this.loadingStage == 3) {
+      final int totalSlots = this.getTotalSlotCount();
       for(int i = 0; i < SECONDARY_SLOTS; i++) {
-        if(MathHelper.inBox((int)x, (int)y, this.getSecondaryCharX(i) - 8, this.getSecondaryCharY(i), 57, 102)) {
+        final int slot = i + this.secondaryScroll * SECONDARY_CHAR_PITCH;
+        if(slot < totalSlots && MathHelper.inBox((int)x, (int)y, this.getSecondaryCharX(i) - 8, this.getSecondaryCharY(i), 57, 102)) {
+          this.secondaryCharSlot = slot;
+          this.adjustScroll();
           this.menuStage3Select();
           return InputPropagation.HANDLED;
         }
@@ -288,18 +303,73 @@ public class CharSwapScreen extends MenuScreen {
     return InputPropagation.PROPAGATE;
   }
 
+  private int getPrimarySlotCount() {
+    if(CONFIG.getConfig(CoreMod.UNLOCK_PARTY_CONFIG.get())) {
+      return Math.max(this.characterCard.length, gameState_800babc8.charIds_88.size() + (secondaryCharIds_800bdbf8.isEmpty() ? 0 : 1));
+    }
+
+    return gameState_800babc8.charIds_88.size();
+  }
+
+  private boolean isPrimarySlotSelectable(final int slot) {
+    return slot >= gameState_800babc8.charIds_88.size()
+      || CONFIG.getConfig(CoreMod.UNLOCK_PARTY_CONFIG.get())
+      || (gameState_800babc8.charData_32c.get(gameState_800babc8.charIds_88.getInt(slot)).partyFlags_04 & CANT_REMOVE) == 0;
+  }
+
+  private void refreshPrimaryCards() {
+    for(int i = 0; i < this.characterCard.length; i++) {
+      final int slot = this.primaryScroll + i;
+      if(slot < gameState_800babc8.charIds_88.size()) {
+        this.characterCard[i].setCharacter(gameState_800babc8.getCharacterBySlot(slot));
+        this.characterCard[i].setDontSelect(!this.isPrimarySlotSelectable(slot));
+        this.characterCard[i].show();
+      } else {
+        this.characterCard[i].hide();
+      }
+    }
+  }
+
+  private void adjustPrimaryScroll() {
+    final int primarySlotCount = this.getPrimarySlotCount();
+    if(primarySlotCount == 0) {
+      this.primaryCharSlot = 0;
+      this.primaryScroll = 0;
+    } else {
+      this.primaryCharSlot = Math.clamp(this.primaryCharSlot, 0, primarySlotCount - 1);
+      final int maxScroll = Math.max(0, primarySlotCount - this.characterCard.length);
+      this.primaryScroll = Math.clamp(this.primaryScroll, 0, maxScroll);
+
+      if(this.primaryCharSlot < this.primaryScroll) {
+        this.primaryScroll = this.primaryCharSlot;
+      } else if(this.primaryCharSlot >= this.primaryScroll + this.characterCard.length) {
+        this.primaryScroll = this.primaryCharSlot - this.characterCard.length + 1;
+      }
+    }
+
+    this.refreshPrimaryCards();
+
+    if(this.primaryCharHighlight != null) {
+      this.primaryCharHighlight.y_44 = this.getSlotY(this.primaryCharSlot - this.primaryScroll);
+    }
+
+    this.primaryUpArrow.setVisibility(this.primaryScroll > 0);
+    this.primaryDownArrow.setVisibility(primarySlotCount - this.primaryScroll > this.characterCard.length);
+  }
+
   private void menuStage2Escape() {
     playMenuSound(3);
     this.loadingStage = 100;
   }
 
   private void menuStage2NavigateUp() {
-    if(this.primaryCharSlot > 0 && (CONFIG.getConfig(CoreMod.UNLOCK_PARTY_CONFIG.get()) || (gameState_800babc8.charData_32c.get(gameState_800babc8.charIds_88.getInt(this.primaryCharSlot - 1)).partyFlags_04 & CANT_REMOVE) == 0)) {
+    final int primarySlotCount = this.getPrimarySlotCount();
+    if(this.primaryCharSlot > 0 && this.isPrimarySlotSelectable(this.primaryCharSlot - 1)) {
       playMenuSound(1);
       this.primaryCharSlot--;
     } else if(this.allowWrapY) {
-      for(int i = gameState_800babc8.charIds_88.size() - 1; i > this.primaryCharSlot; i--) {
-        if(CONFIG.getConfig(CoreMod.UNLOCK_PARTY_CONFIG.get()) || (gameState_800babc8.charData_32c.get(gameState_800babc8.charIds_88.getInt(i)).partyFlags_04 & CANT_REMOVE) == 0) {
+      for(int i = primarySlotCount - 1; i > this.primaryCharSlot; i--) {
+        if(this.isPrimarySlotSelectable(i)) {
           playMenuSound(1);
           this.primaryCharSlot = i;
           break;
@@ -307,16 +377,17 @@ public class CharSwapScreen extends MenuScreen {
       }
     }
 
-    this.primaryCharHighlight.y_44 = this.getSlotY(this.primaryCharSlot);
+    this.adjustPrimaryScroll();
   }
 
   private void menuStage2NavigateDown() {
-    if((this.primaryCharSlot < 2 && CONFIG.getConfig(CoreMod.UNLOCK_PARTY_CONFIG.get()) || this.primaryCharSlot < gameState_800babc8.charIds_88.size() - 1 && (gameState_800babc8.charData_32c.get(gameState_800babc8.charIds_88.getInt(this.primaryCharSlot + 1)).partyFlags_04 & CANT_REMOVE) == 0)) {
+    final int primarySlotCount = this.getPrimarySlotCount();
+    if(this.primaryCharSlot < primarySlotCount - 1 && this.isPrimarySlotSelectable(this.primaryCharSlot + 1)) {
       playMenuSound(1);
       this.primaryCharSlot++;
     } else if(this.allowWrapY) {
       for(int i = 0; i < this.primaryCharSlot; i++) {
-        if(CONFIG.getConfig(CoreMod.UNLOCK_PARTY_CONFIG.get()) || (gameState_800babc8.charData_32c.get(gameState_800babc8.charIds_88.getInt(i)).partyFlags_04 & CANT_REMOVE) == 0) {
+        if(this.isPrimarySlotSelectable(i)) {
           playMenuSound(1);
           this.primaryCharSlot = i;
           break;
@@ -324,11 +395,11 @@ public class CharSwapScreen extends MenuScreen {
       }
     }
 
-    this.primaryCharHighlight.y_44 = this.getSlotY(this.primaryCharSlot);
+    this.adjustPrimaryScroll();
   }
 
   private void menuStage2Select() {
-    if(this.primaryCharSlot >= gameState_800babc8.charIds_88.size() || CONFIG.getConfig(CoreMod.UNLOCK_PARTY_CONFIG.get()) || (gameState_800babc8.charData_32c.get(gameState_800babc8.charIds_88.getInt(this.primaryCharSlot)).partyFlags_04 & CANT_REMOVE) == 0) {
+    if(this.isPrimarySlotSelectable(this.primaryCharSlot)) {
       playMenuSound(2);
       this.secondaryCharHighlight = allocateUiElement(0x80, 0x80, this.getSecondaryCharX(this.secondaryCharSlot), this.getSecondaryCharY(this.secondaryCharSlot));
       initHighlight(this.secondaryCharHighlight);
@@ -346,12 +417,23 @@ public class CharSwapScreen extends MenuScreen {
   }
 
   private void adjustScroll() {
-    while(this.secondaryCharSlot < this.secondaryScroll * SECONDARY_CHAR_PITCH) {
-      this.secondaryScroll--;
-    }
+    final int totalSlots = this.getTotalSlotCount();
+    if(totalSlots == 0) {
+      this.secondaryCharSlot = 0;
+      this.secondaryScroll = 0;
+    } else {
+      this.secondaryCharSlot = Math.clamp(this.secondaryCharSlot, 0, totalSlots - 1);
 
-    while(this.secondaryCharSlot - SECONDARY_SLOTS >= this.secondaryScroll * SECONDARY_CHAR_PITCH) {
-      this.secondaryScroll++;
+      while(this.secondaryCharSlot < this.secondaryScroll * SECONDARY_CHAR_PITCH) {
+        this.secondaryScroll--;
+      }
+
+      while(this.secondaryCharSlot - SECONDARY_SLOTS >= this.secondaryScroll * SECONDARY_CHAR_PITCH) {
+        this.secondaryScroll++;
+      }
+
+      final int maxScroll = Math.max(0, (totalSlots - SECONDARY_SLOTS + SECONDARY_CHAR_PITCH - 1) / SECONDARY_CHAR_PITCH);
+      this.secondaryScroll = Math.clamp(this.secondaryScroll, 0, maxScroll);
     }
 
     if(this.secondaryCharHighlight != null) {
@@ -360,7 +442,7 @@ public class CharSwapScreen extends MenuScreen {
     }
 
     this.upArrow.setVisibility(this.secondaryScroll > 0);
-    this.downArrow.setVisibility(secondaryCharIds_800bdbf8.size() - this.secondaryScroll * SECONDARY_CHAR_PITCH > SECONDARY_SLOTS);
+    this.downArrow.setVisibility(totalSlots - this.secondaryScroll * SECONDARY_CHAR_PITCH > SECONDARY_SLOTS);
   }
 
   private int getTotalSlotCount() {

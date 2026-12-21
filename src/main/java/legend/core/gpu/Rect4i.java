@@ -87,18 +87,21 @@ public final class Rect4i {
     }
 
     if(rects.length == 1) {
-      return rects[0];
+      return rects[0] == null ? new Rect4i(0, 0, 0, 0) : new Rect4i(rects[0]);
     }
 
     int minX = Integer.MAX_VALUE;
     int minY = Integer.MAX_VALUE;
     int maxX = Integer.MIN_VALUE;
     int maxY = Integer.MIN_VALUE;
+    boolean found = false;
 
     for(final Rect4i rect : rects) {
       if(rect == null) {
         continue;
       }
+
+      found = true;
 
       if(rect.x < minX) {
         minX = rect.x;
@@ -115,6 +118,10 @@ public final class Rect4i {
       if(rect.y + rect.h > maxY) {
         maxY = rect.y + rect.h;
       }
+    }
+
+    if(!found) {
+      return new Rect4i(0, 0, 0, 0);
     }
 
     return new Rect4i(minX, minY, maxX - minX, maxY - minY);

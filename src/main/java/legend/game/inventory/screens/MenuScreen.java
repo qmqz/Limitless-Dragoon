@@ -79,16 +79,19 @@ public abstract class MenuScreen extends ControlHost {
       for(int controlIndex = 0; controlIndex < hotkey.controls.length; controlIndex++) {
         final Control control = hotkey.controls[controlIndex];
         control.setX(this.hotkeyX);
-        this.hotkeyX += control.getWidth();
 
         if(control instanceof final Button button) {
           button.setText(new I18nText("lod_core.ui.hotkey", hotkey.label, InputCodepoints.getActionName(hotkey.action.get())));
           button.setSize((int)(button.getFont().textWidth(button.getText().get()) * button.getFontOptions().getSize() + 10), 10);
+          this.hotkeyX += button.getWidth();
         } else if(control instanceof Checkbox) {
-          this.hotkeyX += 3;
+          this.hotkeyX += control.getWidth() + 3;
         } else if(control instanceof final Label label) {
           label.setText(new I18nText("lod_core.ui.hotkey", hotkey.label, InputCodepoints.getActionName(hotkey.action.get())));
-          this.hotkeyX -= 5;
+          label.setSize((int)(label.getFont().textWidth(label.getText().get()) * label.getFontOptions().getSize() + 10), 10);
+          this.hotkeyX += label.getWidth() - 5;
+        } else {
+          this.hotkeyX += control.getWidth();
         }
       }
     }
@@ -494,11 +497,18 @@ public abstract class MenuScreen extends ControlHost {
   }
 
   protected void runDeferredActions() {
+    final List<Runnable> actions;
     synchronized(this.deferredActions) {
-      Runnable action;
-      while((action = this.deferredActions.poll()) != null) {
-        action.run();
+      if(this.deferredActions.isEmpty()) {
+        return;
       }
+
+      actions = new ArrayList<>(this.deferredActions);
+      this.deferredActions.clear();
+    }
+
+    for(final Runnable action : actions) {
+      action.run();
     }
   }
 

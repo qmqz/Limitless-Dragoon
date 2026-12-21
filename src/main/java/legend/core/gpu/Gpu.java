@@ -145,12 +145,14 @@ public class Gpu implements AutoCloseable {
       this.drawVram();
     }
 
-    for(int i = this.vramCopyQueue.size() - 1; i >= 0; i--) {
-      final GpuCommandCopyVramToVram copy = this.vramCopyQueue.get(i);
-      this.copyVramToVram(copy.sourceX, copy.sourceY, copy.destX, copy.destY, copy.width, copy.height);
-    }
+    synchronized(this.vramLock) {
+      for(int i = 0; i < this.vramCopyQueue.size(); i++) {
+        final GpuCommandCopyVramToVram copy = this.vramCopyQueue.get(i);
+        this.copyVramToVram(copy.sourceX, copy.sourceY, copy.destX, copy.destY, copy.width, copy.height);
+      }
 
-    this.vramCopyQueue.clear();
+      this.vramCopyQueue.clear();
+    }
   }
 
   public void uploadData15(final Rect4i rect, final FileData data) {
@@ -256,28 +258,67 @@ public class Gpu implements AutoCloseable {
       LOGGER.debug("COPY VRAM VRAM from %d %d to %d %d size %d %d", sourceX, sourceY, destX, destY, width, height);
     }
 
+    if(width <= 0 || height <= 0 || (sourceX == destX && sourceY == destY)) {
+      return;
+    }
+
+    if(sourceX < 0 || sourceY < 0 || destX < 0 || destY < 0
+      || sourceX + (long)width > STANDARD_VRAM_WIDTH || sourceY + (long)height > STANDARD_VRAM_HEIGHT
+      || destX + (long)width > STANDARD_VRAM_WIDTH || destY + (long)height > STANDARD_VRAM_HEIGHT) {
+      LOGGER.warn("Clipping out-of-bounds VRAM copy (%d, %d) -> (%d, %d) size %dx%d to %dx%d",
+        sourceX, sourceY, destX, destY, width, height, STANDARD_VRAM_WIDTH, STANDARD_VRAM_HEIGHT);
+    }
+
+    final int startY = destY > sourceY ? height - 1 : 0;
+    final int endY = destY > sourceY ? -1 : height;
+    final int stepY = destY > sourceY ? -1 : 1;
+
+    final int startX = destX > sourceX ? width - 1 : 0;
+    final int endX = destX > sourceX ? -1 : width;
+    final int stepX = destX > sourceX ? -1 : 1;
+
     synchronized(this.vramLock) {
-      for(int y = 0; y < height; y++) {
-        for(int x = 0; x < width; x++) {
-          final int colour15 = this.getPixel15(sourceX + x, sourceY + y);
-          final int colour24 = this.getPixel(sourceX + x, sourceY + y);
-          this.setVramPixel(destX + x, destY + y, colour24, colour15);
+      boolean copied = false;
+      for(int y = startY; y != endY; y += stepY) {
+        final int sy = sourceY + y;
+        final int dy = destY + y;
+        if(sy < 0 || sy >= STANDARD_VRAM_HEIGHT || dy < 0 || dy >= STANDARD_VRAM_HEIGHT) {
+          continue;
+        }
+
+        for(int x = startX; x != endX; x += stepX) {
+          final int sx = sourceX + x;
+          final int dx = destX + x;
+          if(sx < 0 || sx >= STANDARD_VRAM_WIDTH || dx < 0 || dx >= STANDARD_VRAM_WIDTH) {
+            continue;
+          }
+
+          final int colour15 = this.getPixel15(sx, sy);
+          final int colour24 = this.getPixel(sx, sy);
+          this.setVramPixel(dx, dy, colour24, colour15);
+          copied = true;
         }
       }
 
-      this.vramDirty = true;
+      if(copied) {
+        this.vramDirty = true;
+      }
     }
   }
 
   public void queueVramCopy(final GpuCommandCopyVramToVram command) {
-    this.vramCopyQueue.add(command);
+    synchronized(this.vramLock) {
+      this.vramCopyQueue.add(command);
+    }
   }
 
   /**
    * GP1(01h) - Reset Command Buffer
    */
   public void resetCommandBuffer() {
-    this.vramCopyQueue.clear();
+    synchronized(this.vramLock) {
+      this.vramCopyQueue.clear();
+    }
   }
 
   public void drawVram() {

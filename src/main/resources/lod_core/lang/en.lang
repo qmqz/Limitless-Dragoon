@@ -70,6 +70,7 @@ lod_core.ui.campaign_selection.missing_mods_confirm=Missing mods, continue?
 lod_core.ui.campaign_selection.installed_mods_changed=Installed mods have changed,\nwould you like to enable them?
 lod_core.ui.campaign_selection.failed_to_delete_campaign=Failed to delete campaign
 
+lod_core.ui.load_game.load_game=Load Game
 lod_core.ui.load_game.loading=Loading...
 lod_core.ui.load_game.load_confirm=Load this save?
 lod_core.ui.load_game.load_fail=This save cannot be loaded

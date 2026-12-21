@@ -4,6 +4,7 @@ import legend.game.modding.coremod.CoreMod;
 import legend.game.saves.BoolConfigEntry;
 import legend.game.saves.ConfigStorage;
 import legend.game.saves.ConfigStorageLocation;
+import legend.game.saves.SaveManager;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -143,7 +144,7 @@ public final class Config {
   }
 
   public static void save() throws IOException {
-    properties.store(Files.newOutputStream(path, StandardOpenOption.WRITE, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING), "");
+    SaveManager.writeFileAtomically(path, out -> properties.store(out, ""));
   }
 
   private static class SortedStoreProperties extends Properties {

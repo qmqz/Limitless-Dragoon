@@ -121,7 +121,7 @@ public final class IoHelper {
   }
 
   public static List<String[]> loadCsv(final InputStream input) throws IOException, CsvException {
-    try(final CSVReader reader = new CSVReader(new InputStreamReader(input))) {
+    try(final CSVReader reader = new CSVReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
       return reader.readAll();
     }
   }
@@ -132,13 +132,14 @@ public final class IoHelper {
     return buffer.array();
   }
 
-  private static final CRC32 crc32 = new CRC32();
+  private static final ThreadLocal<CRC32> CRC32_LOCAL = ThreadLocal.withInitial(CRC32::new);
 
   public static int crc32(final Path file) throws IOException {
     return crc32(Files.readAllBytes(file));
   }
 
   public static int crc32(final byte[] data) {
+    final CRC32 crc32 = CRC32_LOCAL.get();
     crc32.reset();
     crc32.update(data);
     return (int)crc32.getValue();
@@ -180,7 +181,7 @@ public final class IoHelper {
   public static String readAscii(final ByteBuffer stream, final int length) {
     final byte[] chars = new byte[length];
     stream.get(chars);
-    return new String(chars);
+    return new String(chars, StandardCharsets.UTF_8);
   }
 
   public static void write(final ByteBuffer stream, final long value) {
@@ -192,8 +193,9 @@ public final class IoHelper {
   }
 
   public static void write(final ByteBuffer stream, final String value) {
-    write(stream, value.length());
-    stream.put(value.getBytes());
+    final byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+    write(stream, bytes.length);
+    stream.put(bytes);
   }
 
   public static boolean readBool(final ByteBuffer stream) {
@@ -259,7 +261,7 @@ public final class IoHelper {
   public static String readString(final ByteBuffer stream, final int length) {
     final byte[] data = new byte[length];
     stream.get(data);
-    return new String(data);
+    return new String(data, StandardCharsets.UTF_8);
   }
 
   public static Vector3f readSvec3_12(final ByteBuffer stream, final Vector3f svec) {

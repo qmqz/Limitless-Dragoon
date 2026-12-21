@@ -1,6 +1,8 @@
 package legend.core.renderer;
 
 import legend.core.gpu.Rect4i;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import java.util.Arrays;
 
@@ -8,6 +10,8 @@ import static legend.core.GameEngine.CONFIG;
 import static legend.game.modding.coremod.CoreMod.WIDESCREEN_MODE_CONFIG;
 
 public class ScissorStack {
+  private static final Logger LOGGER = LogManager.getFormatterLogger(ScissorStack.class);
+
   private final RenderEngine engine;
   private final RenderBatch mainBatch;
   private final Rect4i[] stack = new Rect4i[100];
@@ -33,6 +37,9 @@ public class ScissorStack {
 
   /** Push a new scissor region. This region will be set to the previous region. */
   public ScissorStack push() {
+    if(this.index >= this.stack.length - 1) {
+      throw new IllegalStateException("Scissor stack overflow (max depth " + this.stack.length + ")");
+    }
     this.index++;
     this.stack[this.index].set(this.stack[this.index - 1]);
     return this;
@@ -40,6 +47,10 @@ public class ScissorStack {
 
   /** Restore the previous scissor region */
   public ScissorStack pop() {
+    if(this.index <= 0) {
+      LOGGER.warn("Attempted to pop from empty scissor stack");
+      return this;
+    }
     this.index--;
     return this;
   }

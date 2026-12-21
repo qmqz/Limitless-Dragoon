@@ -6,6 +6,7 @@ import legend.game.i18n.I18n;
 import legend.game.inventory.WhichMenu;
 import legend.game.inventory.screens.controls.Background;
 import legend.game.inventory.screens.controls.BigList;
+import legend.game.inventory.screens.controls.InvalidSaveCard;
 import legend.game.inventory.screens.controls.Label;
 import legend.game.modding.coremod.CoreMod;
 import legend.game.saves.Campaign;
@@ -70,7 +71,7 @@ public class CampaignSelectionScreen extends MenuScreen {
       }
 
       if(campaign != null) {
-        this.saveCard = this.addControl(campaign.latestSave.createSaveCard());
+        this.saveCard = this.addControl(campaign.latestSave != null ? campaign.latestSave.createSaveCard() : new InvalidSaveCard());
         this.saveCard.alwaysReceiveInput();
         this.saveCard.setPos(16, 160);
       }

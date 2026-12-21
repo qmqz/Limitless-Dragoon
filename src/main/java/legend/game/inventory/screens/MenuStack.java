@@ -14,6 +14,7 @@ import legend.core.platform.input.InputMod;
 import legend.core.renderer.WidescreenMode;
 import legend.game.modding.coremod.CoreMod;
 
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.LinkedList;
@@ -32,6 +33,7 @@ public class MenuStack {
   private WindowEvents.Click onMouseRelease;
   private WindowEvents.Scroll onMouseScroll;
   private WindowEvents.KeyPressed onKeyPress;
+  private WindowEvents.KeyReleased onKeyRelease;
   private WindowEvents.Char onCharPress;
   private WindowEvents.ButtonPressed onButtonPress;
   private WindowEvents.ButtonReleased onButtonRelease;
@@ -56,6 +58,10 @@ public class MenuStack {
   }
 
   public void popScreen() {
+    if(this.screens.isEmpty()) {
+      return;
+    }
+
     final MenuScreen screen = this.screens.pop();
     screen.setStack(null);
     screen.delete();
@@ -72,36 +78,20 @@ public class MenuStack {
   }
 
   public void render() {
-    int scrollX = 0;
-    int scrollY = 0;
-
-    if(this.scrollAccumulatorX >= 1.0d) {
-      this.scrollAccumulatorX -= 1.0d;
-      scrollX = 1;
-    }
-
-    if(this.scrollAccumulatorX <= -1.0d) {
-      this.scrollAccumulatorX += 1.0d;
-      scrollX = -1;
-    }
-
-    if(this.scrollAccumulatorY >= 1.0d) {
-      this.scrollAccumulatorY -= 1.0d;
-      scrollY = 1;
-    }
-
-    if(this.scrollAccumulatorY <= -1.0d) {
-      this.scrollAccumulatorY += 1.0d;
-      scrollY = -1;
-    }
+    final int scrollX = (int)this.scrollAccumulatorX;
+    final int scrollY = (int)this.scrollAccumulatorY;
+    this.scrollAccumulatorX -= scrollX;
+    this.scrollAccumulatorY -= scrollY;
 
     if(scrollX != 0 || scrollY != 0) {
-      final int finalScrollX = scrollX;
-      final int finalScrollY = scrollY;
-      this.input(screen -> screen.mouseScroll(finalScrollX, finalScrollY));
+      this.input(screen -> screen.mouseScroll(scrollX, scrollY));
     }
 
-    final Iterator<MenuScreen> it = this.screens.iterator();
+    if(this.screens.isEmpty()) {
+      return;
+    }
+
+    final Iterator<MenuScreen> it = new ArrayList<>(this.screens).iterator();
 
     if(it.hasNext()) {
       this.propagate(it, MenuScreen::renderScreen, MenuScreen::propagateRender, true);
@@ -109,7 +99,11 @@ public class MenuStack {
   }
 
   private void input(final Consumer<MenuScreen> method) {
-    final Iterator<MenuScreen> it = this.screens.iterator();
+    if(this.screens.isEmpty()) {
+      return;
+    }
+
+    final Iterator<MenuScreen> it = new ArrayList<>(this.screens).iterator();
 
     if(it.hasNext()) {
       this.propagate(it, method, MenuScreen::propagateInput, false);
@@ -139,6 +133,7 @@ public class MenuStack {
     this.onMouseRelease = RENDERER.events().onMouseRelease(this::mouseRelease);
     this.onMouseScroll = RENDERER.events().onMouseScroll(this::mouseScroll);
     this.onKeyPress = RENDERER.events().onKeyPress(this::keyPress);
+    this.onKeyRelease = RENDERER.events().onKeyRelease(this::keyRelease);
     this.onCharPress = RENDERER.events().onCharPress(this::charPress);
     this.onButtonPress = RENDERER.events().onButtonPress(this::buttonPress);
     this.onButtonRelease = RENDERER.events().onButtonRelease(this::buttonRelease);
@@ -154,6 +149,7 @@ public class MenuStack {
     RENDERER.events().removeMouseRelease(this.onMouseRelease);
     RENDERER.events().removeMouseScroll(this.onMouseScroll);
     RENDERER.events().removeKeyPress(this.onKeyPress);
+    RENDERER.events().removeKeyRelease(this.onKeyRelease);
     RENDERER.events().removeCharPress(this.onCharPress);
     RENDERER.events().removeButtonPress(this.onButtonPress);
     RENDERER.events().removeButtonRelease(this.onButtonRelease);
@@ -187,24 +183,30 @@ public class MenuStack {
   }
 
   private Point2D getClickPos(final Window window, final double x, final double y) {
+    final int windowWidth = window.getWidth();
+    final int windowHeight = window.getHeight();
+    if(windowWidth <= 0 || windowHeight <= 0) {
+      return new Point2D(0, 0);
+    }
+
     final double clickX;
     final double clickY;
     if(CONFIG.getConfig(CoreMod.WIDESCREEN_MODE_CONFIG.get()) == WidescreenMode.STRETCHED) {
-      clickX = x / window.getWidth() * RENDERER.getNativeWidth();
-      clickY = y / window.getHeight() * RENDERER.getNativeHeight();
+      clickX = x / windowWidth * RENDERER.getNativeWidth();
+      clickY = y / windowHeight * RENDERER.getNativeHeight();
     } else {
       final float aspect = 4.0f / 3.0f;
 
-      float w = window.getWidth();
+      float w = windowWidth;
       float h = w / aspect;
 
-      if(h > window.getHeight()) {
-        h = window.getHeight();
+      if(h > windowHeight) {
+        h = windowHeight;
         w = h * aspect;
       }
 
-      final float left = (window.getWidth() - w) / 2;
-      final float top = (window.getHeight() - h) / 2;
+      final float left = (windowWidth - w) / 2;
+      final float top = (windowHeight - h) / 2;
 
       final float scaleX = w / RENDERER.getNativeWidth();
       final float scaleY = h / RENDERER.getNativeHeight();
@@ -233,6 +235,10 @@ public class MenuStack {
 
   private void keyPress(final Window window, final InputKey key, final InputKey scancode, final Set<InputMod> mods, final boolean repeat) {
     this.input(screen -> screen.keyPress(key, scancode, mods, repeat));
+  }
+
+  private void keyRelease(final Window window, final InputKey key, final InputKey scancode, final Set<InputMod> mods) {
+    this.input(screen -> screen.keyRelease(key, scancode, mods));
   }
 
   private void charPress(final Window window, final int codepoint) {

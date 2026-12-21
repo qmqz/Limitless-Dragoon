@@ -23,11 +23,14 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.PathMatcher;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
@@ -76,7 +79,7 @@ public final class SaveManager {
     "BESCESP03047drgn", // SP
   };
 
-  private final Path dir = Paths.get("saves");
+  private final Path dir;
   public static final PathMatcher SAVE_MATCHER = FileSystems.getDefault().getPathMatcher("glob:*.dsav");
 
   private final SaveVersion serializerVersion;
@@ -85,8 +88,58 @@ public final class SaveManager {
   private final Latch<FileData> retailAtlas = new Latch<>(() -> Loader.loadFileSync("retail_atlas.png"));
 
   public SaveManager(final SaveVersion serializerVersion, final SaveSerializer serializer) {
+    this(Paths.get("saves"), serializerVersion, serializer);
+  }
+
+  SaveManager(final Path dir, final SaveVersion serializerVersion, final SaveSerializer serializer) {
+    this.dir = dir;
     this.serializerVersion = serializerVersion;
     this.serializer = serializer;
+  }
+
+  @FunctionalInterface
+  public interface FileWriterAction {
+    void write(OutputStream out) throws IOException;
+  }
+
+  /**
+   * Writes {@code target} via a sibling temporary file and atomically moves it into place,
+   * falling back to a standard replace move when atomic rename is unsupported.
+   */
+  public static void writeFileAtomically(final Path target, final FileWriterAction writer) throws IOException {
+    final Path normalizedTarget = target.toAbsolutePath().normalize();
+    final Path parent = normalizedTarget.getParent();
+    if(parent != null) {
+      Files.createDirectories(parent);
+    }
+
+    final String tempPrefix = normalizedTarget.getFileName().toString() + ".tmp-";
+    final Path tempFile = Files.createTempFile(parent, tempPrefix, ".part");
+    boolean moved = false;
+    try {
+      try(final OutputStream out = Files.newOutputStream(tempFile, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+        writer.write(out);
+      }
+
+      try {
+        Files.move(tempFile, normalizedTarget, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      } catch(final AtomicMoveNotSupportedException ignored) {
+        Files.move(tempFile, normalizedTarget, StandardCopyOption.REPLACE_EXISTING);
+      }
+      moved = true;
+    } finally {
+      if(!moved) {
+        try {
+          Files.deleteIfExists(tempFile);
+        } catch(final IOException deleteEx) {
+          LOGGER.warn("Failed to clean up temporary file %s", tempFile, deleteEx);
+        }
+      }
+    }
+  }
+
+  public static void writeFileAtomically(final Path target, final byte[] bytes) throws IOException {
+    writeFileAtomically(target, out -> out.write(bytes));
   }
 
   public FileData getRetailAtlas() {
@@ -116,33 +169,58 @@ public final class SaveManager {
 
   private static final Pattern SAVE_NUMBER_PATTERN = Pattern.compile("^(.+?)\\s(\\d+)$");
 
+  private static String safeLookupName(final String[] names, final int index, final String fallbackPrefix) {
+    if(index >= 0 && index < names.length && names[index] != null && !names[index].isBlank()) {
+      return names[index];
+    }
+
+    LOGGER.warn("Save location index %d out of bounds for %s (length %d)", index, fallbackPrefix, names.length);
+    return fallbackPrefix + ' ' + index;
+  }
+
   public String generateSaveName(final List<CompletableFuture<SavedGame>> existingSaves, final GameState52c state) {
     final String location;
     if(currentEngineState_8004dd04.is(LodEngineStateTypes.WORLD_MAP.get())) {
-      location = worldMapNames_8011c1ec[continentIndex_800bf0b0];
+      location = safeLookupName(worldMapNames_8011c1ec, continentIndex_800bf0b0, "World Map");
     } else if(whichMenu_800bdc38 == WhichMenu.RENDER_SAVE_GAME_MENU_19) {
-      location = chapterNames_80114248[state.chapterIndex_98];
+      location = safeLookupName(chapterNames_80114248, state.chapterIndex_98, "Chapter");
     } else {
-      location = submapNames_8011c108[submapId_800bd808];
+      location = safeLookupName(submapNames_8011c108, submapId_800bd808, "Location");
     }
 
     return this.generateSaveName(existingSaves, location);
   }
 
   public String generateSaveName(final List<CompletableFuture<SavedGame>> existingSaves, final String name) {
-    int highestSaveNumber = 0;
+    long highestSaveNumber = 0;
 
     for(final Future<SavedGame> save : existingSaves) {
-      final Matcher matcher;
+      final SavedGame loaded;
       try {
-        matcher = SAVE_NUMBER_PATTERN.matcher(save.get().saveName);
-      } catch(final InterruptedException | ExecutionException e) {
+        loaded = save.get();
+      } catch(final InterruptedException e) {
+        Thread.currentThread().interrupt();
+        LOGGER.warn("Interrupted while loading save", e);
+        break;
+      } catch(final ExecutionException e) {
         LOGGER.warn("Failed to load save", e);
         continue;
       }
 
+      if(loaded == null || loaded.saveName == null) {
+        continue;
+      }
+
+      final Matcher matcher = SAVE_NUMBER_PATTERN.matcher(loaded.saveName);
       if(matcher.matches() && matcher.group(1).equals(name)) {
-        final int saveNumber = Integer.parseInt(matcher.group(2));
+        final String digits = matcher.group(2);
+        final long saveNumber;
+        try {
+          saveNumber = Long.parseLong(digits);
+        } catch(final NumberFormatException e) {
+          LOGGER.warn("Ignoring invalid save number '%s' in save '%s'", digits, loaded.saveName);
+          continue;
+        }
 
         if(highestSaveNumber < saveNumber) {
           highestSaveNumber = saveNumber;
@@ -150,7 +228,8 @@ public final class SaveManager {
       }
     }
 
-    return name + ' ' + (highestSaveNumber + 1);
+    final long nextSaveNumber = highestSaveNumber < Long.MAX_VALUE ? highestSaveNumber + 1 : Long.MAX_VALUE;
+    return name + ' ' + nextSaveNumber;
   }
 
   /** Look for saves from before campaigns were a thing */
@@ -160,7 +239,7 @@ public final class SaveManager {
         .filter(file -> !Files.isDirectory(file) && SAVE_MATCHER.matches(file.getFileName()))
         .toList();
     } catch(final IOException e) {
-      LOGGER.error("Failed to list uncategorized saves");
+      LOGGER.error("Failed to list uncategorized saves", e);
     }
 
     return List.of();
@@ -173,10 +252,20 @@ public final class SaveManager {
         .sorted()
         .toList();
     } catch(final IOException e) {
-      LOGGER.error("Failed to list memcards");
+      LOGGER.error("Failed to list memcards", e);
     }
 
     return List.of();
+  }
+
+  private static boolean isSupportedRegion(final String regionCode) {
+    for(final String region : REGIONS) {
+      if(region.equalsIgnoreCase(regionCode)) {
+        return true;
+      }
+    }
+
+    return false;
   }
 
   private boolean isMemcard(final Path path) {
@@ -184,6 +273,7 @@ public final class SaveManager {
     try {
       data = new FileData(Files.readAllBytes(path));
     } catch(final IOException e) {
+      LOGGER.warn("Failed to read file %s while checking for memcard", path, e);
       return false;
     }
 
@@ -195,16 +285,13 @@ public final class SaveManager {
       return false;
     }
 
-    for(int i = 0; i < 16; i++) {
-      final int offset = (i + 1) * 0x80;
+    for(int i = 1; i <= 15; i++) {
+      final int offset = i * 0x80;
 
       if(data.readByte(offset) == 0x51) {
         final String readRegion = data.readFixedLengthAscii(offset + 0xa, 0x10);
-
-        for(final String region : REGIONS) {
-          if(region.equalsIgnoreCase(readRegion)) {
-            return true;
-          }
+        if(isSupportedRegion(readRegion)) {
+          return true;
         }
       }
     }
@@ -247,33 +334,49 @@ public final class SaveManager {
       final CampaignType campaignType = LodMod.RETAIL_CAMPAIGN_TYPE.get();
       final Instant now = Instant.now();
 
-      for(int i = 0; i < saves.size(); i++) {
-        final MemcardSavedGame save = saves.get(i);
+      final WhichMenu oldMenu = whichMenu_800bdc38;
+      final int oldContinentIndex = continentIndex_800bf0b0;
+      final int oldCollidedPrimitiveIndex = collidedPrimitiveIndex_80052c38;
+      final int oldSubmapCut = submapCut_80052c30;
+      final int oldSubmapId = submapId_800bd808;
 
-        final EngineStateType<?> engineState;
-        final WhichMenu oldMenu = whichMenu_800bdc38;
+      try {
+        for(int i = 0; i < saves.size(); i++) {
+          final MemcardSavedGame save = saves.get(i);
+          final EngineStateType<?> engineState;
 
-        if(save.locationType == 1) {
-          continentIndex_800bf0b0 = save.locationIndex;
-          engineState = LodEngineStateTypes.WORLD_MAP.get();
-        } else if(save.locationType == 3) {
-          whichMenu_800bdc38 = WhichMenu.RENDER_SAVE_GAME_MENU_19;
-          collidedPrimitiveIndex_80052c38 = save.submapScene;
-          submapCut_80052c30 = save.submapCut;
-          engineState = LodEngineStateTypes.SUBMAP.get();
-        } else {
-          submapId_800bd808 = save.locationIndex;
-          collidedPrimitiveIndex_80052c38 = save.submapScene;
-          submapCut_80052c30 = save.submapCut;
-          engineState = LodEngineStateTypes.SUBMAP.get();
+          whichMenu_800bdc38 = oldMenu;
+          continentIndex_800bf0b0 = oldContinentIndex;
+          collidedPrimitiveIndex_80052c38 = oldCollidedPrimitiveIndex;
+          submapCut_80052c30 = oldSubmapCut;
+          submapId_800bd808 = oldSubmapId;
+
+          if(save.locationType == 1) {
+            continentIndex_800bf0b0 = save.locationIndex;
+            engineState = LodEngineStateTypes.WORLD_MAP.get();
+          } else if(save.locationType == 3) {
+            whichMenu_800bdc38 = WhichMenu.RENDER_SAVE_GAME_MENU_19;
+            collidedPrimitiveIndex_80052c38 = save.submapScene;
+            submapCut_80052c30 = save.submapCut;
+            engineState = LodEngineStateTypes.SUBMAP.get();
+          } else {
+            submapId_800bd808 = save.locationIndex;
+            collidedPrimitiveIndex_80052c38 = save.submapScene;
+            submapCut_80052c30 = save.submapCut;
+            engineState = LodEngineStateTypes.SUBMAP.get();
+          }
+
+          indices.mergeInt(save.locationName, 1, Integer::sum);
+
+          final Path file = this.newSave(save.locationName + ' ' + indices.getInt(save.locationName), campaignType, engineState.constructor_00.get(), save.createGameState());
+          Files.setLastModifiedTime(file, FileTime.from(now.minus(saves.size() - i, ChronoUnit.SECONDS)));
         }
-
-        indices.mergeInt(save.locationName, 1, Integer::sum);
-
-        final Path file = this.newSave(save.locationName + ' ' + indices.getInt(save.locationName), campaignType, engineState.constructor_00.get(), save.createGameState());
-        Files.setLastModifiedTime(file, FileTime.from(now.minus(saves.size() - i, ChronoUnit.SECONDS)));
-
+      } finally {
         whichMenu_800bdc38 = oldMenu;
+        continentIndex_800bf0b0 = oldContinentIndex;
+        collidedPrimitiveIndex_80052c38 = oldCollidedPrimitiveIndex;
+        submapCut_80052c30 = oldSubmapCut;
+        submapId_800bd808 = oldSubmapId;
       }
 
       campaign.config.setConfig(CoreMod.CAMPAIGN_NAME.get(), campaignName);
@@ -293,11 +396,8 @@ public final class SaveManager {
       if(memcard.readByte(offset) == 0x51) {
         final String regionCode = memcard.readFixedLengthAscii(offset + 0xa, 0x10);
 
-        for(final String expectedRegionCode : REGIONS) {
-          if(expectedRegionCode.equals(regionCode)) {
-            saves.add((MemcardSavedGame)this.loadData(campaign, "", memcard.slice(i * 0x2000, 0x720)));
-            break;
-          }
+        if(isSupportedRegion(regionCode)) {
+          saves.add((MemcardSavedGame)this.loadData(campaign, "", memcard.slice(i * 0x2000, 0x720)));
         }
       }
     }
@@ -315,9 +415,10 @@ public final class SaveManager {
         .filter(Files::isDirectory)
         .filter(path -> {
           try(final Stream<Path> children = Files.list(path)) {
-            return children.anyMatch(child -> child.toString().endsWith(".dsav"));
+            return children.anyMatch(child -> !Files.isDirectory(child) && child.getFileName() != null && SAVE_MATCHER.matches(child.getFileName()));
           } catch(final IOException e) {
-            throw new RuntimeException(e);
+            LOGGER.warn("Skipping unreadable campaign directory %s", path, e);
+            return false;
           }
         })
         .sorted(Comparator.comparingLong((final Path path) -> {
@@ -326,8 +427,9 @@ public final class SaveManager {
               .findFirst()
               .map(IoHelper::getModifiedTime)
               .orElse(0L);
-          } catch(final IOException e) {
-            throw new RuntimeException(e);
+          } catch(final IOException | RuntimeException e) {
+            LOGGER.warn("Failed to read save timestamps in campaign directory %s", path, e);
+            return 0L;
           }
         }).reversed())
         .collect(Collectors.toList());
@@ -360,9 +462,7 @@ public final class SaveManager {
       data.read(0, bytes, 0, offset.get());
 
       final Path file = gameState.campaign.path.resolve(fileName + ".dsav");
-
-      Files.createDirectories(gameState.campaign.path);
-      Files.write(file, bytes, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+      writeFileAtomically(file, bytes);
       return file;
     } catch(final IOException e) {
       throw new SaveFailedException("Failed to save game", e);
@@ -380,6 +480,10 @@ public final class SaveManager {
   }
 
   public SavedGame loadData(final Campaign campaign, final String filename, final FileData data) throws InvalidSaveException {
+    if(data == null || data.size() < 4) {
+      throw new InvalidSaveException("Invalid or truncated save data " + filename);
+    }
+
     //LAB_80109e38
     for(final SaveVersion version : SaveVersion.values()) {
       final FileData slice = version.match(data);

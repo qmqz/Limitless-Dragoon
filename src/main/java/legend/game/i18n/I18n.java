@@ -15,56 +15,35 @@ public final class I18n {
   private static final Logger LOGGER = LogManager.getFormatterLogger(I18n.class);
 
   public static String translate(final String key) {
-    try {
-      return LANG.getTranslation(key);
-    } catch(final IllegalFormatException e) {
-      LOGGER.error("Invalid String.format string %s", key);
-      return key;
-    }
+    return translateImpl(key, false, null);
   }
 
   public static String translate(final String key, final Object... args) {
-    try {
-      return LANG.getTranslation(key, args);
-    } catch(final IllegalFormatException e) {
-      LOGGER.error("Invalid String.format string %s", key);
-      return key;
-    }
+    return translateImpl(key, true, args);
   }
 
   public static String translate(final RegistryEntry key) {
-    try {
-      return LANG.getTranslation(key.getTranslationKey());
-    } catch(final IllegalFormatException e) {
-      LOGGER.error("Invalid String.format string %s", key.getTranslationKey());
-      return key.getTranslationKey();
-    }
+    return translate(key.getTranslationKey());
   }
 
   public static String translate(final RegistryEntry key, final Object... args) {
-    try {
-      return LANG.getTranslation(key.getTranslationKey(), args);
-    } catch(final IllegalFormatException e) {
-      LOGGER.error("Invalid String.format string %s", key.getTranslationKey());
-      return key.getTranslationKey();
-    }
+    return translate(key.getTranslationKey(), args);
   }
 
   public static String translate(final RegistryDelegate<?> key) {
-    try {
-      return LANG.getTranslation(key.getTranslationKey());
-    } catch(final IllegalFormatException e) {
-      LOGGER.error("Invalid String.format string %s", key.getTranslationKey());
-      return key.getTranslationKey();
-    }
+    return translate(key.getTranslationKey());
   }
 
   public static String translate(final RegistryDelegate<?> key, final Object... args) {
+    return translate(key.getTranslationKey(), args);
+  }
+
+  private static String translateImpl(final String key, final boolean formatted, final Object[] args) {
     try {
-      return LANG.getTranslation(key.getTranslationKey(), args);
+      return formatted ? LANG.getTranslation(key, args) : LANG.getTranslation(key);
     } catch(final IllegalFormatException e) {
-      LOGGER.error("Invalid String.format string %s", key.getTranslationKey());
-      return key.getTranslationKey();
+      LOGGER.error("Invalid String.format string %s", key, e);
+      return key;
     }
   }
 }

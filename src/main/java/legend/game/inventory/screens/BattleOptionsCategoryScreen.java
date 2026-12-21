@@ -18,9 +18,11 @@ public class BattleOptionsCategoryScreen extends OptionsCategoryScreen {
 
   @Override
   protected void init() {
-    this.panel = this.addControl(Panel.panel());
-    this.panel.setPos(12, 20);
-    this.panel.setSize(296, 140);
+    final Panel panel = Panel.panel();
+    panel.setPos(12, 20);
+    panel.setSize(296, 140);
+    panel.setZ(100);
+    this.panel = this.addControl(panel);
   }
 
   @Override

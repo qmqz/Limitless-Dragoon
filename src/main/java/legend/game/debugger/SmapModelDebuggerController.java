@@ -82,6 +82,11 @@ public class SmapModelDebuggerController {
   private boolean delete;
   private boolean destroy;
   private boolean freezeUpdates;
+  private boolean uninitialized;
+
+  private static int framesPerKeyframe() {
+    return Math.max(1, 4 / Math.max(1, vsyncMode_8007a3b8));
+  }
 
   public void initialize() {
     EVENTS.register(this);
@@ -122,10 +127,16 @@ public class SmapModelDebuggerController {
 
     this.animList.getSelectionModel().selectedIndexProperty().addListener((observable, oldValue, newValue) -> {
       final int index = newValue.intValue();
+      if(index < 0 || index >= assets.animations.size()) {
+        return;
+      }
+
       this.loadAnimation(assets.model, assets.animations.get(index), sobj.model_00.uvAdjustments_9d);
     });
 
-    this.animList.getSelectionModel().select(0);
+    if(!this.anims.isEmpty()) {
+      this.animList.getSelectionModel().select(0);
+    }
 
     this.posX.setValueFactory(new SpinnerValueFactory.DoubleSpinnerValueFactory(-Float.MAX_VALUE, Float.MAX_VALUE));
     this.posY.setValueFactory(new SpinnerValueFactory.DoubleSpinnerValueFactory(-Float.MAX_VALUE, Float.MAX_VALUE));
@@ -148,22 +159,29 @@ public class SmapModelDebuggerController {
     this.scaleZ.getValueFactory().setValue((double)(this.model.coord2_14.transforms.scale.z));
 
     this.frameSlider.valueProperty().addListener((observableValue, oldValue, newValue) -> {
-      if(!this.freezeUpdates) {
-        this.model.currentKeyframe_94 = newValue.intValue();
-        applyKeyframe(this.model);
+      synchronized(this) {
+        if(!this.freezeUpdates && this.model != null) {
+          this.model.currentKeyframe_94 = newValue.intValue();
+          applyKeyframe(this.model);
+        }
       }
     });
 
     this.subframeSlider.valueProperty().addListener((observableValue, oldValue, newValue) -> {
-      if(!this.freezeUpdates) {
-        this.model.subFrameIndex = newValue.intValue();
-        applyInterpolationFrame(this.model, 4 / vsyncMode_8007a3b8);
+      synchronized(this) {
+        if(!this.freezeUpdates && this.model != null) {
+          this.model.subFrameIndex = newValue.intValue();
+          applyInterpolationFrame(this.model, framesPerKeyframe());
+        }
       }
     });
   }
 
   public void uninitialize() {
     synchronized(this) {
+      // EventManager (mod-loader 4.3.5) stores WeakReference listeners with no unregister API;
+      // this flag disables callbacks immediately until EVENTS.clearStaleRefs() reaps the binding.
+      this.uninitialized = true;
       this.smap = null;
 
       this.delete = true;
@@ -173,15 +191,22 @@ public class SmapModelDebuggerController {
 
   private void loadAnimation(final CContainer tmd, final TmdAnimationFile animation, final UvAdjustmentMetrics14 uvAdjustments) {
     synchronized(this) {
+      if(this.uninitialized || this.model == null) {
+        return;
+      }
+
       this.freezeUpdates = true;
-      this.model.uvAdjustments_9d = UvAdjustmentMetrics14.NONE;
-      initModel(this.model, tmd, animation);
-      loadModelStandardAnimation(this.model, animation);
-      this.model.animationState_9c = this.paused.isSelected() ? 2 : 1;
-      this.frameSlider.setMax(this.model.totalFrames_9a / 2 - 1);
-      this.subframeSlider.setMax(4 / vsyncMode_8007a3b8 - 1);
-      this.delete = true;
-      this.freezeUpdates = false;
+      try {
+        this.model.uvAdjustments_9d = uvAdjustments != null ? uvAdjustments : UvAdjustmentMetrics14.NONE;
+        initModel(this.model, tmd, animation);
+        loadModelStandardAnimation(this.model, animation);
+        this.model.animationState_9c = this.paused.isSelected() ? 2 : 1;
+        this.frameSlider.setMax(Math.max(0, this.model.totalFrames_9a / 2 - 1));
+        this.subframeSlider.setMax(framesPerKeyframe() - 1);
+        this.delete = true;
+      } finally {
+        this.freezeUpdates = false;
+      }
     }
   }
 
@@ -189,7 +214,9 @@ public class SmapModelDebuggerController {
   public void renderModel(final RenderEvent event) {
     synchronized(this) {
       if(this.delete) {
-        this.model.deleteModelParts();
+        if(this.model != null) {
+          this.model.deleteModelParts();
+        }
         this.delete = false;
       }
 
@@ -198,54 +225,73 @@ public class SmapModelDebuggerController {
         this.destroy = false;
       }
 
-      if(this.model != null) {
-        animateModel(this.model, 4 / vsyncMode_8007a3b8);
-        applyModelRotationAndScale(this.model);
-        this.smap.renderSmapModel(this.model, null);
+      if(this.uninitialized || this.model == null || this.smap == null) {
+        return;
+      }
 
-        Platform.runLater(() -> {
-          this.freezeUpdates = true;
+      animateModel(this.model, framesPerKeyframe());
+      applyModelRotationAndScale(this.model);
+      this.smap.renderSmapModel(this.model, null);
 
-          this.frames.setText(this.model.currentKeyframe_94 + "/" + (this.model.totalFrames_9a / 2 - 1));
-          this.subframes.setText(this.model.subFrameIndex + "/" + (4 / vsyncMode_8007a3b8 - 1));
-
-          if(this.model.animationState_9c == 1) {
-            this.frameSlider.setValue(this.model.currentKeyframe_94);
-            this.subframeSlider.setValue(this.model.subFrameIndex);
+      Platform.runLater(() -> {
+        synchronized(this) {
+          if(this.uninitialized || this.model == null) {
+            return;
           }
 
-          this.freezeUpdates = false;
-        });
-      }
+          this.freezeUpdates = true;
+          try {
+            this.frames.setText(this.model.currentKeyframe_94 + "/" + Math.max(0, this.model.totalFrames_9a / 2 - 1));
+            this.subframes.setText(this.model.subFrameIndex + "/" + (framesPerKeyframe() - 1));
+
+            if(this.model.animationState_9c == 1) {
+              this.frameSlider.setValue(this.model.currentKeyframe_94);
+              this.subframeSlider.setValue(this.model.subFrameIndex);
+            }
+          } finally {
+            this.freezeUpdates = false;
+          }
+        }
+      });
     }
   }
 
   public void updatePos(final ActionEvent event) {
-    if(this.model != null) {
-      this.model.coord2_14.coord.transfer.x = this.posX.getValueFactory().getValue().floatValue();
-      this.model.coord2_14.coord.transfer.y = this.posY.getValueFactory().getValue().floatValue();
-      this.model.coord2_14.coord.transfer.z = this.posZ.getValueFactory().getValue().floatValue();
+    synchronized(this) {
+      if(this.model != null) {
+        this.model.coord2_14.coord.transfer.x = this.posX.getValueFactory().getValue().floatValue();
+        this.model.coord2_14.coord.transfer.y = this.posY.getValueFactory().getValue().floatValue();
+        this.model.coord2_14.coord.transfer.z = this.posZ.getValueFactory().getValue().floatValue();
+      }
     }
   }
 
   public void updateRot(final ActionEvent event) {
-    if(this.model != null) {
-      this.model.coord2_14.transforms.rotate.x = this.rotX.getValueFactory().getValue().floatValue();
-      this.model.coord2_14.transforms.rotate.y = this.rotY.getValueFactory().getValue().floatValue();
-      this.model.coord2_14.transforms.rotate.z = this.rotZ.getValueFactory().getValue().floatValue();
+    synchronized(this) {
+      if(this.model != null) {
+        this.model.coord2_14.transforms.rotate.x = this.rotX.getValueFactory().getValue().floatValue();
+        this.model.coord2_14.transforms.rotate.y = this.rotY.getValueFactory().getValue().floatValue();
+        this.model.coord2_14.transforms.rotate.z = this.rotZ.getValueFactory().getValue().floatValue();
+      }
     }
   }
 
   public void updateScale(final ActionEvent event) {
-    if(this.model != null) {
-      this.model.coord2_14.transforms.scale.x = this.scaleX.getValueFactory().getValue().floatValue();
-      this.model.coord2_14.transforms.scale.y = this.scaleY.getValueFactory().getValue().floatValue();
-      this.model.coord2_14.transforms.scale.z = this.scaleZ.getValueFactory().getValue().floatValue();
+    synchronized(this) {
+      if(this.model != null) {
+        this.model.coord2_14.transforms.scale.x = this.scaleX.getValueFactory().getValue().floatValue();
+        this.model.coord2_14.transforms.scale.y = this.scaleY.getValueFactory().getValue().floatValue();
+        this.model.coord2_14.transforms.scale.z = this.scaleZ.getValueFactory().getValue().floatValue();
+      }
     }
   }
 
   public void togglePause(final ActionEvent event) {
-    this.model.animationState_9c = this.paused.isSelected() ? 2 : 1;
+    synchronized(this) {
+      if(this.model != null) {
+        this.model.animationState_9c = this.paused.isSelected() ? 2 : 1;
+      }
+    }
   }
 
   private static class ListItem {

@@ -120,11 +120,13 @@ public class Font {
     int width = 0;
     int currentWidth = 0;
     for(int index = 0; index < text.length(); index++) {
-      if(text.charAt(index) == '\n') {
+      final char c = text.charAt(index);
+      if(c == '\n') {
         currentWidth = 0;
+        continue;
       }
 
-      currentWidth += this.charWidth(text.charAt(index));
+      currentWidth += this.charWidth(c);
 
       if(currentWidth > width) {
         width = currentWidth;

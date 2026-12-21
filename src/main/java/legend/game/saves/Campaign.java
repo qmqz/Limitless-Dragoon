@@ -6,13 +6,14 @@ import legend.game.unpacker.FileData;
 import org.apache.commons.io.FileUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.legendofdragoon.modloader.registries.Registry;
 
+import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 
@@ -29,6 +30,11 @@ public final class Campaign {
     return new Campaign(manager, path);
   }
 
+  /** Package-private overload allowing headless tests to avoid initializing {@code GameEngine}. */
+  static Campaign load(final SaveManager manager, final Path path, final Registry<ConfigEntry<?>> configRegistry, @Nullable final ConfigEntry<String> campaignNameEntry) {
+    return new Campaign(manager, path, configRegistry, campaignNameEntry);
+  }
+
   public static Campaign create(final SaveManager manager, final String name) {
     return new Campaign(manager, name);
   }
@@ -40,7 +46,21 @@ public final class Campaign {
     ConfigStorage.loadConfig(this.config, ConfigStorageLocation.CAMPAIGN, this.path.resolve("campaign_config.dcnf"));
     final String campaignName = this.config.getConfig(CoreMod.CAMPAIGN_NAME.get());
 
-    if(!campaignName.isBlank()) {
+    if(campaignName != null && !campaignName.isBlank()) {
+      this.name = campaignName;
+    } else {
+      this.name = path.getFileName().toString();
+    }
+  }
+
+  private Campaign(final SaveManager manager, final Path path, final Registry<ConfigEntry<?>> configRegistry, @Nullable final ConfigEntry<String> campaignNameEntry) {
+    this.manager = manager;
+    this.path = path;
+    this.latestSave = this.loadFirstValidSave();
+    ConfigStorage.loadConfig(this.config, ConfigStorageLocation.CAMPAIGN, this.path.resolve("campaign_config.dcnf"), configRegistry, false);
+    final String campaignName = campaignNameEntry != null ? this.config.getConfig(campaignNameEntry) : "";
+
+    if(campaignName != null && !campaignName.isBlank()) {
       this.name = campaignName;
     } else {
       this.name = path.getFileName().toString();
@@ -71,8 +91,26 @@ public final class Campaign {
     return Files.exists(this.path.resolve(IoHelper.slugName(saveName) + ".dsav"));
   }
 
+  private Path resolveSavePath(final String saveName) {
+    if(saveName == null || saveName.isBlank()) {
+      throw new IllegalArgumentException("Save name must not be blank");
+    }
+
+    if(saveName.indexOf('/') >= 0 || saveName.indexOf('\\') >= 0 || saveName.indexOf(':') >= 0 || saveName.indexOf('\0') >= 0) {
+      throw new IllegalArgumentException("Invalid save name: " + saveName);
+    }
+
+    final Path campaignDir = this.path.toAbsolutePath().normalize();
+    final Path resolved = campaignDir.resolve(saveName + ".dsav").normalize();
+    if(!campaignDir.equals(resolved.getParent())) {
+      throw new IllegalArgumentException("Save path escapes campaign directory: " + saveName);
+    }
+
+    return resolved;
+  }
+
   public void deleteSave(final String saveName) throws IOException {
-    Files.delete(this.path.resolve(saveName + ".dsav"));
+    Files.deleteIfExists(this.resolveSavePath(saveName));
   }
 
   public void delete() throws IOException {
@@ -88,7 +126,10 @@ public final class Campaign {
       return children
         .map(Path::getFileName)
         .map(Path::toString)
-        .map(s -> s.substring(0, s.lastIndexOf(".dsav")))
+        .map(s -> {
+          final int dotIndex = s.lastIndexOf('.');
+          return dotIndex >= 0 ? s.substring(0, dotIndex) : s;
+        })
         .map(filename -> {
           try {
             return this.loadGame(filename);
@@ -97,8 +138,9 @@ public final class Campaign {
             return null;
           }
         })
-        .filter(Objects::nonNull)
-        .findFirst().orElseGet(() -> new InvalidSavedGame(this, ""));
+        .filter(save -> save != null && save.isValid())
+        .findFirst()
+        .orElse(null);
     } catch(final Throwable e) {
       LOGGER.info("Failed to load save", e);
       return null;
