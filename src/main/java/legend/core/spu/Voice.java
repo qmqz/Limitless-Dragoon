@@ -83,7 +83,7 @@ public class Voice {
       System.arraycopy(SILENT, 0, this.spuAdpcm, 0, SILENT.length);
     }
 
-    final int shift = AdpcmHelper.decodeShift(this.spuAdpcm[0] & 0x0f);
+    final int shift = 12 - AdpcmHelper.decodeShift(this.spuAdpcm[0] & 0x0f);
     int filter = (this.spuAdpcm[0] & 0x70) >> 4; //filter on SPU adpcm is 0-4 vs XA which is 0-3
     if(filter > 4) {
       filter = 4; //Crash Bandicoot sets this to 7 at the end of the first level and overflows the filter

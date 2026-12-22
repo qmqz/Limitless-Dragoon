@@ -154,7 +154,7 @@ public final class XaAdpcm {
 
   private int decodeNibbles(final byte[] xaadpcm, final int position, final int blk, final int nibble, final short[] out, int outIndex, final boolean leftChannel, final boolean duplicateMono) {
     final int headerByte = xaadpcm[position + 4 + blk * 2 + nibble];
-    final int shift = AdpcmHelper.decodeShift(headerByte & 0x0F);
+    final int shift = 12 - AdpcmHelper.decodeShift(headerByte & 0x0F);
     final int filter = (headerByte & 0x30) >> 4;
 
     final int f0 = positiveXaAdpcmTable[filter];

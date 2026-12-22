@@ -179,7 +179,7 @@ public class XaTranscoder {
   }
 
   private void decodeNibbles(final FileData xaAdPcm, final int position, final int blk, final int nibble, final int lr) {
-    final int shift = AdpcmHelper.decodeShift(xaAdPcm.readUByte(position + 4 + blk * 2 + nibble) & 0x0f);
+    final int shift = 12 - AdpcmHelper.decodeShift(xaAdPcm.readUByte(position + 4 + blk * 2 + nibble) & 0x0f);
     final int filter = (xaAdPcm.readUByte(position + 4 + blk * 2 + nibble) & 0x30) >> 4;
 
     final int f0 = POSITIVE_XA_ADPCM_TABLE[filter];

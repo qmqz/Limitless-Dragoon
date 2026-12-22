@@ -22,6 +22,8 @@ import legend.game.combat.formula.PhysicalDamageFormula;
 import legend.game.combat.postbattleactions.RegisterPostBattleActionsEvent;
 import legend.game.combat.ui.BattleHud;
 import legend.game.inventory.IconSetConfigEntry;
+import legend.core.renderer.SubmapWidescreenMode;
+import legend.core.renderer.WidescreenMode;
 import legend.game.inventory.Item;
 import legend.game.inventory.ItemGroupSortModeConfigEntry;
 import legend.game.inventory.ItemRegistryEvent;
@@ -32,6 +34,7 @@ import legend.game.modding.coremod.config.AdditionOverlayConfigEntry;
 import legend.game.modding.coremod.config.AdditionOverlaySizeConfigEntry;
 import legend.game.modding.coremod.config.AdditionTimingFeedbackConfigEntry;
 import legend.game.modding.coremod.config.AdditionTimingWindowConfigEntry;
+import legend.game.modding.coremod.config.AllowWidescreenConfigEntry;
 import legend.game.modding.coremod.config.AudioDeviceConfig;
 import legend.game.modding.coremod.config.AutoAdditionPresetConfigEntry;
 import legend.game.modding.coremod.config.AutoSaveAfterBattleConfig;
@@ -58,6 +61,7 @@ import legend.game.modding.coremod.config.IgnoreSteamInputModeConfigEntry;
 import legend.game.modding.coremod.config.IndicatorModeConfigEntry;
 import legend.game.modding.coremod.config.InventorySizeConfigEntry;
 import legend.game.modding.coremod.config.LanguageConfigEntry;
+import legend.game.modding.coremod.config.LegacyWidescreenModeConfig;
 import legend.game.modding.coremod.config.MashModeConfigEntry;
 import legend.game.modding.coremod.config.MasterVolumeConfigEntry;
 import legend.game.modding.coremod.config.MonitorConfigEntry;
@@ -139,6 +143,12 @@ public class CoreMod {
   // Global Config — Graphics & Display
   // =========================================================================
   public static final RegistryDelegate<WidescreenModeConfig> WIDESCREEN_MODE_CONFIG = CONFIG_REGISTRAR.register("widescreen_mode", WidescreenModeConfig::new);
+  /** @deprecated Legacy compatibility alias for pre-#2938 mods (mirrored from {@link #WIDESCREEN_MODE_CONFIG}). */
+  @Deprecated
+  public static final RegistryDelegate<BoolConfigEntry> ALLOW_WIDESCREEN_CONFIG = CONFIG_REGISTRAR.register("allow_widescreen", AllowWidescreenConfigEntry::new);
+  /** @deprecated Legacy compatibility alias for pre-#2938 mods (mirrored from {@link #WIDESCREEN_MODE_CONFIG}). */
+  @Deprecated
+  public static final RegistryDelegate<LegacyWidescreenModeConfig> LEGACY_WIDESCREEN_MODE_CONFIG = CONFIG_REGISTRAR.register("submap_widescreen_mode", LegacyWidescreenModeConfig::new);
   public static final RegistryDelegate<BoolConfigEntry> FULLSCREEN_CONFIG = CONFIG_REGISTRAR.register("fullscreen", FullscreenConfigEntry::new);
   public static final RegistryDelegate<ResolutionConfig> RESOLUTION_CONFIG = CONFIG_REGISTRAR.register("resolution", ResolutionConfig::new);
   public static final RegistryDelegate<MonitorConfigEntry> MONITOR_CONFIG = CONFIG_REGISTRAR.register("monitor", MonitorConfigEntry::new);
@@ -448,6 +458,9 @@ public class CoreMod {
 
   private static void syncRuntimeConfigs(final ConfigCollection configs, final ConfigStorageLocation storageLocation) {
     if(storageLocation == ConfigStorageLocation.GLOBAL) {
+      if(WIDESCREEN_MODE_CONFIG.isValid()) {
+        syncLegacyWidescreenConfigs(configs, configs.getConfig(WIDESCREEN_MODE_CONFIG.get()));
+      }
       if(DISABLE_BOAT_ROCKING_CONFIG.isValid()) {
         SMap.setBoatRockingDisabled(Boolean.TRUE.equals(configs.getConfig(DISABLE_BOAT_ROCKING_CONFIG.get())));
       }
@@ -479,6 +492,23 @@ public class CoreMod {
       if(SHOW_STATUS_MISS_CONFIG.isValid()) {
         Battle.setShowStatusMissText(Boolean.TRUE.equals(configs.getConfig(SHOW_STATUS_MISS_CONFIG.get())));
       }
+    }
+  }
+
+  public static void syncLegacyWidescreenConfigs(final ConfigCollection configs, final WidescreenMode mode) {
+    if(configs == null || mode == null) {
+      return;
+    }
+    if(ALLOW_WIDESCREEN_CONFIG.isValid()) {
+      configs.setConfig(ALLOW_WIDESCREEN_CONFIG.get(), mode != WidescreenMode.ORIGINAL);
+    }
+    if(LEGACY_WIDESCREEN_MODE_CONFIG.isValid()) {
+      final SubmapWidescreenMode legacy = switch(mode) {
+        case WIDESCREEN -> SubmapWidescreenMode.EXPANDED;
+        case ORIGINAL -> SubmapWidescreenMode.FORCED_4_3;
+        case STRETCHED -> SubmapWidescreenMode.STRETCHED;
+      };
+      configs.setConfig(LEGACY_WIDESCREEN_MODE_CONFIG.get(), legacy);
     }
   }
 

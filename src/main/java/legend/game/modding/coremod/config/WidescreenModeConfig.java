@@ -1,6 +1,7 @@
 package legend.game.modding.coremod.config;
 
 import legend.core.renderer.WidescreenMode;
+import legend.game.modding.coremod.CoreMod;
 import legend.game.saves.ConfigCategory;
 import legend.game.saves.ConfigCollection;
 import legend.game.saves.ConfigStorageLocation;
@@ -20,6 +21,7 @@ public class WidescreenModeConfig extends EnumConfigEntry<WidescreenMode> {
 
   @Override
   public void onChange(final ConfigCollection configCollection, final WidescreenMode oldValue, final WidescreenMode newValue) {
+    CoreMod.syncLegacyWidescreenConfigs(configCollection, newValue);
     RENDERER.updateResolution();
   }
 }

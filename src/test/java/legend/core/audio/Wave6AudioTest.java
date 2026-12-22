@@ -546,4 +546,35 @@ class Wave6AudioTest {
     out.write((value >>> 16) & 0xff);
     out.write((value >>> 24) & 0xff);
   }
+
+  @Test
+  void xaAdpcmAndVoiceUseTwelveMinusRangeShift() {
+    // Shift range 12 -> left-shift = 12 - 12 = 0 (nibble +1 => sample +1, NOT +4096)
+    final byte[] sector = new byte[2352];
+    sector[24 + 4] = 0x0C; // filter 0, range 12 for blk 0 nibble 0
+    sector[24 + 16] = 0x01; // sample 0 nibble 0 = +1
+    final short[] decoded = new legend.core.spu.XaAdpcm().decodeSector(sector, (byte)0x01);
+    assertEquals((short)1, decoded[0], "XaAdpcm range 12 must produce left-shift 0");
+
+    // Shift range 0 -> left-shift = 12 - 0 = 12 (nibble +1 => sample +4096)
+    sector[24 + 4] = 0x00;
+    final short[] decodedLoud = new legend.core.spu.XaAdpcm().decodeSector(sector, (byte)0x01);
+    assertEquals((short)4096, decodedLoud[0], "XaAdpcm range 0 must produce left-shift 12");
+
+    // SPU Voice: shift range 12 -> left-shift = 0 (nibble +1 => sample +1)
+    final legend.core.spu.Voice voice = new legend.core.spu.Voice(0);
+    final byte[] block = new byte[16];
+    block[0] = 0x0C; // filter 0, range 12
+    block[2] = 0x01; // first sample nibble = +1
+    voice.data = new FileData(block);
+    voice.currentAddress = 0;
+    voice.decodeSamples();
+    assertEquals((short)1, voice.decodedSamples[0], "Voice range 12 must produce left-shift 0");
+
+    block[0] = 0x00; // filter 0, range 0
+    voice.old = 0;
+    voice.older = 0;
+    voice.decodeSamples();
+    assertEquals((short)4096, voice.decodedSamples[0], "Voice range 0 must produce left-shift 12");
+  }
 }
