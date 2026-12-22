@@ -6,6 +6,7 @@ import de.jcm.discordgamesdk.GameSDKException;
 import de.jcm.discordgamesdk.LogLevel;
 import de.jcm.discordgamesdk.activity.Activity;
 import legend.core.Async;
+import legend.core.Version;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -18,15 +19,21 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class DiscordRichPresence {
   private static final Logger LOGGER = LogManager.getFormatterLogger(DiscordRichPresence.class);
 
-  public static final String ENABLED_PROPERTY = "severedchains.discord.enabled";
-  public static final String ENABLED_ENV = "SEVERED_CHAINS_DISCORD_ENABLED";
-  public static final String APP_ID_PROPERTY = "severedchains.discord.appId";
-  public static final String APP_ID_ENV = "SEVERED_CHAINS_DISCORD_APP_ID";
-  public static final String LARGE_IMAGE_PROPERTY = "severedchains.discord.largeImage";
-  public static final String LARGE_IMAGE_ENV = "SEVERED_CHAINS_DISCORD_LARGE_IMAGE";
+  public static final String ENABLED_PROPERTY = "limitlessdragoon.discord.enabled";
+  public static final String ENABLED_ENV = "LIMITLESS_DRAGOON_DISCORD_ENABLED";
+  public static final String APP_ID_PROPERTY = "limitlessdragoon.discord.appId";
+  public static final String APP_ID_ENV = "LIMITLESS_DRAGOON_DISCORD_APP_ID";
+  public static final String LARGE_IMAGE_PROPERTY = "limitlessdragoon.discord.largeImage";
+  public static final String LARGE_IMAGE_ENV = "LIMITLESS_DRAGOON_DISCORD_LARGE_IMAGE";
 
-  public static final long DEFAULT_APP_ID = 1385814687458918400L;
-  public static final String DEFAULT_LARGE_IMAGE_URL = "https://legendofdragoon.org/discord-int/disco.png";
+  /**
+   * Discord Application ID for Limitless Dragoon Rich Presence.
+   *
+   * <p>Can be overridden at runtime via {@value #APP_ID_PROPERTY} or {@value #APP_ID_ENV}
+   * (set to empty or {@code 0} to disable).
+   */
+  public static final long DEFAULT_APP_ID = 1584857546529972236L;
+  public static final String DEFAULT_LARGE_IMAGE_URL = "";
   private static final long INIT_TIMEOUT_SECONDS = 10L;
 
   private static volatile boolean enabled = resolveEnabled();
@@ -45,6 +52,7 @@ public final class DiscordRichPresence {
     final String largeImage = resolveLargeImageUrl();
     if(!largeImage.isEmpty()) {
       this.activity.assets().setLargeImage(largeImage);
+      this.activity.assets().setLargeText(Version.GAME_NAME);
     }
   }
 

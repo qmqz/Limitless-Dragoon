@@ -117,7 +117,7 @@ public final class Scus94491BpeSegment {
   private Scus94491BpeSegment() { }
 
   private static final Logger LOGGER = LogManager.getFormatterLogger(Scus94491BpeSegment.class);
-  private static final String DEBUG_CHEATS_PROPERTY = "severedchains.debugCheats";
+  private static final String DEBUG_CHEATS_PROPERTY = "limitlessdragoon.debugCheats";
 
   public static BattlePreloadedEntities_18cb0 battlePreloadedEntities_1f8003f4;
 

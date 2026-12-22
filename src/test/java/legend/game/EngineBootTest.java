@@ -41,8 +41,8 @@ class EngineBootTest {
   @BeforeAll
   void bootEngine() {
     Assumptions.assumeTrue(
-      Boolean.getBoolean("severedchains.e2e") && Files.isDirectory(Path.of("files", "DRGN0")),
-      "Skipped: E2E harness requires -Dseveredchains.e2e=true and unpacked game files in files/DRGN0."
+      Boolean.getBoolean("limitlessdragoon.e2e") && Files.isDirectory(Path.of("files", "DRGN0")),
+      "Skipped: E2E harness requires -Dlimitlessdragoon.e2e=true and unpacked game files in files/DRGN0."
     );
 
     LOGGER.info("[E2E] Engine boot starting");

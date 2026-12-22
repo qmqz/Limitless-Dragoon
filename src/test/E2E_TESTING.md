@@ -1,4 +1,4 @@
-# E2E Testing - Severed Chains
+# E2E Testing - Limitless Dragoon
 
 End-to-end tests that boot the full game engine and exercise gameplay scenarios (battle, menus) inside a real LWJGL/SDL window.
 
@@ -14,7 +14,7 @@ Tests are not headless. A display is required (or a virtual framebuffer on CI).
 
 ### One time project setup
 
-1. Open the `Severed-Chains/` directory in IntelliJ
+1. Open the `Limitless-Dragoon/` directory in IntelliJ
 2. Set the Project SDK to the bundled JDK: File > Project Structure > Project > SDK > Add SDK > JDK and select `jdk25.0.0_36/`
 3. Set Gradle JVM to the same JDK: File > Settings > Build Execution Deployment > Build Tools > Gradle > Gradle JVM
 

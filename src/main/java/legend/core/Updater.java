@@ -23,9 +23,9 @@ import java.util.regex.Pattern;
 public class Updater {
   private static final Logger LOGGER = LogManager.getFormatterLogger(Updater.class);
 
-  public static final String DEFAULT_UPDATE_REPO = "qmqz/Severed-Chains";
-  private static final String UPDATE_REPO_PROPERTY = "severedchains.updateRepo";
-  private static final String UPDATE_REPO_ENV = "SEVERED_CHAINS_UPDATE_REPO";
+  public static final String DEFAULT_UPDATE_REPO = "qmqz/Limitless-Dragoon";
+  private static final String UPDATE_REPO_PROPERTY = "limitlessdragoon.updateRepo";
+  private static final String UPDATE_REPO_ENV = "LIMITLESS_DRAGOON_UPDATE_REPO";
   private static final String GITHUB_RELEASES_URL_FORMAT = "https://api.github.com/repos/%s/releases";
   private static final Pattern UPDATE_REPO_PATTERN = Pattern.compile("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+");
 

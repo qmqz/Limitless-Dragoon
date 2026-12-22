@@ -6,7 +6,7 @@
   Adds an e2e-test.log appender (no marker filters, immediateFlush) so all E2E
   test output goes into its own file next to debug.log.
 -->
-<Configuration status="info" name="Severed Chains Tests" monitorInterval="5">
+<Configuration status="info" name="Limitless Dragoon Tests" monitorInterval="5">
   <Appenders>
     <!-- ── Game-engine console (same filters as production) ── -->
     <Console name="console" target="SYSTEM_OUT">

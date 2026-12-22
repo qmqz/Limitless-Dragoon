@@ -2,7 +2,7 @@
   <configuration default="false" name="Updater Test" type="Application" factoryName="Application">
     <option name="MAIN_CLASS_NAME" value="legend.core.UpdaterMain" />
     <module name="lod-game.main" />
-    <option name="PROGRAM_PARAMETERS" value="&quot;https://github.com/Legend-of-Dragoon-Modding/Severed-Chains/releases/download/devbuild/Severed_Chains_Linux.tar.gz&quot; $ProjectFileDir$" />
+    <option name="PROGRAM_PARAMETERS" value="&quot;https://github.com/qmqz/Limitless-Dragoon/releases/download/release-1.0/Limitless_Dragoon_Linux.tar.gz&quot; $ProjectFileDir$" />
     <extension name="coverage">
       <pattern>
         <option name="PATTERN" value="legend.core.*" />

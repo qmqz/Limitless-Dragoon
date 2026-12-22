@@ -109,8 +109,8 @@ public final class Main {
       }
 
       LOGGER.error("");
-      LOGGER.error("Please copy this crash log and send it to us in the Player Help channel in the Legend of Dragoon Discord server.");
-      LOGGER.error("https://discord.gg/legendofdragoon");
+      LOGGER.error("Please attach this crash log when reporting an issue for Limitless Dragoon:");
+      LOGGER.error("https://github.com/qmqz/Limitless-Dragoon/issues");
 
       for(final String message : messages) {
         LOGGER.error("Message: %s", message);
@@ -119,8 +119,8 @@ public final class Main {
       LOGGER.error("----------------------------------------------------------------------------");
       LOGGER.error("Stack trace:", e);
 
-      LOGGER.error("Please copy this crash log and send it to us in the Player Help channel in the Legend of Dragoon Discord server.");
-      LOGGER.error("https://discord.gg/legendofdragoon");
+      LOGGER.error("Please attach this crash log when reporting an issue for Limitless Dragoon:");
+      LOGGER.error("https://github.com/qmqz/Limitless-Dragoon/issues");
 
       LogManager.shutdown();
 

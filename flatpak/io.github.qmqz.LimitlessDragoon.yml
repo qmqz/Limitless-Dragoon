@@ -1,15 +1,15 @@
-# Draft Flatpak manifest for Limitless Dragoon (https://github.com/qmqz/Severed-Chains, Upstream #1144)
+# Draft Flatpak manifest for Limitless Dragoon (https://github.com/qmqz/Limitless-Dragoon, Upstream #1144)
 #
 # STATUS: DRAFT — requires offline Gradle dependency vendoring (e.g.
 # flatpak-gradle-generator) or a pinned pre-built release archive with SHA-256,
 # desktop entry, icon, and AppStream metadata before Flathub submission.
-app-id: org.legendofdragoon.SeveredChainsFork
+app-id: io.github.qmqz.LimitlessDragoon
 runtime: org.freedesktop.Platform
 runtime-version: '25.08'
 sdk: org.freedesktop.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.openjdk25
-command: severed-chains
+command: limitless-dragoon
 
 finish-args:
   - --share=ipc
@@ -21,7 +21,7 @@ finish-args:
   - --device=all
   # Optional: updater checks and Discord Rich Presence (can be toggled off at runtime).
   - --share=network
-  - --filesystem=xdg-data/severed-chains:create
+  - --filesystem=xdg-data/limitless-dragoon:create
 
 modules:
   - name: openjdk25-runtime
@@ -30,7 +30,7 @@ modules:
       - mkdir -p /app/jdk25
       - cp -a /usr/lib/sdk/openjdk25/jvm/openjdk-25/. /app/jdk25/
 
-  - name: severed-chains
+  - name: limitless-dragoon
     buildsystem: simple
     build-options:
       env:
@@ -38,7 +38,7 @@ modules:
         PATH: /usr/lib/sdk/openjdk25/bin:/app/bin:/usr/bin
     sources:
       # Draft: replace with a pinned git tag/commit or release archive + sha256
-      # from https://github.com/qmqz/Severed-Chains,
+      # from https://github.com/qmqz/Limitless-Dragoon,
       # plus generated offline Gradle dependencies for sandboxed Flatpak builds.
       - type: dir
         path: ..
@@ -52,16 +52,16 @@ modules:
           *) echo "Unsupported architecture: $ARCH" >&2; exit 1 ;;
         esac
         ./gradlew --no-daemon build -x test -Pos=linux -Parch="$GRADLE_ARCH" -PversionChannel=flatpak
-        install -d /app/share/severed-chains /app/bin
-        cp -a build/libs/. /app/share/severed-chains/
-        rm -f /app/share/severed-chains/launch.sh /app/share/severed-chains/download-java
+        install -d /app/share/limitless-dragoon /app/bin
+        cp -a build/libs/. /app/share/limitless-dragoon/
+        rm -f /app/share/limitless-dragoon/launch.sh /app/share/limitless-dragoon/download-java
       - |
-        cat <<'EOF' > /app/bin/severed-chains
+        cat <<'EOF' > /app/bin/limitless-dragoon
         #!/bin/bash
         set -euo pipefail
 
-        APP_DIR="/app/share/severed-chains"
-        DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/severed-chains"
+        APP_DIR="/app/share/limitless-dragoon"
+        DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/limitless-dragoon"
         mkdir -p "$DATA_DIR/isos" "$DATA_DIR/mods" "$DATA_DIR/saves" "$DATA_DIR/config" "$DATA_DIR/files"
 
         # Symlink immutable packaged assets into the writable data directory.
@@ -92,4 +92,4 @@ modules:
           -cp "$CP" \
           legend.game.Main "$@"
         EOF
-        chmod +x /app/bin/severed-chains
+        chmod +x /app/bin/limitless-dragoon

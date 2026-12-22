@@ -29,7 +29,7 @@ import java.util.List;
  */
 final class OpusTags {
   private final static byte[] MAGIC_SIGNATURE = {'O', 'p', 'u', 's', 'T', 'a', 'g', 's'};
-  private final String vendorString = "Severed Chains";
+  private final String vendorString = "Limitless Dragoon";
   private final List<String> comments = new ArrayList<>();
 
   OpusTags() {

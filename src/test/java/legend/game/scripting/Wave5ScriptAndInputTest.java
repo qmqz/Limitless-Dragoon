@@ -216,7 +216,7 @@ class Wave5ScriptAndInputTest {
 
   @Test
   void transitionDebugRespectsOptInProperty() {
-    final String key = "severedchains.transitionDebug";
+    final String key = "limitlessdragoon.transitionDebug";
     final String previous = System.getProperty(key);
     try {
       System.clearProperty(key);

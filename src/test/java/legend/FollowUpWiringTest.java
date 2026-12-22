@@ -1,5 +1,6 @@
 package legend;
 
+import discord.DiscordRichPresence;
 import legend.core.Updater;
 import legend.game.Scus94491BpeSegment_8004;
 import legend.game.scripting.FlowControl;
@@ -23,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FollowUpWiringTest {
-  private static final String UPDATE_REPO_PROPERTY = "severedchains.updateRepo";
+  private static final String UPDATE_REPO_PROPERTY = "limitlessdragoon.updateRepo";
 
   @AfterEach
   void clearUpdateRepoProperty() {
@@ -33,10 +34,10 @@ class FollowUpWiringTest {
   @Test
   void updaterDefaultsToForkReleasesUrl() {
     System.clearProperty(UPDATE_REPO_PROPERTY);
-    assertEquals("qmqz/Severed-Chains", Updater.DEFAULT_UPDATE_REPO);
-    final String env = System.getenv("SEVERED_CHAINS_UPDATE_REPO");
+    assertEquals("qmqz/Limitless-Dragoon", Updater.DEFAULT_UPDATE_REPO);
+    final String env = System.getenv("LIMITLESS_DRAGOON_UPDATE_REPO");
     if(env == null) {
-      assertEquals("https://api.github.com/repos/qmqz/Severed-Chains/releases", Updater.resolveUpdateUrl());
+      assertEquals("https://api.github.com/repos/qmqz/Limitless-Dragoon/releases", Updater.resolveUpdateUrl());
     }
   }
 
@@ -59,6 +60,14 @@ class FollowUpWiringTest {
 
     System.setProperty(UPDATE_REPO_PROPERTY, "../evil");
     assertNull(Updater.resolveUpdateUrl());
+  }
+
+  @Test
+  void discordDefaultsUseLimitlessDragoonApp() {
+    assertEquals(1584857546529972236L, DiscordRichPresence.DEFAULT_APP_ID);
+    assertEquals("", DiscordRichPresence.DEFAULT_LARGE_IMAGE_URL);
+    assertEquals("limitlessdragoon.discord.appId", DiscordRichPresence.APP_ID_PROPERTY);
+    assertEquals("LIMITLESS_DRAGOON_DISCORD_APP_ID", DiscordRichPresence.APP_ID_ENV);
   }
 
   @Test

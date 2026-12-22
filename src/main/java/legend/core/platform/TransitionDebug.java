@@ -10,7 +10,7 @@ import org.apache.logging.log4j.Logger;
 public final class TransitionDebug {
   private static final Logger LOGGER = LogManager.getFormatterLogger(TransitionDebug.class);
   private static final String ENV_VAR = "transition_debug";
-  private static final String SYS_PROP = "severedchains.transitionDebug";
+  private static final String SYS_PROP = "limitlessdragoon.transitionDebug";
   private static final boolean ENV_ENABLED = "true".equalsIgnoreCase(System.getenv(ENV_VAR));
 
   private TransitionDebug() { }

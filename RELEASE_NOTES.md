@@ -1,6 +1,6 @@
 # Release Notes — Limitless Dragoon 1.0
 
-Limitless Dragoon is the new name of the `qmqz` fork of Severed Chains ([`qmqz/Severed-Chains`](https://github.com/qmqz/Severed-Chains)). The engine/mod API version stays at `3.0.0`, so existing mods still load.
+Limitless Dragoon is the new name of the `qmqz` fork of Severed Chains ([`qmqz/Limitless-Dragoon`](https://github.com/qmqz/Limitless-Dragoon)). The engine/mod API version stays at `3.0.0`, so existing mods still load.
 
 **Date:** `2026-12-21`  
 **Base Upstream Commit:** `f69e89944` (`Legend-of-Dragoon-Modding/Severed-Chains`)  
@@ -11,16 +11,16 @@ This release consolidates **Waves 1–8** plus follow-up integration fixes acros
 ---
 
 ## Fork Info, Splash Attribution & Auto-Updates
-- Established the independent fork at [`qmqz/Severed-Chains`](https://github.com/qmqz/Severed-Chains) with full AGPL-3.0 fork disclosure and upstream credit in `README.md`.
+- Established the independent fork at [`qmqz/Limitless-Dragoon`](https://github.com/qmqz/Limitless-Dragoon) with full AGPL-3.0 fork disclosure and upstream credit in `README.md`.
 - Replaced the upstream intro splash badge/image (`noslop.png` removed) with fork attribution text (`modified by qmqz and google's amazing gemini ai model`) in `unpacker.en.lang` and `unpacker.pl.lang`.
-- Redirected `Updater` auto-update checks to `qmqz/Severed-Chains` by default (`Updater.DEFAULT_UPDATE_REPO`), configurable via `-Dseveredchains.updateRepo` or `SEVERED_CHAINS_UPDATE_REPO` (set to empty/`off`/`none` to disable). Redirected `AboutScreen` GitHub/Issues links to `qmqz/Severed-Chains`. Fixed duplicate update callbacks and non-2xx HTTP parsing; hardened `UpdaterApplication` shutdown, progress throttling, and GNU tar filename bounds.
-- Decoupled `DiscordRichPresence` endpoints, added safe shutdown handling, and prevented native handle leaks on timeout.
+- Redirected `Updater` auto-update checks to `qmqz/Limitless-Dragoon` by default (`Updater.DEFAULT_UPDATE_REPO`), configurable via `-Dlimitlessdragoon.updateRepo` or `LIMITLESS_DRAGOON_UPDATE_REPO` (set to empty/`off`/`none` to disable). Redirected `AboutScreen` GitHub/Issues links to `qmqz/Limitless-Dragoon`. Fixed duplicate update callbacks and non-2xx HTTP parsing; hardened `UpdaterApplication` shutdown, progress throttling, and GNU tar filename bounds.
+- Switched `DiscordRichPresence` to the dedicated Limitless Dragoon Discord application (configurable via `-Dlimitlessdragoon.discord.appId` / `LIMITLESS_DRAGOON_DISCORD_APP_ID`), added safe shutdown handling, and prevented native handle leaks on timeout.
 - Updated `build.gradle`, launchers, and GitHub Actions CI workflows (Java 25 + JavaFX alignment, `runtimeClasspath` packaging, `clearOutput` glob fix, `launch.conf` included on Windows, Actions v4).
 
 ## Steam Deck, Linux & macOS Fixes
 - Moved `-Xmx2G -ea` **before** the main class across `launch.bat`, `launch-linux.sh`, `launch-macos.sh`, and `launch-steamdeck.sh` (renamed scripts to `.sh`, upstream `#2913`).
 - Removed hardcoded `jdk25.0.0_36` checks and stray label spaces in `launch.bat`.
-- Added draft Flatpak manifest and documentation (`flatpak/org.legendofdragoon.SeveredChainsFork.yml`, upstream `#1144`).
+- Added draft Flatpak manifest and documentation (`flatpak/io.github.qmqz.LimitlessDragoon.yml`, upstream `#1144`).
 - Enabled `IgnoreSteamInputMode.VIRTUAL_KEYBOARD_ID` filtering (including `TEXT_INPUT`) so Steam Input virtual keyboards no longer double-fire or disrupt menus without disabling real controllers (upstream `#2513`, `#2891`).
 - Guarded SDL display/window null paths, rumble/deadzone zero divisors, and `isActionPressed()` synchronization; added optional `TransitionDebug` tracing for diagnosing Linux/Steam Deck battle transitions (upstream `#2697`).
 
