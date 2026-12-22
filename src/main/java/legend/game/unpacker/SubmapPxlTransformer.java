@@ -146,8 +146,6 @@ public final class SubmapPxlTransformer {
       tileRect.w * tileRect.h * 2 // 220 Image data
     ]);
 
-    final Tim newTim = new Tim(newData);
-
     newData.writeInt(0x0, 0x10);
     newData.writeInt(0x4, 0x8); // 4 BPP, CLUT
     newData.writeInt(0x8, 0xc + clutSize); // Image data offset
@@ -160,6 +158,8 @@ public final class SubmapPxlTransformer {
     newData.writeShort(clutSize + 0x1a, 0); // Image rect Y
     newData.writeShort(clutSize + 0x1c, tileRect.w); // Image rect W
     newData.writeShort(clutSize + 0x1e, tileRect.h - 16); // Image rect H
+
+    final Tim newTim = new Tim(newData);
 
     final Rect4i newImageRect = newTim.getImageRect();
     final Rect4i newClutRect = newTim.getClutRect();
