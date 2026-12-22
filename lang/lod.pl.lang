@@ -702,6 +702,7 @@ lod.status.petrify.name=Skamienienie
 
 # Keybinds
 lod.input_actions.general_open_inventory.name=Ogólne: otwórz ekwipunek
+lod.input_actions.general_open_options.name=Ogólne: otwórz opcje
 lod.input_actions.general_move_up.name=Ogólne: ruch w górę
 lod.input_actions.general_move_down.name=Ogólne: ruch w dół
 lod.input_actions.general_move_left.name=Ogólne: ruch w lewo

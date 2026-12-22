@@ -1,0 +1,3 @@
+world_fx.name=Acqua HD sulla mappa
+world_fx.config.hd_water.label=Acqua HD sulla mappa
+world_fx.config.hd_water.help=Aggiunge alla mappa del mondo un mare dettagliato con onde e riflessi.\nRende anche più morbide nuvole, neve e fumo.\nDisattiva per vedere gli effetti originali.

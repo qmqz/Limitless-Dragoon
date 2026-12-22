@@ -24,8 +24,8 @@ import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_UP;
 import static legend.game.sound.Audio.playMenuSound;
 
 public class NumberSpinner<T extends Number> extends Control {
-  private final Glyph upArrow;
-  private final Glyph downArrow;
+  private final Arrow upArrow;
+  private final Arrow downArrow;
   private final Brackets highlight;
   private final Label label;
   private int labelRightPadding;
@@ -69,10 +69,10 @@ public class NumberSpinner<T extends Number> extends Control {
     this.label.getFontOptions().horizontalAlign(HorizontalAlign.CENTRE);
     this.label.ignoreInput();
 
-    this.upArrow = this.addControl(Glyph.blueSpinnerUp());
+    this.upArrow = this.addControl(new Arrow(Arrow.Direction.UP));
     this.upArrow.ignoreInput();
 
-    this.downArrow = this.addControl(Glyph.blueSpinnerDown());
+    this.downArrow = this.addControl(new Arrow(Arrow.Direction.DOWN));
     this.downArrow.ignoreInput();
 
     this.highlight = this.addControl(new Brackets());
@@ -157,18 +157,16 @@ public class NumberSpinner<T extends Number> extends Control {
   public void setScale(final float scale) {
     super.setScale(scale);
     this.label.setScale(scale);
-    this.upArrow.setScale(scale);
-    this.upArrow.setPos((int)(this.getWidth() - 10 * this.getScale()), (this.getHeight() - 17) / 2);
-    this.downArrow.setScale(scale);
-    this.downArrow.setPos(this.getWidth() - 1, (this.getHeight() - 17) / 2);
+    this.upArrow.setCentre(this.getWidth() - 16, this.getHeight() / 2);
+    this.downArrow.setCentre(this.getWidth() - 7, this.getHeight() / 2 + 1);
     this.updateLabelLayout();
   }
 
   @Override
   protected void onResize() {
     super.onResize();
-    this.upArrow.setPos((int)(this.getWidth() - 10 * this.getScale()), (this.getHeight() - 17) / 2);
-    this.downArrow.setPos(this.getWidth() - 1, (this.getHeight() - 17) / 2);
+    this.upArrow.setCentre(this.getWidth() - 16, this.getHeight() / 2);
+    this.downArrow.setCentre(this.getWidth() - 7, this.getHeight() / 2 + 1);
     this.highlight.setHeight(this.getHeight());
     this.updateLabelLayout();
   }

@@ -74,7 +74,7 @@ public class OptionsCategoryScreen extends VerticalLayoutScreen {
     });
   }
 
-  private void back() {
+  protected void back() {
     playMenuSound(3);
     this.unload.run();
   }

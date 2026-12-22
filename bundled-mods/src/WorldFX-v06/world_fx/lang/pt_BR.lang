@@ -1,0 +1,3 @@
+world_fx.name=Água HD no mapa-múndi
+world_fx.config.hd_water.label=Água HD no mapa-múndi
+world_fx.config.hd_water.help=Adiciona ao mapa-múndi um mar detalhado com ondas e reflexos.\nTambém suaviza as nuvens, a neve e a fumaça.\nDesative para ver os efeitos originais.

@@ -69,7 +69,7 @@ public class Panel extends Control {
   private int mw = 1;
   /** Middle height */
   private int mh = 1;
-  /** Middle grow */
+  /** Middle grow, how far the middle reaches into the corners */
   private int mg;
   private int clut = 0x7c29;
   private int tpage = 0x200c;
@@ -126,8 +126,19 @@ public class Panel extends Control {
     super.onResize();
 
     if(this.background != null) {
-      final UiPart uiType = this.background.uiType_20.entries_08[0];
-      uiType.metrics_00()[0] = new RenderableMetrics14(this.mu, this.mv, 8 + this.cw - this.mg, this.ch - this.mg, this.clut, this.tpage, this.getWidth() - (this.cw - this.mg) * 2 + this.mw, this.getHeight() - (this.ch - this.mg) * 2 + this.mh, this.mw, this.mh);
+      final UiPart uiType = new UiPart(new RenderableMetrics14[9 + Math.max(0, this.mg - 1)], 1);
+      this.background.uiType_20.entries_08[0] = uiType;
+
+      if(this.mg == 0) {
+        uiType.metrics_00()[0] = new RenderableMetrics14(this.mu, this.mv, 8 + this.cw, this.ch, this.clut, this.tpage, this.getWidth() - this.cw * 2 + this.mw, this.getHeight() - this.ch * 2 + this.mh, this.mw, this.mh);
+      } else {
+        // The corners are hollow and rounded. Fill them in steps that follow the curve, a single rectangle would stick out behind them.
+        for(int i = 0; i < this.mg; i++) {
+          final int x = this.cw - 1 - i;
+          final int y = this.ch - this.mg + i;
+          uiType.metrics_00()[i == 0 ? 0 : 8 + i] = new RenderableMetrics14(this.mu, this.mv, 8 + x, y, this.clut, this.tpage, this.getWidth() - x * 2 + this.mw, this.getHeight() - y * 2, this.mw, this.mh);
+        }
+      }
 
       uiType.metrics_00()[1] = new RenderableMetrics14(this.u0, this.v0, 8, 0, this.clut, this.tpage, this.cw, this.ch, this.cw, this.ch);
       uiType.metrics_00()[2] = new RenderableMetrics14(this.u1, this.v0, 8 + this.cw, 0, this.clut, this.tpage, this.getWidth() - this.cw * 2, this.ch, this.mw, this.ch);

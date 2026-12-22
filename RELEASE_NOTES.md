@@ -1,26 +1,35 @@
-# Limitless Dragoon 1.0.2
+# Limitless Dragoon 1.0.3
 
-The game now plays like the original by default. Visual upgrades stay on, and gameplay extras are toggles that start off.
+**Press Esc to open the options.** It now works in towns and on the world map, as well as during your turn in battle.
 
-**Fixes**
+- The gameplay extras are on the "Optional Extras" page in that menu. They are off by default.
+- Press Esc again to go back a page, and once more to return to the game.
+- Esc does nothing during cutscenes and other moments when the main menu can't be opened.
+- You can change the key under Options, Controls. It is listed as "General: open options".
+- Controllers work as before. Press Start during your turn in battle, or open the main menu with Y (Triangle) and choose Options.
+- Existing campaigns get the new key automatically.
 
-- Changing additions in battle works again. Turn on "Change Additions in Battle", then use the battle menu or press Triangle (E on keyboard).
-- Changing characters in battle has its own toggle, so you can use either option or both. The shortcut is Select (C on keyboard).
-- The turn order window and the element icons next to damage numbers can be turned on again.
-- Equipment shops highlight the character you are previewing while you browse with left and right.
-- The "Retail" encounter rate behaves like the original again. It was acting like "Intended".
-- The enemy info card no longer covers the turn order window.
+## HD world map water
 
-**Options**
+The sea on the world map now has detailed waves and reflections, and the clouds, snow and smoke there are smoother. It's on by default. To see the original look, turn off "HD world map water" on the Graphics page of the options.
 
-- A new "Optional Extras" page holds the gameplay extras, including enemy HP bars, the enemy info card, Save Anywhere, Retry Battle, free party choice and extra Dragoon actions.
-- New campaigns start with the "Vanilla (Default)" preset. "Extras On" turns on most of the extras at once.
-- Every option has a tooltip in plain words, in English, Italian and Brazilian Portuguese.
+## Cleaner options screens
 
-**Existing campaigns** keep their saved settings, so some extras may still be on. The two battle change options and Retry Battle start off there too. You can turn them on under Options, Optional Extras.
+- The key hints at the bottom of menus are now white, so they're easy to read.
+- A simple arrow pointing left marks the selected row, with a small side to side movement.
+- The arrows on options screens are light brown and now bob gently up and down instead of twitching sideways. Turn on "Reduce Motion/Flashing" to keep them still.
+- Dropdown bars no longer have square corners sticking out behind their rounded ends.
 
-This release is for Windows x64. The ZIP includes ArenaHD v13 and Transitions v02. The engine/mod API version remains 3.0.0.
+## "Diiig" is now optional
+
+The "Diiig" button in the main menu, which sends Dabas digging for items, is now hidden by default. To bring it back, turn on **Show "Diiig" in the Menu** on the Optional Extras page.
+
+## Good to know
+
+Some extras can't be changed during battle, so they are only listed when you open the options outside battle.
+
+This release is for Windows x64. The ZIP includes ArenaHD v13, Transitions v02 and HD World Map Water v06. If you copy your old `mods` folder over, remove any older `WorldFX` file so only one version is there. The engine/mod API version remains 3.0.0.
 
 Extract `Limitless_Dragoon_Windows.zip`, place your disc images in `isos/`, and launch with `!run.bat`.
 
-[Limitless Dragoon 1.0.1 release notes](https://github.com/qmqz/Limitless-Dragoon/releases/tag/release-1.0.1)
+[Limitless Dragoon 1.0.2 release notes](https://github.com/qmqz/Limitless-Dragoon/releases/tag/release-1.0.2)

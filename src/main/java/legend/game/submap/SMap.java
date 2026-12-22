@@ -202,6 +202,7 @@ import static legend.lodmod.LodMod.INPUT_ACTION_GENERAL_MOVE_LEFT;
 import static legend.lodmod.LodMod.INPUT_ACTION_GENERAL_MOVE_RIGHT;
 import static legend.lodmod.LodMod.INPUT_ACTION_GENERAL_MOVE_UP;
 import static legend.lodmod.LodMod.INPUT_ACTION_GENERAL_OPEN_INVENTORY;
+import static legend.lodmod.LodMod.INPUT_ACTION_GENERAL_OPEN_OPTIONS;
 import static legend.lodmod.LodMod.INPUT_ACTION_GENERAL_RUN;
 import static legend.lodmod.LodMod.INPUT_ACTION_SMAP_INTERACT;
 import static legend.lodmod.LodMod.INPUT_ACTION_SMAP_SAVE;
@@ -4171,6 +4172,7 @@ public class SMap extends EngineState<SMap> {
    * Also does things like open menus using special values. If cut >= 0x800, plays FMV (cut - 0x800) and transitions to engine state newScene once FMV is finished.
    *
    * <ul>
+   *   <li>Scene 0x3f9 - options (not in retail)</li>
    *   <li>Scene 0x3fa - char swap</li>
    *   <li>Scene 0x3fb - return to title</li>
    *   <li>Scene 0x3fc - too many items</li>
@@ -4243,6 +4245,12 @@ public class SMap extends EngineState<SMap> {
     }
 
     SCRIPTS.pause();
+
+    if(newScene == 0x3f9) {
+      this.menuTransition = Menus::initOptionsMenu;
+      this.smapLoadingStage_800cb430 = SubmapState.LOAD_MENU_13;
+      return;
+    }
 
     if(newScene == 0x3fa) {
       cacheCharacterSlots();
@@ -4430,6 +4438,8 @@ public class SMap extends EngineState<SMap> {
 
           if(PLATFORM.isActionPressed(INPUT_ACTION_GENERAL_OPEN_INVENTORY.get()) && !gameState_800babc8.indicatorsDisabled_4e3) {
             this.mapTransition(-1, 0x3ff); // Open inv
+          } else if(PLATFORM.isActionPressed(INPUT_ACTION_GENERAL_OPEN_OPTIONS.get()) && !gameState_800babc8.indicatorsDisabled_4e3) {
+            this.mapTransition(-1, 0x3f9); // Open options
           }
         }
       }

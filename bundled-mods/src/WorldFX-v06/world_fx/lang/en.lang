@@ -1,0 +1,3 @@
+world_fx.name=HD World Map Water
+world_fx.config.hd_water.label=HD world map water
+world_fx.config.hd_water.help=Adds detailed sea with waves and reflections to the world map.\nIt also smooths the clouds, snow and smoke there.\nTurn it off to see the original effects.

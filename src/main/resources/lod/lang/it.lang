@@ -723,6 +723,7 @@ lod.status.petrify.name=Pietrificazione
 
 # Keybinds
 lod.input_actions.general_open_inventory.name=Generale: apri inventario
+lod.input_actions.general_open_options.name=Generale: apri opzioni
 lod.input_actions.general_move_up.name=Generale: su
 lod.input_actions.general_move_down.name=Generale: giù
 lod.input_actions.general_move_left.name=Generale: sinistra

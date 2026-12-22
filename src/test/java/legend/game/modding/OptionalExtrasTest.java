@@ -7,6 +7,7 @@ import legend.game.inventory.IconSet;
 import legend.game.inventory.IconSetConfigEntry;
 import legend.game.inventory.ItemGroupSortMode;
 import legend.game.inventory.ItemGroupSortModeConfigEntry;
+import legend.game.modding.coremod.config.DabasMenuConfig;
 import legend.game.modding.coremod.config.EncounterRateConfigEntry;
 import legend.game.modding.coremod.config.QuickTextMode;
 import legend.game.modding.coremod.config.QuickTextModeConfigEntry;
@@ -37,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class OptionalExtrasTest {
   @Test
   void extrasAreOffByDefault() {
-    for(final BoolConfigEntry entry : List.of(new ShowTurnOrderConfig(), new ElementIconConfig(), new SaveAnywhereConfig(), new UnlockPartyConfig(), new EquipEffectsInDragoonConfig(), new ExtendedDragoonActionsConfig())) {
+    for(final BoolConfigEntry entry : List.of(new ShowTurnOrderConfig(), new ElementIconConfig(), new SaveAnywhereConfig(), new DabasMenuConfig(), new UnlockPartyConfig(), new EquipEffectsInDragoonConfig(), new ExtendedDragoonActionsConfig())) {
       assertEquals(ConfigCategory.EXTRAS, entry.category, entry.getClass().getSimpleName());
       assertFalse(entry.getDefaultValue(), entry.getClass().getSimpleName());
     }

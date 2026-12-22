@@ -55,6 +55,7 @@ import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
 import static legend.game.Scus94491BpeSegment_800b.loadingNewGameState_800bdc34;
 import static legend.game.Text.renderText;
 import static legend.game.Text.textZ_800bdf00;
+import static legend.game.modding.coremod.CoreMod.DABAS_MENU_CONFIG;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_BACK;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_CONFIRM;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_DOWN;
@@ -72,6 +73,7 @@ public class MainMenuScreen extends MenuScreen {
   /** If it's stupid and it works, it ain't stupid */
   private boolean playTickSound;
 
+  private final Button dabasButton;
   private final Button saveButton;
   private final Button loadButton;
 
@@ -104,7 +106,8 @@ public class MainMenuScreen extends MenuScreen {
     this.addButton(new I18nText("lod_core.ui.ingame_menu.equipment"), this::showEquipmentScreen);
     this.addButton(new I18nText("lod_core.ui.ingame_menu.inventory"), this::showItemListScreen);
     this.addButton(new I18nText("lod_core.ui.ingame_menu.goods"), this::showGoodsScreen);
-    this.addButton(new I18nText("lod_core.ui.ingame_menu.mogul_dabas"), this::showDabasScreen);
+    this.dabasButton = this.addButton(new I18nText("lod_core.ui.ingame_menu.mogul_dabas"), this::showDabasScreen);
+    this.dabasButton.setVisibility(CONFIG.getConfig(DABAS_MENU_CONFIG.get()));
     this.addButton(RawText.BLANK, () -> { }).hide();
     this.addButton(new I18nText("lod_core.ui.ingame_menu.quit"), () -> menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.ingame_menu.quit_confirm"), MessageBoxType.CONFIRMATION, result -> {
       if(result == MessageBoxResult.YES) {
@@ -259,6 +262,16 @@ public class MainMenuScreen extends MenuScreen {
           if(!otherButton.isDisabled() && otherButton.isVisible()) {
             otherButton.focus();
             return InputPropagation.HANDLED;
+          }
+        }
+
+        // Nothing beside this button, use the closest one above in the left column
+        for(int i = index - this.menuButtons.size() / 2 - 1; i >= 0; i--) {
+          final Button otherButton = this.menuButtons.get(i);
+
+          if(!otherButton.isDisabled() && otherButton.isVisible()) {
+            otherButton.focus();
+            break;
           }
         }
 
@@ -555,6 +568,7 @@ public class MainMenuScreen extends MenuScreen {
       menuStack.popScreen();
       this.loadingStage = 0;
 
+      this.dabasButton.setVisibility(CONFIG.getConfig(DABAS_MENU_CONFIG.get()));
       this.saveButton.setDisabled(!currentEngineState_8004dd04.canSave());
     }));
   }

@@ -26,7 +26,7 @@ import static legend.game.sound.Audio.playMenuSound;
 
 public class Dropdown<T> extends Control {
   private final Panel background;
-  private final Glyph downArrow;
+  private final Arrow downArrow;
 
   /** Allows list wrapping, but only on new input */
   private boolean allowWrapY = true;
@@ -42,7 +42,7 @@ public class Dropdown<T> extends Control {
     this.toString = toString;
     this.background = this.addControl(Panel.subtle());
 
-    this.downArrow = this.addControl(Glyph.blueSpinnerDown());
+    this.downArrow = this.addControl(new Arrow(Arrow.Direction.DOWN));
     this.downArrow.ignoreInput();
     this.downArrow.setZ(this.background.getZ() - 1);
 
@@ -137,15 +137,14 @@ public class Dropdown<T> extends Control {
   public void setScale(final float scale) {
     super.setScale(scale);
     this.fontOptions.size(scale);
-    this.downArrow.setScale(scale);
-    this.downArrow.setPos(this.getWidth() - 1, (this.getHeight() - 17) / 2);
+    this.downArrow.setCentre(this.getWidth() - 7, this.getHeight() / 2 + 1);
   }
 
   @Override
   protected void onResize() {
     super.onResize();
     this.background.setSize(this.getWidth(), this.getHeight());
-    this.downArrow.setPos(this.getWidth() - 1, (this.getHeight() - 17) / 2);
+    this.downArrow.setCentre(this.getWidth() - 7, this.getHeight() / 2 + 1);
   }
 
   @Override

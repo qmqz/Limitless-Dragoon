@@ -11,6 +11,7 @@ import legend.core.renderer.Translucency;
 import legend.game.inventory.WhichMenu;
 import legend.game.inventory.screens.MainMenuScreen;
 import legend.game.inventory.screens.MenuScreen;
+import legend.game.inventory.screens.StandaloneOptionsCategoryScreen;
 import legend.game.tim.Tim;
 import legend.game.types.Renderable58;
 import legend.game.types.RenderableMetrics14;
@@ -83,6 +84,11 @@ public final class Menus {
       whichMenu_800bdc38 = WhichMenu.UNLOAD;
       onClose.accept(startingAdditionTrainer);
     }));
+  }
+
+  /** Opens the options directly from the field or world map, without going through the main menu */
+  public static void initOptionsMenu() {
+    initMenu(WhichMenu.RENDER_NEW_MENU, () -> new StandaloneOptionsCategoryScreen(() -> whichMenu_800bdc38 = WhichMenu.UNLOAD));
   }
 
   @Method(0x80022590L)

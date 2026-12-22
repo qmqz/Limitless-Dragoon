@@ -38,6 +38,7 @@ import static legend.game.modding.coremod.CoreMod.AUTO_TEXT_CONFIG;
 import static legend.game.modding.coremod.CoreMod.AUTO_TEXT_DELAY_CONFIG;
 import static legend.game.modding.coremod.CoreMod.BATTLE_RETRY_CONFIG;
 import static legend.game.modding.coremod.CoreMod.BATTLE_TRANSITION_MODE_CONFIG;
+import static legend.game.modding.coremod.CoreMod.DABAS_MENU_CONFIG;
 import static legend.game.modding.coremod.CoreMod.DISPLAY_ELEMENT_ICON_CONFIG;
 import static legend.game.modding.coremod.CoreMod.ENCOUNTER_RATE_CONFIG;
 import static legend.game.modding.coremod.CoreMod.ENEMY_HP_BARS_CONFIG;
@@ -229,6 +230,7 @@ public final class ConfigPresetManager {
     config.setConfig(EXTENDED_DRAGOON_ACTIONS.get(), true);
     config.setConfig(EQUIP_EFFECTS_IN_DRAGOON.get(), true);
     config.setConfig(SAVE_ANYWHERE_CONFIG.get(), true);
+    config.setConfig(DABAS_MENU_CONFIG.get(), true);
     config.setConfig(UNLOCK_PARTY_CONFIG.get(), true);
     config.setConfig(SECONDARY_CHARACTER_XP_MULTIPLIER_CONFIG.get(), 1.0f);
     config.setConfig(ICON_SET.get(), IconSet.ENHANCED);

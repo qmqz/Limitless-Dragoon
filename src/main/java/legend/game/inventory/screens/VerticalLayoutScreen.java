@@ -5,9 +5,8 @@ import it.unimi.dsi.fastutil.booleans.BooleanList;
 import legend.core.MathHelper;
 import legend.core.lang.TextComponent;
 import legend.core.platform.input.InputAction;
-import legend.game.inventory.screens.controls.Brackets;
+import legend.game.inventory.screens.controls.Arrow;
 import legend.game.inventory.screens.controls.Button;
-import legend.game.inventory.screens.controls.Glyph;
 import legend.game.inventory.screens.controls.Label;
 import legend.game.inventory.screens.controls.Textbox;
 
@@ -27,7 +26,8 @@ import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_TOP;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_UP;
 
 public class VerticalLayoutScreen extends MenuScreen {
-  private final Brackets highlight;
+  /** Points at the selected row */
+  private final Arrow highlight;
   private int highlightedRow = -1;
 
   private int scroll;
@@ -38,17 +38,14 @@ public class VerticalLayoutScreen extends MenuScreen {
   private final List<Control> configControls = new ArrayList<>();
   private final BooleanList visible = new BooleanArrayList();
 
-  protected final Glyph upArrow;
-  protected final Glyph downArrow;
+  protected final Arrow upArrow;
+  protected final Arrow downArrow;
 
   public VerticalLayoutScreen() {
-    this.highlight = this.addControl(new Brackets());
-    this.highlight.setSize(this.getRowWidth(), 14);
-    this.highlight.setPos((this.getWidth() - this.highlight.getWidth()) / 2, 30);
-    this.highlight.setClut(0xfc29);
+    this.highlight = this.addControl(new Arrow(Arrow.Direction.LEFT));
 
-    this.upArrow = this.addControl(Glyph.blueSpinnerUp());
-    this.downArrow = this.addControl(Glyph.blueSpinnerDown());
+    this.upArrow = this.addControl(new Arrow(Arrow.Direction.UP));
+    this.downArrow = this.addControl(new Arrow(Arrow.Direction.DOWN));
   }
 
   public void setRowVisible(final int index, final boolean visible) {
@@ -109,7 +106,7 @@ public class VerticalLayoutScreen extends MenuScreen {
       }
 
       this.highlightedRow = index;
-      this.highlight.setY(this.rows.get(index).getY() - 2);
+      this.updateHighlightPosition();
       this.setFocus(null);
 
       final Control current = this.configControls.get(this.highlightedRow);
@@ -165,7 +162,7 @@ public class VerticalLayoutScreen extends MenuScreen {
     }
 
     if(!this.rows.isEmpty() && this.highlightedRow != -1) {
-      this.highlight.setY(this.rows.get(this.highlightedRow).getY() - 2);
+      this.updateHighlightPosition();
       this.highlight.show();
     } else {
       this.highlight.hide();
@@ -176,9 +173,19 @@ public class VerticalLayoutScreen extends MenuScreen {
     this.updateArrowPositions();
   }
 
+  /** Centre of the space between the controls and the right edge, used by the row and scroll arrows */
+  protected int getArrowX() {
+    return this.getWidth() - this.getPadding() + 7;
+  }
+
+  private void updateHighlightPosition() {
+    final Label row = this.rows.get(this.highlightedRow);
+    this.highlight.setCentre(this.getArrowX(), row.getY() + row.getHeight() / 2 + 1);
+  }
+
   protected void updateArrowPositions() {
-    this.upArrow.setPos((int)(this.getWidth() - 20 * this.getSizeScale()), 6);
-    this.downArrow.setPos((int)(this.getWidth() - 20 * this.getSizeScale()), this.getHeight() - 24);
+    this.upArrow.setCentre(this.getArrowX(), 22);
+    this.downArrow.setCentre(this.getArrowX(), this.getHeight() - 18);
   }
 
   @Override

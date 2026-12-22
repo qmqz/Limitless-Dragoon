@@ -43,6 +43,8 @@ public abstract class MenuScreen extends ControlHost {
   public void addHotkey(final TextComponent label, final RegistryDelegate<InputAction> action, final Runnable handler) {
     final Button button = this.addControl(new Button(new I18nText("lod_core.ui.hotkey", label, InputCodepoints.getActionName(action.get()))));
     button.setScale(0.66f);
+    // Hotkeys are drawn over the dark edge of the background, where the usual brown text is hard to read
+    button.getFontOptions().colour(TextColour.WHITE).shadowColour(TextColour.BLACK);
     button.setSize((int)(button.getFont().textWidth(button.getText().get()) * button.getFontOptions().getSize() + 10), 10);
     button.setPos(this.hotkeyX, 227);
     button.onPressed(handler::run);
@@ -62,6 +64,7 @@ public abstract class MenuScreen extends ControlHost {
 
     final Label checkboxLabel = this.addControl(new Label(new I18nText("lod_core.ui.hotkey", label, InputCodepoints.getActionName(action.get()))));
     checkboxLabel.setScale(0.66f);
+    checkboxLabel.getFontOptions().colour(TextColour.WHITE).shadowColour(TextColour.BLACK);
     checkboxLabel.setSize((int)(checkboxLabel.getFont().textWidth(checkboxLabel.getText().get()) * checkboxLabel.getFontOptions().getSize() + 10), 10);
     checkboxLabel.setPos(this.hotkeyX, 228);
     this.hotkeyX += checkboxLabel.getWidth() - 5;

@@ -44,7 +44,7 @@ public class BattleOptionsScreen extends OptionsScreen {
 
   @Override
   protected void updateArrowPositions() {
-    this.upArrow.setPos((int)(this.getWidth() - 20 * this.getSizeScale()), this.panel.getY() + 6);
-    this.downArrow.setPos((int)(this.getWidth() - 20 * this.getSizeScale()), this.panel.getY() + this.panel.getHeight() - 24);
+    this.upArrow.setCentre(this.getArrowX(), this.panel.getY() + 7);
+    this.downArrow.setCentre(this.getArrowX(), this.panel.getY() + this.panel.getHeight() - 7);
   }
 }

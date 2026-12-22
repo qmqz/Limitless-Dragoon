@@ -115,6 +115,7 @@ import static legend.game.Graphics.setProjectionPlaneDistance;
 import static legend.game.Graphics.tmdGp0Tpage_1f8003ec;
 import static legend.game.Graphics.vsyncMode_8007a3b8;
 import static legend.game.Menus.initInventoryMenu;
+import static legend.game.Menus.initOptionsMenu;
 import static legend.game.Menus.whichMenu_800bdc38;
 import static legend.game.Models.animateModel;
 import static legend.game.Models.applyModelRotationAndScale;
@@ -195,6 +196,7 @@ import static legend.lodmod.LodMod.INPUT_ACTION_GENERAL_MOVE_LEFT;
 import static legend.lodmod.LodMod.INPUT_ACTION_GENERAL_MOVE_RIGHT;
 import static legend.lodmod.LodMod.INPUT_ACTION_GENERAL_MOVE_UP;
 import static legend.lodmod.LodMod.INPUT_ACTION_GENERAL_OPEN_INVENTORY;
+import static legend.lodmod.LodMod.INPUT_ACTION_GENERAL_OPEN_OPTIONS;
 import static legend.lodmod.LodMod.INPUT_ACTION_GENERAL_RUN;
 import static legend.lodmod.LodMod.INPUT_ACTION_WMAP_DESTINATIONS;
 import static legend.lodmod.LodMod.INPUT_ACTION_WMAP_QUEEN_FURY_COOLON;
@@ -260,6 +262,8 @@ public class WMap extends EngineState<WMap> {
   private boolean reinitializingWmap_80052c6c;
 
   private int tickMainMenuOpenTransition_800c6690;
+  /** True if the current menu transition was started by the options button rather than the inventory button */
+  private boolean openingOptions;
 
   private WorldMapState worldMapState_800c6698;
   private PlayerState playerState_800c669c;
@@ -520,7 +524,7 @@ public class WMap extends EngineState<WMap> {
 
   @Override
   public void inputActionPressed(final InputAction action, final boolean repeat) {
-    if(action == LodMod.INPUT_ACTION_GENERAL_OPEN_INVENTORY.get() && !repeat) {
+    if((action == INPUT_ACTION_GENERAL_OPEN_INVENTORY.get() || action == INPUT_ACTION_GENERAL_OPEN_OPTIONS.get()) && !repeat) {
       if(Loader.getLoadingFileCount() == 0) {
         if(this.wmapState_800bb10c == WmapState.PLAY) {
           if(this.tickMainMenuOpenTransition_800c6690 == 0) {
@@ -544,6 +548,7 @@ public class WMap extends EngineState<WMap> {
                               startFadeEffect(1, 15);
                               this.mapState_800c6798.disableInput_d0 = true;
                               this.tickMainMenuOpenTransition_800c6690 = 1;
+                              this.openingOptions = action == INPUT_ACTION_GENERAL_OPEN_OPTIONS.get();
                             }
                           }
                         }
@@ -651,23 +656,27 @@ public class WMap extends EngineState<WMap> {
     this.tickMainMenuOpenTransition_800c6690++;
     if(this.tickMainMenuOpenTransition_800c6690 >= 45.0f / vsyncMode_8007a3b8) {
       this.wmapState_800bb10c = WmapState.TRANSITION_TO_SCREENS;
-      initInventoryMenu(startingAdditionTrainer -> {
-        if(startingAdditionTrainer) {
-          final DirectionalPathSegmentData08 directionalPathSegment = directionalPathSegmentData_800f2248[this.mapState_800c6798.directionalPathIndex_12];
+      if(this.openingOptions) {
+        initOptionsMenu();
+      } else {
+        initInventoryMenu(startingAdditionTrainer -> {
+          if(startingAdditionTrainer) {
+            final DirectionalPathSegmentData08 directionalPathSegment = directionalPathSegmentData_800f2248[this.mapState_800c6798.directionalPathIndex_12];
 
-          final int stageId;
-          if(Config.combatStage()) {
-            stageId = Config.getCombatStage();
-          } else if(directionalPathSegment.battleStage_04 == -1) {
-            stageId = 1;
-          } else {
-            stageId = directionalPathSegment.battleStage_04;
+            final int stageId;
+            if(Config.combatStage()) {
+              stageId = Config.getCombatStage();
+            } else if(directionalPathSegment.battleStage_04 == -1) {
+              stageId = 1;
+            } else {
+              stageId = directionalPathSegment.battleStage_04;
+            }
+
+            startEncounter(LodEncounters.ENCOUNTER_TRAINING.get(), stageId);
+            this.transitionToEngineState(LodEngineStateTypes.BATTLE.get());
           }
-
-          startEncounter(LodEncounters.ENCOUNTER_TRAINING.get(), stageId);
-          this.transitionToEngineState(LodEngineStateTypes.BATTLE.get());
-        }
-      });
+        });
+      }
 
       this.modelAndAnimData_800c66a8.imageData_2c = new FileData(new byte[0x1_0000]);
       this.modelAndAnimData_800c66a8.imageData_30 = new FileData(new byte[0x1_0000]);
@@ -4483,7 +4492,7 @@ public class WMap extends EngineState<WMap> {
       }
 
       //LAB_800e6b74
-      if(PLATFORM.isActionHeld(INPUT_ACTION_GENERAL_OPEN_INVENTORY.get()) || this.mapState_800c6798.pathSegmentEndpointTypeCrossed_fc == PathSegmentEndpointType.TERMINAL_1) {
+      if(PLATFORM.isActionHeld(INPUT_ACTION_GENERAL_OPEN_INVENTORY.get()) || PLATFORM.isActionHeld(INPUT_ACTION_GENERAL_OPEN_OPTIONS.get()) || this.mapState_800c6798.pathSegmentEndpointTypeCrossed_fc == PathSegmentEndpointType.TERMINAL_1) {
         //LAB_800e6b90
         for(int i = 0; i < 7; i++) {
           //LAB_800e6bac
