@@ -38,6 +38,12 @@ Built-in update checks point to [`qmqz/Limitless-Dragoon/releases`](https://gith
 
 ---
 
+## Playing a downloaded release
+
+Extract the whole archive first. Place your disc images in `isos/` next to the launcher. On Windows, double-click `!run.bat`. On Linux, Steam Deck or macOS, run `bash './!run.sh'`. Allow the first launch to finish setting up Java 25.
+
+The game is already built. Use `!build` only if you want to recompile the included source. After a successful build, `!run` uses your local build.
+
 ## Running Limitless Dragoon from Source
 
 **Start with `!run`.** It builds the game automatically if there’s no game JAR in `build/libs/`. On later launches it reuses the existing build. Run `!build` after changing the source or pulling updates.

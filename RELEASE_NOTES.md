@@ -1,5 +1,9 @@
 # Release Notes — Limitless Dragoon 1.0
 
+Download **one archive** for your platform and extract it fully. Place your disc images in `isos/`. On Windows, double-click **`!run.bat`**. On Linux, Steam Deck or macOS, run `bash './!run.sh'`. Only use `!build` to recompile the included source.
+
+All five downloads include **ArenaHD v13** and **Transitions v02** in `mods/`. For macOS, choose `MacOS_M1` for Apple silicon or `MacOS_Intel` for Intel.
+
 Limitless Dragoon is the new name of the `qmqz` fork of Severed Chains ([`qmqz/Limitless-Dragoon`](https://github.com/qmqz/Limitless-Dragoon)). The engine/mod API version stays at `3.0.0`, so existing mods still load.
 
 **Date:** `2026-12-21`  

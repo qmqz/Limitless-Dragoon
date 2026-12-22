@@ -45,19 +45,37 @@ jobs:
           chmod +x gradlew
           ./gradlew test -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
 
+      - name: Preserve bundled mods when repackaging 1.0
+        if: github.event_name == 'workflow_dispatch' && inputs.tag == 'release-1.0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download release-1.0 -p Limitless_Dragoon_Windows.zip -D "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          unzip -j Limitless_Dragoon_Windows.zip mods/ArenaHD-v13.jar mods/Transitions-v02.jar -d bundled-mods
+          cd bundled-mods
+          echo '107cfa34bf5ecb2ad574e89b10542fc8f106f0bc79ef96d1aa6632bb263593b2  ArenaHD-v13.jar' | sha256sum -c -
+          echo '46a8185a4eab6e36c3b76483ab4ff534a00da15c245961833d91462b1a2e1ea3  Transitions-v02.jar' | sha256sum -c -
+
       - name: Build Windows x64 archive
         run: |
           ./gradlew build -x test -Pos=windows -Parch=x86_64 -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
           mkdir -p build/libs/isos build/libs/mods build/dist
+          if [ -d "$RUNNER_TEMP/bundled-mods" ]; then cp "$RUNNER_TEMP"/bundled-mods/*.jar build/libs/mods/; fi
+          test -s build/libs/gradle/wrapper/gradle-wrapper.jar && test -s build/libs/build.gradle
           echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
           echo "Place your mods in this folder" > build/libs/mods/help.txt
+          test -s 'build/libs/!run.bat'
+          test -s 'build/libs/!build.bat'
           (cd build/libs && zip -r ../dist/Limitless_Dragoon_Windows.zip .)
 
       - name: Build Linux x64 archive
         run: |
           ./gradlew build -x test -Pos=linux -Parch=x86_64 -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
           mkdir -p build/libs/isos build/libs/mods build/dist
-          chmod +x build/libs/launch.sh
+          if [ -d "$RUNNER_TEMP/bundled-mods" ]; then cp "$RUNNER_TEMP"/bundled-mods/*.jar build/libs/mods/; fi
+          test -s build/libs/gradle/wrapper/gradle-wrapper.jar && test -s build/libs/build.gradle
+          chmod +x build/libs/launch.sh build/libs/gradlew 'build/libs/!run.sh' 'build/libs/!build.sh'
           echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
           echo "Place your mods in this folder" > build/libs/mods/help.txt
           tar -czf build/dist/Limitless_Dragoon_Linux.tar.gz -C build/libs .
@@ -66,7 +84,9 @@ jobs:
         run: |
           ./gradlew build -x test -Pos=linux -Parch=x86_64 -Psteamdeck=true -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
           mkdir -p build/libs/isos build/libs/mods build/dist
-          chmod +x build/libs/launch.sh
+          if [ -d "$RUNNER_TEMP/bundled-mods" ]; then cp "$RUNNER_TEMP"/bundled-mods/*.jar build/libs/mods/; fi
+          test -s build/libs/gradle/wrapper/gradle-wrapper.jar && test -s build/libs/build.gradle
+          chmod +x build/libs/launch.sh build/libs/gradlew 'build/libs/!run.sh' 'build/libs/!build.sh'
           echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
           echo "Place your mods in this folder" > build/libs/mods/help.txt
           tar -czf build/dist/Limitless_Dragoon_Steam_Deck.tar.gz -C build/libs .
@@ -75,7 +95,9 @@ jobs:
         run: |
           ./gradlew build -x test -Pos=macos -Parch=aarch64 -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
           mkdir -p build/libs/isos build/libs/mods build/dist
-          chmod +x build/libs/launch.sh
+          if [ -d "$RUNNER_TEMP/bundled-mods" ]; then cp "$RUNNER_TEMP"/bundled-mods/*.jar build/libs/mods/; fi
+          test -s build/libs/gradle/wrapper/gradle-wrapper.jar && test -s build/libs/build.gradle
+          chmod +x build/libs/launch.sh build/libs/gradlew 'build/libs/!run.sh' 'build/libs/!build.sh'
           echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
           echo "Place your mods in this folder" > build/libs/mods/help.txt
           tar -czf build/dist/Limitless_Dragoon_MacOS_M1.tar.gz -C build/libs .
@@ -84,7 +106,9 @@ jobs:
         run: |
           ./gradlew build -x test -Pos=macos -Parch=x86_64 -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
           mkdir -p build/libs/isos build/libs/mods build/dist
-          chmod +x build/libs/launch.sh
+          if [ -d "$RUNNER_TEMP/bundled-mods" ]; then cp "$RUNNER_TEMP"/bundled-mods/*.jar build/libs/mods/; fi
+          test -s build/libs/gradle/wrapper/gradle-wrapper.jar && test -s build/libs/build.gradle
+          chmod +x build/libs/launch.sh build/libs/gradlew 'build/libs/!run.sh' 'build/libs/!build.sh'
           echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
           echo "Place your mods in this folder" > build/libs/mods/help.txt
           tar -czf build/dist/Limitless_Dragoon_MacOS_Intel.tar.gz -C build/libs .

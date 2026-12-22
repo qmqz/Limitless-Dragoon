@@ -4,7 +4,7 @@ setlocal
 set "compiled=@false@"
 
 if not "%compiled%"=="true" (
-  echo You are trying to run the Limitless Dragoon source template. Double-click !run.bat (or !build.bat) in the main folder instead.
+  echo You are trying to run the Limitless Dragoon source template. Double-click !run.bat in the main folder instead.
   pause
   exit /b 1
 )
@@ -34,6 +34,10 @@ for /d %%D in (".\jdk25*") do (
   )
 )
 
+if defined JAVA_HOME if exist "%JAVA_HOME%\bin\java.exe" (
+  set "JAVA=%JAVA_HOME%\bin\java.exe"
+  goto LAUNCH
+)
 call :CHECK_PATH_JAVA
 if defined JAVA goto LAUNCH
 

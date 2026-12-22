@@ -12,6 +12,8 @@ if not "%CUR_DIR:;=%"=="%CUR_DIR%" (
 )
 
 call :FIND_GAME_JAR
+rem The extracted release is playable before the first local build.
+if not defined GAME_JAR if exist "lod-game-*.jar" if exist "libs\" goto PACKAGED
 if not defined GAME_JAR (
   echo No build found yet. Running !build.bat first...
   call "!build.bat"
@@ -56,6 +58,9 @@ if %EXIT_CODE% NEQ 0 (
   exit /b %EXIT_CODE%
 )
 exit /b 0
+
+:PACKAGED
+launch.bat %*
 
 :FIND_GAME_JAR
 set "GAME_JAR="

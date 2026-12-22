@@ -2,6 +2,9 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
+if [[ -x ./jdk25/Contents/Home/bin/java ]]; then
+  export JAVA_HOME="$PWD/jdk25/Contents/Home"
+fi
 
 find_game_jar() {
   for f in build/libs/lod-game-*.jar; do
@@ -15,6 +18,9 @@ find_game_jar() {
 
 GAME_JAR="$(find_game_jar || true)"
 if [[ -z "$GAME_JAR" ]]; then
+  if [[ -d libs && -f launch.sh ]] && compgen -G 'lod-game-*.jar' >/dev/null; then
+    exec bash ./launch.sh "$@"
+  fi
   echo "No build found yet. Running !build.sh first..."
   bash "./!build.sh"
   GAME_JAR="$(find_game_jar)"

@@ -263,19 +263,32 @@ tasks.register('copySupportFiles', Copy) {
     from 'lang'
   }
 
+  // Ship editable sources and the wrapper so !build works from an extracted release.
+  // Keep raw templates separate from the launchers generated for this platform.
+  def templates = file('gradle/launchers').isDirectory() ? file('gradle/launchers') : projectDir
+  into('gradle/launchers') {
+    from(templates) {
+      include 'launch.bat', 'launch-*.sh', 'download-java', 'gpu-optional-setup.bat'
+    }
+  }
+  into('gradle/wrapper') { from 'gradle/wrapper' }
+  into('src') { from 'src' }
+  from 'build.gradle', 'settings.gradle', 'gradlew', 'gradlew.bat', 'lwjglx-debug-1.0.0.jar'
+  from operatingSystem.windows ? ['!build.bat', '!run.bat'] : ['!build.sh', '!run.sh']
+
   into(".") {
     switch(operatingSystem) {
       case OperatingSystem.LINUX:
         final var archives = configurations.runtimeClasspath
         final var libs = "libs/" + archives*.name.join(":libs/")
 
-        from(isSteamDeck ? 'launch-steamdeck.sh' : 'launch-linux.sh') {
+        from(new File(templates, isSteamDeck ? 'launch-steamdeck.sh' : 'launch-linux.sh')) {
           filter(ReplaceTokens, tokens: [version: project.ext.hash])
           filter(ReplaceTokens, tokens: [false: "true"])
           filter(ReplaceTokens, tokens: [libs: libs])
           rename("-\\w+", "")
         }
-        from('download-java') {
+        from(new File(templates, 'download-java')) {
           filter(ReplaceTokens, tokens: [os: 'linux', arch: isArm ? "aarch64" : "x64"])
         }
         from 'launch.conf'
@@ -285,13 +298,13 @@ tasks.register('copySupportFiles', Copy) {
         final var archives = configurations.runtimeClasspath
         final var libs = "libs/" + archives*.name.join(":libs/")
 
-        from('launch-macos.sh') {
+        from(new File(templates, 'launch-macos.sh')) {
           filter(ReplaceTokens, tokens: [version: project.ext.hash])
           filter(ReplaceTokens, tokens: [false: "true"])
           filter(ReplaceTokens, tokens: [libs: libs])
           rename("-macos", "")
         }
-        from('download-java') {
+        from(new File(templates, 'download-java')) {
           filter(ReplaceTokens, tokens: [os: 'macosx', arch: isArm ? "aarch64" : "x64"])
         }
         from 'launch.conf'
@@ -301,12 +314,12 @@ tasks.register('copySupportFiles', Copy) {
         final var archives = configurations.runtimeClasspath
         final var libs = "libs/" + archives*.name.join(";libs/")
 
-        from('launch.bat') {
+        from(new File(templates, 'launch.bat')) {
           filter(ReplaceTokens, tokens: [version: project.ext.hash])
           filter(ReplaceTokens, tokens: [false: "true"])
           filter(ReplaceTokens, tokens: [libs: libs])
         }
-        from 'gpu-optional-setup.bat'
+        from new File(templates, 'gpu-optional-setup.bat')
         from 'launch.conf'
         break
     }

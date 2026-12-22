@@ -2,6 +2,9 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
+if [[ -x ./jdk25/Contents/Home/bin/java ]]; then
+  export JAVA_HOME="$PWD/jdk25/Contents/Home"
+fi
 
 GRADLE_ARGS=(build -x test)
 if [[ "${1:-}" == "--test" || "${1:-}" == "test" ]]; then
