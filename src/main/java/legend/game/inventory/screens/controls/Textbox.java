@@ -27,7 +27,8 @@ public class Textbox extends Control {
   private String text;
   private float textHeight;
   private int maxLength = -1;
-  private final FontOptions fontOptions = new FontOptions().colour(TextColour.BROWN).shadowColour(TextColour.MIDDLE_BROWN);
+  /** Light, because the usual brown is hard to read on the brown bar */
+  private final FontOptions fontOptions = new FontOptions().colour(TextColour.CREAM).shadowColour(TextColour.DARK_BROWN);
 
   private int caretIndex;
   private int caretX;

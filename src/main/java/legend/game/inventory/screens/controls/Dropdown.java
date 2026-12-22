@@ -36,7 +36,10 @@ public class Dropdown<T> extends Control {
   private int hoverIndex = -1;
   private int selectedIndex = -1;
   private Font font = GameEngine.DEFAULT_FONT;
-  private final FontOptions fontOptions = new FontOptions().colour(TextColour.BROWN).shadowColour(TextColour.MIDDLE_BROWN);
+  /** Light, because the usual brown is hard to read on the brown bar */
+  private final FontOptions fontOptions = new FontOptions().colour(TextColour.CREAM).shadowColour(TextColour.DARK_BROWN);
+  /** The open list has the same tan background as the rest of the menu */
+  private final FontOptions listFontOptions = new FontOptions().colour(TextColour.BROWN).shadowColour(TextColour.MIDDLE_BROWN);
 
   public Dropdown(final EntryToTextComponent<T> toString) {
     this.toString = toString;
@@ -137,6 +140,7 @@ public class Dropdown<T> extends Control {
   public void setScale(final float scale) {
     super.setScale(scale);
     this.fontOptions.size(scale);
+    this.listFontOptions.size(scale);
     this.downArrow.setCentre(this.getWidth() - 7, this.getHeight() / 2 + 1);
   }
 
@@ -281,7 +285,7 @@ public class Dropdown<T> extends Control {
       textZ_800bdf00 = this.panel.getZ() - 1;
 
       for(int i = 0; i < Dropdown.this.options.size(); i++) {
-        renderText(Dropdown.this.toString.toTextComponent(i, Dropdown.this.options.get(i)).get(), this.panel.getX() + 10, this.panel.getY() + 10 + i * 16 * Dropdown.this.getScale() - 1, Dropdown.this.fontOptions);
+        renderText(Dropdown.this.toString.toTextComponent(i, Dropdown.this.options.get(i)).get(), this.panel.getX() + 10, this.panel.getY() + 10 + i * 16 * Dropdown.this.getScale() - 1, Dropdown.this.listFontOptions);
       }
 
       textZ_800bdf00 = oldZ;

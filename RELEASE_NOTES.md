@@ -19,6 +19,7 @@ The sea on the world map now has detailed waves and reflections, and the clouds,
 - A simple arrow pointing left marks the selected row, with a small side to side movement.
 - The arrows on options screens are light brown and now bob gently up and down instead of twitching sideways. Turn on "Reduce Motion/Flashing" to keep them still.
 - Dropdown bars no longer have square corners sticking out behind their rounded ends.
+- The text inside dropdown bars is now light, so it stands out from the brown bar.
 
 ## "Diiig" is now optional
 
