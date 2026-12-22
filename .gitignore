@@ -56,3 +56,14 @@ gradle-app.setting
 
 # JDK files
 /jdk*
+
+# Disc images and mods
+/isos/*
+!/isos/.gitignore
+/mods/*
+!/mods/.gitignore
+*.iso
+*.bin
+*.cue
+*.img
+*.chd

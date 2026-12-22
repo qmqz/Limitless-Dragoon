@@ -46,16 +46,18 @@ git clone https://github.com/qmqz/Severed-Chains.git
 cd Severed-Chains
 ```
 
-1. Place your disc images in the `isos/` directory.
-2. Build and run the test suite:
+1. Run the one-step build script:
    ```bash
-   # Windows
-   .\gradlew.bat clean check
+   # Windows (double-click or run in terminal; pass --test to run unit tests too)
+   build.bat
 
-   # Linux / macOS
-   ./gradlew clean check
+   # Linux / macOS / Steam Deck (pass --test to run unit tests too)
+   ./build.sh
    ```
-3. Launch using `launch.bat` (Windows), `launch-linux.sh` (Linux), `launch-macos.sh` (macOS), or `launch-steamdeck.sh` (Steam Deck).
+2. Copy your disc images into `build/libs/isos/` (and any mods into `build/libs/mods/`).
+3. Launch from `build/libs/` using `launch.bat` (Windows) or `./launch.sh` (Linux / macOS / Steam Deck).
+
+*(You can also run Gradle directly with `.\gradlew.bat clean check` on Windows or `./gradlew clean check` on Linux/macOS.)*
 
 ---
 
