@@ -4,7 +4,7 @@ setlocal
 set "compiled=@false@"
 
 if not "%compiled%"=="true" (
-  echo You are trying to run the Severed Chains source code. Please see our installation instructions at https://legendofdragoon.org/projects/severed-chains/
+  echo You are trying to run the Severed Chains source code. Run build.bat first, then launch build\libs\launch.bat.
   pause
   exit /b 1
 )
