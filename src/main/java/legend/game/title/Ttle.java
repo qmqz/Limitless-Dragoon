@@ -31,7 +31,6 @@ import legend.core.tags.Tag;
 import legend.game.EngineState;
 import legend.game.i18n.I18n;
 import legend.game.inventory.WhichMenu;
-import legend.game.inventory.screens.AboutScreen;
 import legend.game.inventory.screens.CampaignSelectionScreen;
 import legend.game.inventory.screens.FontOptions;
 import legend.game.inventory.screens.FullScreenInputScreen;
@@ -115,7 +114,8 @@ import static legend.game.sound.Audio.soundEnv_800c6630;
 public class Ttle extends EngineState<Ttle> {
   private static final Logger LOGGER = LogManager.getFormatterLogger(Ttle.class);
 
-  private static final int MENU_OPTIONS = 5;
+  private static final int MENU_OPTIONS = 4;
+  private static final int[] MENU_OPTION_ROWS = {0, 1, 2, 4};
 
   private TmdRenderingStruct _800c66d0;
   private final FireAnimationData20[] fireAnimation_800c66d4 = new FireAnimationData20[4];
@@ -180,7 +180,7 @@ public class Ttle extends EngineState<Ttle> {
   private final int[] _800ce7b0 = {255, 1, 255, 255};
   private final Rect4i fireWrapSrcRect = new Rect4i();
   private final Rect4i fireWrapDestRect = new Rect4i();
-  private final int[] menuTextWidth = {407, 257, 227, 189, 141};
+  private final int[] menuTextWidth = {407, 257, 227, 141};
 
   public static final FontOptions VERSION_FONT = new FontOptions().size(0.5f).colour(TextColour.LIGHT_BROWN).noShadow().horizontalAlign(HorizontalAlign.RIGHT);
 
@@ -247,7 +247,6 @@ public class Ttle extends EngineState<Ttle> {
       case 8 -> this.fadeOutForQuit();
       case 9 -> this.fadeOutForCategorizeSave();
       case 10 -> this.fadeOutForMemcard();
-      case 11 -> this.fadeOutForLinks();
     }
   }
 
@@ -350,7 +349,7 @@ public class Ttle extends EngineState<Ttle> {
         .bpp(Bpp.BITS_24)
         .posSize(512.0f, 64.0f)
         .uvSize(512.0f / this.menuTextTex.width, 64.0f / this.menuTextTex.height)
-        .uv(0, i * 64.0f / this.menuTextTex.height)
+        .uv(0, MENU_OPTION_ROWS[i] * 64.0f / this.menuTextTex.height)
       ;
     }
 
@@ -361,7 +360,7 @@ public class Ttle extends EngineState<Ttle> {
         .bpp(Bpp.BITS_24)
         .posSize(512.0f, 64.0f)
         .uvSize(512.0f / this.menuTextTex.width, 64.0f / this.menuTextTex.height)
-        .uv(512.0f / this.menuTextTex.width, i * 64.0f / this.menuTextTex.height)
+        .uv(512.0f / this.menuTextTex.width, MENU_OPTION_ROWS[i] * 64.0f / this.menuTextTex.height)
       ;
     }
 
@@ -518,10 +517,6 @@ public class Ttle extends EngineState<Ttle> {
 
   private void fadeOutForOptions() {
     this.fadeOutToMenu(() -> new OptionsPresetsScreen((selectedIndex, presets) -> whichMenu_800bdc38 = WhichMenu.UNLOAD), screen -> false);
-  }
-
-  private void fadeOutForLinks() {
-    this.fadeOutToMenu(() -> new AboutScreen(() -> whichMenu_800bdc38 = WhichMenu.UNLOAD), screen -> false);
   }
 
   private void fadeOutForCategorizeSave() {
@@ -1060,9 +1055,6 @@ public class Ttle extends EngineState<Ttle> {
           this.menuTransitionState_800c6728 = 2;
           this.loadingStage = 7;
         } else if(this.selectedMenuOption == 3) {
-          this.menuTransitionState_800c6728 = 2;
-          this.loadingStage = 11;
-        } else if(this.selectedMenuOption == 4) {
           this.menuTransitionState_800c6728 = 2;
           this.loadingStage = 8;
         }

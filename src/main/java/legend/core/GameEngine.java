@@ -466,15 +466,8 @@ public final class GameEngine {
       .uvSize(1.0f, 1.0f)
       .build();
 
-    try {
-      VideoPlayer.play(Path.of("gfx/intro.mp4"), GameEngine::renderIntro, () -> {
-        cinematicFinished = true;
-        RENDERER.setRenderCallback(GameEngine::renderIntro);
-      });
-    } catch(final IOException e) {
-      LOGGER.warn("Failed to play intro", e);
-      RENDERER.setRenderCallback(GameEngine::renderIntro);
-    }
+    cinematicFinished = true;
+    RENDERER.setRenderCallback(GameEngine::renderIntro);
 
     onKeyPressed = RENDERER.events().onKeyPress((window, key, scancode, mods, repeat) -> {
       if(mods.isEmpty()) {
