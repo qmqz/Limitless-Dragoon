@@ -8,6 +8,8 @@ import static legend.core.GameEngine.GPU;
 
 public class Tim {
   public static final int MAGIC = 0x10;
+  public static final int PXL_MAGIC = 0x11;
+  public static final int CLT_MAGIC = 0x12;
   private static final int MIN_HEADER_SIZE = 0x14;
   private static final int BLOCK_HEADER_SIZE = 0x0c;
 
@@ -23,8 +25,8 @@ public class Tim {
     }
 
     final int magic = data.readInt(0x0);
-    if(magic != MAGIC) {
-      throw new IllegalArgumentException("Invalid TIM magic: 0x%08x (expected 0x%08x)".formatted(magic, MAGIC));
+    if(magic != MAGIC && magic != PXL_MAGIC && magic != CLT_MAGIC) {
+      throw new IllegalArgumentException("Invalid TIM/PXL/CLT magic: 0x%08x (expected 0x%08x, 0x%08x, or 0x%08x)".formatted(magic, MAGIC, PXL_MAGIC, CLT_MAGIC));
     }
 
     this.data = data;

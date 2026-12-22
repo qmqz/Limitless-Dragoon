@@ -5,7 +5,9 @@ import legend.game.Scus94491BpeSegment_8004;
 import legend.game.scripting.FlowControl;
 import legend.game.scripting.RunningScript;
 import legend.game.scripting.ScriptSubfuncRegistry;
+import legend.game.tim.Tim;
 import legend.game.unpacker.DirectoryEntry;
+import legend.game.unpacker.FileData;
 import legend.game.unpacker.PathNode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FollowUpWiringTest {
   private static final String UPDATE_REPO_PROPERTY = "severedchains.updateRepo";
@@ -92,5 +95,20 @@ class FollowUpWiringTest {
     final DirectoryEntry entry = DirectoryEntry.fromArray(null, data, 0);
     assertEquals(164, entry.entryLength());
     assertEquals(nameLength, entry.name().length());
+  }
+
+  @Test
+  void timAcceptsTimPxlAndCltMagicsAndRejectsInvalid() {
+    for(final int magic : new int[] {Tim.MAGIC, Tim.PXL_MAGIC, Tim.CLT_MAGIC}) {
+      final byte[] bytes = new byte[0x18];
+      bytes[0] = (byte)magic;
+      bytes[8] = 0x10; // block size
+      final Tim tim = new Tim(new FileData(bytes));
+      assertEquals(0x14, tim.getImageOffset());
+    }
+
+    final byte[] bad = new byte[0x18];
+    bad[0] = 0x20;
+    assertThrows(IllegalArgumentException.class, () -> new Tim(new FileData(bad)));
   }
 }
