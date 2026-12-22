@@ -26,6 +26,7 @@ import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.nio.ShortBuffer;
@@ -236,10 +237,10 @@ public final class VideoPlayer {
       final int targetChunkFrames = Math.max(1024, Math.min(4096, Math.max(1, sampleRate / 25)));
       audioTargetChunkBytes = targetChunkFrames * audioFrameBytes;
 
-      pcmBuffer = MemoryUtil.memAlloc(audioTargetChunkBytes * 2);
+      pcmBuffer = MemoryUtil.memAlloc(audioTargetChunkBytes * 2).order(ByteOrder.nativeOrder());
       pcmBuffer.position(0).limit(0);
 
-      final float initialVolume = Math.max(0.0f, CONFIG.getConfig(FMV_VOLUME_CONFIG.get()) * CONFIG.getConfig(MASTER_VOLUME_CONFIG.get()));
+      final float initialVolume = computeTargetGain();
       final StreamingAudioSource newSource = new StreamingAudioSource(alFormat, sampleRate, AUDIO_BUFFER_COUNT);
       newSource.setGain(initialVolume);
       source = AUDIO_THREAD.addSource(newSource);
@@ -427,7 +428,7 @@ public final class VideoPlayer {
       return;
     }
 
-    final float volume = Math.max(0.0f, CONFIG.getConfig(FMV_VOLUME_CONFIG.get()) * CONFIG.getConfig(MASTER_VOLUME_CONFIG.get()));
+    final float volume = computeTargetGain();
     source.setGain(volume);
 
     while(source.canBuffer()) {
@@ -505,7 +506,7 @@ public final class VideoPlayer {
 
     if(requiredCapacity > pcmBuffer.capacity()) {
       final int newCapacity = Math.max(requiredCapacity, pcmBuffer.capacity() * 2);
-      final ByteBuffer grown = MemoryUtil.memAlloc(newCapacity);
+      final ByteBuffer grown = MemoryUtil.memAlloc(newCapacity).order(ByteOrder.nativeOrder());
       if(unreadBytes > 0) {
         MemoryUtil.memCopy(MemoryUtil.memAddress(pcmBuffer), MemoryUtil.memAddress(grown), unreadBytes);
       }
@@ -517,7 +518,7 @@ public final class VideoPlayer {
     }
 
     // Fast path for already-interleaved direct ShortBuffer matching output channel count
-    if(!planar && frameChannels == audioOutputChannels && audioFrame.samples[0] instanceof final ShortBuffer sb && sb.isDirect()) {
+    if(!planar && frameChannels == audioOutputChannels && audioFrame.samples[0] instanceof final ShortBuffer sb && sb.isDirect() && sb.order() == ByteOrder.nativeOrder()) {
       MemoryUtil.memCopy(MemoryUtil.memAddress(sb), MemoryUtil.memAddress(pcmBuffer), incomingBytes);
       pcmBuffer.position(pcmBuffer.position() + incomingBytes);
       pcmBuffer.flip();
@@ -602,6 +603,12 @@ public final class VideoPlayer {
       case final ByteBuffer bb -> ((bb.get(idx) & 0xff) - 128) / 128.0f;
       default -> 0.0f;
     };
+  }
+
+  private static float computeTargetGain() {
+    // Match retail FMV headroom (Fmv.java halves XA ADPCM amplitude via >> 1) so MP4/HD FMVs
+    // sit at the same loudness as in-game audio instead of blasting at 0 dBFS.
+    return Math.max(0.0f, CONFIG.getConfig(FMV_VOLUME_CONFIG.get()) * CONFIG.getConfig(MASTER_VOLUME_CONFIG.get()) * 0.5f);
   }
 
   private static short clampToShort(final int value) {

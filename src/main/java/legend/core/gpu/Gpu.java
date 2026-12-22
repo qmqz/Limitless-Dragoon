@@ -29,6 +29,8 @@ import java.util.List;
 
 import static legend.core.GameEngine.RENDERER;
 import static legend.core.MathHelper.colour15To24;
+import static legend.game.Graphics.centreScreenX_1f8003dc;
+import static legend.game.Graphics.centreScreenY_1f8003de;
 
 public class Gpu implements AutoCloseable {
   private static final Logger LOGGER = LogManager.getFormatterLogger(Gpu.class);
@@ -60,6 +62,10 @@ public class Gpu implements AutoCloseable {
   private Mesh displayMesh;
 
   private final List<GpuCommandCopyVramToVram> vramCopyQueue = new ArrayList<>();
+  private final List<GpuCommand> legacyCommandQueue = new ArrayList<>();
+  /** Legacy compatibility view for mods inspecting zQueues[1] (VRAM copy queue). */
+  @SuppressWarnings("unused")
+  private final List<?>[] zQueues = new List<?>[] { this.legacyCommandQueue, this.vramCopyQueue };
 
   public void init() {
     this.vramShader = ShaderManager.getShader(RenderEngine.SIMPLE_SHADER);
@@ -126,6 +132,7 @@ public class Gpu implements AutoCloseable {
       }
 
       this.vramCopyQueue.clear();
+      this.legacyCommandQueue.clear();
       this.vram15Dirty = false;
       this.vram24Dirty = false;
       this.vram15UploadBuffer = null;
@@ -209,13 +216,25 @@ public class Gpu implements AutoCloseable {
       this.drawVram();
     }
 
+    final List<GpuCommand> commandsToRun;
     synchronized(this.vramLock) {
+      if(this.legacyCommandQueue.isEmpty()) {
+        commandsToRun = List.of();
+      } else {
+        commandsToRun = new ArrayList<>(this.legacyCommandQueue);
+        this.legacyCommandQueue.clear();
+      }
+
       for(int i = 0; i < this.vramCopyQueue.size(); i++) {
         final GpuCommandCopyVramToVram copy = this.vramCopyQueue.get(i);
         this.copyVramToVram(copy.sourceX, copy.sourceY, copy.destX, copy.destY, copy.width, copy.height);
       }
 
       this.vramCopyQueue.clear();
+    }
+
+    for(int i = 0; i < commandsToRun.size(); i++) {
+      commandsToRun.get(i).render(this);
     }
   }
 
@@ -390,6 +409,24 @@ public class Gpu implements AutoCloseable {
     }
   }
 
+  public void queueCommand(final int z, final GpuCommand command) {
+    if(command == null) {
+      return;
+    }
+
+    synchronized(this.vramLock) {
+      this.legacyCommandQueue.add(command);
+    }
+  }
+
+  public int getOffsetX() {
+    return centreScreenX_1f8003dc;
+  }
+
+  public int getOffsetY() {
+    return centreScreenY_1f8003de;
+  }
+
   public void queueVramCopy(final GpuCommandCopyVramToVram command) {
     synchronized(this.vramLock) {
       this.vramCopyQueue.add(command);
@@ -402,6 +439,7 @@ public class Gpu implements AutoCloseable {
   public void resetCommandBuffer() {
     synchronized(this.vramLock) {
       this.vramCopyQueue.clear();
+      this.legacyCommandQueue.clear();
     }
   }
 

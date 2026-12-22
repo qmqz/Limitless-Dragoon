@@ -249,13 +249,18 @@ public final class GameEngine {
 
       DEFAULT_FONT = FONTS.get(Path.of("gfx", "fonts", CONFIG.getConfig(CoreMod.RETAIL_FONT_CONFIG.get())));
 
+      final float masterVolume = CONFIG.getConfig(CoreMod.MASTER_VOLUME_CONFIG.get());
+      final float sfxVolume = CONFIG.getConfig(CoreMod.SFX_VOLUME_CONFIG.get()) * masterVolume;
+
       AUDIO_THREAD.init();
-      AUDIO_THREAD.setMusicPlayerVolume(CONFIG.getConfig(CoreMod.MUSIC_VOLUME_CONFIG.get()) * CONFIG.getConfig(CoreMod.MASTER_VOLUME_CONFIG.get()));
+      AUDIO_THREAD.setMusicPlayerVolume(CONFIG.getConfig(CoreMod.MUSIC_VOLUME_CONFIG.get()) * masterVolume);
+      AUDIO_THREAD.setXaPlayerVolume(sfxVolume);
       AUDIO_THREAD.changeInterpolationBitDepth(CONFIG.getConfig(CoreMod.MUSIC_INTERPOLATION_PRECISION_CONFIG.get()));
       AUDIO_THREAD.changePitchResolution(CONFIG.getConfig(CoreMod.MUSIC_PITCH_RESOLUTION_CONFIG.get()));
       AUDIO_THREAD.changeEffectsOverTimeGranularity(CONFIG.getConfig(CoreMod.MUSIC_EFFECTS_OVER_TIME_GRANULARITY_CONFIG.get()));
 
       SPU.init();
+      SPU.setPlayerVolume(sfxVolume);
       RENDERER.init();
       RENDERER.events().onClose(Async::shutdown);
 
