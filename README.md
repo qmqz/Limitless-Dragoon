@@ -1,6 +1,6 @@
 # Limitless Dragoon
 
-**Version 1.0.1**
+**Version 1.0.2**
 
 **Limitless Dragoon** is a native PC port of *The Legend of Dragoon* maintained by **qmqz**. It runs in Java without an emulator.
 

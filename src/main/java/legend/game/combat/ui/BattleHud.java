@@ -84,6 +84,7 @@ import static legend.game.Text.renderText;
 import static legend.game.combat.Battle.melbuStageToMonsterNameIndices_800c6f30;
 import static legend.game.combat.bent.BattleEntity27c.FLAG_CANT_TARGET;
 import static legend.game.modding.coremod.CoreMod.DISPLAY_ELEMENT_ICON_CONFIG;
+import static legend.game.modding.coremod.CoreMod.ENEMY_INFO_CARD_CONFIG;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_BACK;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_CONFIRM;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_DOWN;
@@ -110,6 +111,7 @@ import static legend.lodmod.LodMod.INPUT_ACTION_BTTL_ROTATE_CAMERA;
 import static legend.lodmod.LodMod.INPUT_ACTION_BTTL_SPECIAL;
 import static legend.lodmod.LodMod.INPUT_ACTION_BTTL_SPELLS;
 import static legend.lodmod.LodMod.INPUT_ACTION_BTTL_TRANSFORM;
+import static legend.turnorder.TurnOrderConfigs.SHOW_TURN_ORDER;
 
 public class BattleHud {
   private static final Logger LOGGER = LogManager.getFormatterLogger(BattleHud.class);
@@ -1391,8 +1393,7 @@ public class BattleHud {
                 }
                 //LAB_800f4110
 
-              // Custom attack element icons next to damage numbers disabled
-              if(false && CONFIG.getConfig(DISPLAY_ELEMENT_ICON_CONFIG.get()) && i == 0) {
+              if(CONFIG.getConfig(DISPLAY_ELEMENT_ICON_CONFIG.get()) && i == 0) {
                 final List<ElementIcon> attackElements = this.currentAttackElements.stream().distinct().toList();
                 for(int x = 0; x < attackElements.size(); x++) {
                   this.elementTransforms.transfer.set(digit.x_0e + num.x_1c - 18 - (16 * x), digit.y_10 + num.y_20, 0);
@@ -1402,7 +1403,7 @@ public class BattleHud {
                     .alpha(num.shade_0c / 128.0f)
                     .useTextureAlpha()
                     .uvOffset(0, 0)
-                    .texture(this.elementIcon.get(this.currentAttackElements.get(x).getRegistryId()));
+                    .texture(this.elementIcon.get(attackElements.get(x).getRegistryId()));
                 }
               }
             }
@@ -1721,8 +1722,10 @@ public class BattleHud {
           selectedAction = this.useAction(ITEMS.get());
         } else if(PLATFORM.isActionPressed(INPUT_ACTION_BTTL_SPELLS.get())) {
           selectedAction = this.useAction(SPELLS.get());
-        } else if(PLATFORM.isActionPressed(INPUT_ACTION_BTTL_CHARACTERS.get())) {
+        } else if(PLATFORM.isActionPressed(INPUT_ACTION_BTTL_CHARACTERS.get()) && this.battleMenu_800c6c34.actions.contains(CHARACTERS.get())) {
           selectedAction = this.useAction(CHARACTERS.get());
+        } else if(PLATFORM.isActionPressed(INPUT_ACTION_BTTL_ADDITIONS.get()) && this.battleMenu_800c6c34.actions.contains(ADDITIONS.get())) {
+          selectedAction = this.useAction(ADDITIONS.get());
         }
 
         // Input for pressing X on menu bar
@@ -2005,9 +2008,10 @@ public class BattleHud {
     }
 
     final List<String> lines = formatEnemyInfoLines(displayName, hpStat.getCurrent(), hpStat.getMax(), shortRegistryName(monsterElement.getRegistryId()), weaknesses, resistances, immunities, drops);
-    final int boxX = 8;
-    final int boxY = 40;
     final int boxW = 152;
+    // Move over to the right if the turn order window is using the left side
+    final int boxX = CONFIG.getConfig(SHOW_TURN_ORDER.get()) ? 320 - 8 - boxW : 8;
+    final int boxY = 40;
     final int boxH = 8 + lines.size() * 9;
     if(this.enemyInfoBox == null) {
       this.enemyInfoBox = new UiBox(boxX, boxY, boxW, boxH);
@@ -2023,7 +2027,7 @@ public class BattleHud {
   }
 
   public int handleTargeting(final int targetType, final boolean targetAll) {
-    if(PLATFORM.isActionPressed(INPUT_ACTION_MENU_HELP.get())) {
+    if(CONFIG.getConfig(ENEMY_INFO_CARD_CONFIG.get()) && PLATFORM.isActionPressed(INPUT_ACTION_MENU_HELP.get())) {
       toggleEnemyInfoVisible();
       playMenuSound(1);
     }

@@ -6,7 +6,7 @@ import legend.game.saves.ConfigStorageLocation;
 
 public class AutoSaveAfterBattleConfig extends BoolConfigEntry {
   public AutoSaveAfterBattleConfig() {
-    super(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.GAMEPLAY);
+    super(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.EXTRAS);
   }
 
   @Override

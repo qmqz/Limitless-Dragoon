@@ -6,15 +6,27 @@ lod.campaign_type.retail.name=Legend of Dragoon
 
 # Config
 lod.config.max_level.label=Livello Massimo
+lod.config.max_level.help=Il livello massimo dei personaggi. Il limite originale è 60.
 lod.config.max_dragoon_level.label=Livello Dragoon Massimo
+lod.config.max_dragoon_level.help=Il livello Dragoon massimo dei personaggi. Il limite originale è 5.
 lod.config.item_stack_size.label=Dimensione Massima Pila Oggetti
+lod.config.item_stack_size.help=Quanti oggetti uguali stanno in uno spazio dell'inventario.\nL'originale è 1.
 lod.config.extended_dragoon_actions.label=Azioni Dragoon Estese
-lod.config.extended_dragoon_actions.help=Se abilitato, permette al giocatore di parare, usare oggetti e fuggire in forma Dragoon
+lod.config.battle_change_addition.label=Cambia dotazioni in battaglia
+lod.config.battle_change_addition.help=Aggiunge il cambio di dotazione al menu di battaglia, per cambiarla durante\nuno scontro. Puoi anche premere il pulsante dedicato (Triangolo o E, se\nnon l'hai cambiato).\nNel gioco originale puoi farlo solo dal menu principale.
+lod.config.battle_change_character.label=Cambia personaggi in battaglia
+lod.config.battle_change_character.help=Aggiunge il cambio di personaggio al menu di battaglia, per far entrare\nqualcuno fuori dal gruppo durante uno scontro. Puoi anche premere il\npulsante dedicato (Select o C, se non l'hai cambiato).\nIl gioco originale non lo prevede.
+lod.config.extended_dragoon_actions.help=Permette di parare, usare oggetti, fuggire e tornare normale in forma\nDragoon. Nel gioco originale puoi solo attaccare e usare la magia.
 lod.config.ui_background_colour.label=Colore Sfondo UI
+lod.config.ui_background_colour.help=Il colore di sfondo dei riquadri dei menu.
 lod.config.ui_selection_colour.label=Colore Selezione UI
+lod.config.ui_selection_colour.help=Il colore della voce evidenziata nei menu.
 lod.config.addition_guide_colour.label=Colore Guida Dotazione
+lod.config.addition_guide_colour.help=Il colore dei quadrati che indicano quando premere in una dotazione.
 lod.config.addition_counter_attack_guide_colour.label=Colore Guida Contrattacco Dotazione
+lod.config.addition_counter_attack_guide_colour.help=Il colore dei quadrati quando un nemico contrattacca la tua dotazione.
 lod.config.addition_counter_attack_shield_colour.label=Colore Scudo Contrattacco Dotazione
+lod.config.addition_counter_attack_shield_colour.help=Il colore del lampo quando blocchi un contrattacco nemico.
 
 # Characters
 lod.character_templates.dart.name=Dart

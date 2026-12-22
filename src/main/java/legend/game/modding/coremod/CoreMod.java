@@ -249,7 +249,8 @@ public class CoreMod {
   public static final RegistryDelegate<QuickTextModeConfigEntry> QUICK_TEXT_CONFIG = CONFIG_REGISTRAR.register("quick_text", QuickTextModeConfigEntry::new);
   public static final RegistryDelegate<BoolConfigEntry> AUTO_TEXT_CONFIG = registerBoolConfig("auto_text", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
   public static final RegistryDelegate<AutoTextDelayConfigEntry> AUTO_TEXT_DELAY_CONFIG = CONFIG_REGISTRAR.register("auto_text_delay", AutoTextDelayConfigEntry::new);
-  public static final RegistryDelegate<BoolConfigEntry> ENEMY_HP_BARS_CONFIG = registerBoolConfig("enemy_hp_bars", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
+  public static final RegistryDelegate<BoolConfigEntry> ENEMY_HP_BARS_CONFIG = registerBoolConfig("enemy_hp_bars", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.EXTRAS);
+  public static final RegistryDelegate<BoolConfigEntry> BATTLE_RETRY_CONFIG = registerBoolConfig("battle_retry", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.EXTRAS);
   public static final RegistryDelegate<EnemyInfoCardConfigEntry> ENEMY_INFO_CARD_CONFIG = CONFIG_REGISTRAR.register("enemy_info_card", EnemyInfoCardConfigEntry::new);
   public static final RegistryDelegate<AdditionTimingFeedbackConfigEntry> ADDITION_TIMING_FEEDBACK_CONFIG = CONFIG_REGISTRAR.register("addition_timing_feedback", AdditionTimingFeedbackConfigEntry::new);
   public static final RegistryDelegate<BattleItemSortConfigEntry> BATTLE_ITEM_SORT_CONFIG = CONFIG_REGISTRAR.register("battle_item_sort", BattleItemSortConfigEntry::new);

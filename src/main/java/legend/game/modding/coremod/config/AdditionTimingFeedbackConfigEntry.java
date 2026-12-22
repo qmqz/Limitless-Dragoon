@@ -8,7 +8,7 @@ import legend.game.saves.ConfigStorageLocation;
 
 public class AdditionTimingFeedbackConfigEntry extends BoolConfigEntry {
   public AdditionTimingFeedbackConfigEntry() {
-    super(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
+    super(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.EXTRAS);
   }
 
   @Override

@@ -6,7 +6,7 @@ import legend.game.saves.ConfigStorageLocation;
 
 public class ExtendedDragoonActionsConfig extends BoolConfigEntry {
   public ExtendedDragoonActionsConfig() {
-    super(true, ConfigStorageLocation.CAMPAIGN, ConfigCategory.GAMEPLAY);
+    super(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.EXTRAS);
   }
 
   @Override

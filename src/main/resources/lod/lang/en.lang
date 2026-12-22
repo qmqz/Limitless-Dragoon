@@ -6,15 +6,27 @@ lod.campaign_type.retail.name=Legend of Dragoon
 
 # Config
 lod.config.max_level.label=Max Level
+lod.config.max_level.help=The highest level characters can reach. The original limit is 60.
 lod.config.max_dragoon_level.label=Max Dragoon Level
+lod.config.max_dragoon_level.help=The highest Dragoon level characters can reach. The original limit is 5.
 lod.config.item_stack_size.label=Item Stack Size
+lod.config.item_stack_size.help=How many of the same item fit in one inventory slot.\nThe original is 1.
 lod.config.extended_dragoon_actions.label=Extended Dragoon Actions
-lod.config.extended_dragoon_actions.help=When enabled, allows the player to guard, use items, and run while in dragoon form
+lod.config.extended_dragoon_actions.help=Lets you guard, use items, run away and turn back to normal while in\nDragoon form. In the original game you can only attack and use magic.
 lod.config.ui_background_colour.label=UI Background Colour
+lod.config.ui_background_colour.help=The background colour of menu boxes.
 lod.config.ui_selection_colour.label=UI Selection Colour
+lod.config.ui_selection_colour.help=The colour of the highlighted choice in menus.
 lod.config.addition_guide_colour.label=Addition Guide Colour
+lod.config.addition_guide_colour.help=The colour of the squares that show when to press during an addition.
 lod.config.addition_counter_attack_guide_colour.label=Addition Counter Attack Guide Colour
+lod.config.addition_counter_attack_guide_colour.help=The colour of the squares when an enemy counters your addition.
 lod.config.addition_counter_attack_shield_colour.label=Addition Counter Attack Shield Colour
+lod.config.addition_counter_attack_shield_colour.help=The colour of the flash when you block an enemy counter.
+lod.config.battle_change_addition.label=Change Additions in Battle
+lod.config.battle_change_addition.help=Adds "Change Addition" to the battle menu, so you can switch additions in\nthe middle of a fight. You can also press the "Battle: change additions"\nbutton (Triangle or E unless you changed it).\nIn the original game you can only do this from the main menu.
+lod.config.battle_change_character.label=Change Characters in Battle
+lod.config.battle_change_character.help=Adds "Change Character" to the battle menu, so you can swap in someone from\noutside your party in the middle of a fight. You can also press the "Battle:\nchange characters" button (Select or C unless you changed it).\nThe original game does not have this.
 
 # Characters
 lod.character_templates.dart.name=Dart

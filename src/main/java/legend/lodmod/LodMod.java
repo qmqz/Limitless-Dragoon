@@ -716,7 +716,12 @@ public class LodMod {
     }
 
     if(!player.isDragoon()) {
-      if(CharSwapListMenu.canUseCharSwap(player)) {
+      if(CONFIG.getConfig(LodConfig.BATTLE_CHANGE_ADDITION.get()) && !player.character.getUnlockedAdditions().isEmpty()) {
+        event.actions.put(LodBattleActions.ADDITIONS.get(), sort);
+        sort += 100;
+      }
+
+      if(CONFIG.getConfig(LodConfig.BATTLE_CHANGE_CHARACTER.get()) && CharSwapListMenu.canUseCharSwap(player)) {
         event.actions.put(LodBattleActions.CHARACTERS.get(), sort);
         sort += 100;
       }

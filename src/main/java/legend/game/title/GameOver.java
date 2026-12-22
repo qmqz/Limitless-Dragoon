@@ -22,6 +22,7 @@ import legend.game.unpacker.FileData;
 import legend.game.unpacker.Loader;
 import legend.lodmod.LodEngineStateTypes;
 
+import static legend.core.GameEngine.CONFIG;
 import static legend.core.GameEngine.GPU;
 import static legend.core.GameEngine.PLATFORM;
 import static legend.core.GameEngine.RENDERER;
@@ -37,6 +38,7 @@ import static legend.game.Menus.deallocateRenderables;
 import static legend.game.Scus94491BpeSegment.resetSubmapToNewGame;
 import static legend.game.Text.renderText;
 import static legend.game.Text.textZ_800bdf00;
+import static legend.game.modding.coremod.CoreMod.BATTLE_RETRY_CONFIG;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_BACK;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_CONFIRM;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_DOWN;
@@ -103,6 +105,10 @@ public class GameOver extends EngineState<GameOver> {
 
     this.transforms.transfer.set(centreScreenX_1f8003dc - 320.0f, centreScreenY_1f8003de - 120.0f, 144.0f);
     RENDERER.queueOrthoModel(this.background, this.transforms, QueuedModelStandard.class);
+  }
+
+  private static boolean canRetry() {
+    return CONFIG.getConfig(BATTLE_RETRY_CONFIG.get()) && Battle.canRetryBattle();
   }
 
   private void renderRetryPrompt() {
@@ -175,7 +181,7 @@ public class GameOver extends EngineState<GameOver> {
 
       // Game Over Screen
       case 4 -> {
-        final boolean canRetry = Battle.canRetryBattle();
+        final boolean canRetry = canRetry();
 
         if(canRetry) {
           if(PLATFORM.isActionPressed(INPUT_ACTION_MENU_UP.get()) || PLATFORM.isActionPressed(INPUT_ACTION_MENU_DOWN.get())) {
@@ -213,7 +219,7 @@ public class GameOver extends EngineState<GameOver> {
 
         //LAB_800c7740
         this.renderGameOver();
-        if(Battle.canRetryBattle()) {
+        if(canRetry()) {
           this.renderRetryPrompt();
         }
       }

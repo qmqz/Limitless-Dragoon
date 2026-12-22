@@ -96,7 +96,7 @@ public class EquipmentShopExtension extends ShopExtension<Equipment> {
         this.selectedCharSlot = finalI1;
         final AtlasIcon portrait = this.portraits[this.selectedCharSlot];
         this.charHighlight.setX(portrait.getX() + 8);
-        if(this.entry != null) {
+        if(this.entry != null && !this.returnControl) {
           this.menuSelectChar5Select();
         }
         return InputPropagation.HANDLED;
@@ -126,6 +126,7 @@ public class EquipmentShopExtension extends ShopExtension<Equipment> {
   @Override
   public void activate(final ShopScreen screen, final Shop shop, final GameState52c gameState, final ShopScreen.ShopEntry<Equipment> entry) {
     this.returnControl = false;
+    this.entry = null;
 
     for(int i = 0; i < characterIndices_800bdbb8.size(); i++) {
       final CharacterData2c character = gameState.charData_32c.get(characterIndices_800bdbb8.getInt(i));
@@ -134,6 +135,7 @@ public class EquipmentShopExtension extends ShopExtension<Equipment> {
 
     this.selectedCharSlot = this.getFirstEquippableCharSlot();
     this.scrollSelectedIntoView(entry);
+    this.updateCharHighlight();
   }
 
   @Override
@@ -271,25 +273,29 @@ public class EquipmentShopExtension extends ShopExtension<Equipment> {
   public boolean selectEntry(final ShopScreen screen, final Shop shop, final GameState52c gameState, final ShopScreen.ShopEntry<Equipment> entry, final int index) {
     this.screen = screen;
     this.entry = entry;
-    this.selectedCharSlot = this.getFirstEquippableCharSlot();
-    this.charScroll = Math.max(0, this.selectedCharSlot - PORTRAIT_COUNT);
     this.returnControl = false;
+
+    // Keep the character that was being previewed in the item list
+    if(this.selectedCharSlot == -1 || !this.portraits[this.selectedCharSlot].isVisible()) {
+      this.selectedCharSlot = this.getFirstEquippableCharSlot();
+    }
+
+    this.scrollSelectedIntoView(entry);
+    this.updateCharHighlight();
 
     if(gameState_800babc8.equipment_1e8.size() >= this.maxSize) {
       screen.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.shop.inventory_full"), MessageBoxType.ALERT, result -> { })));
+      this.entry = null;
       return false;
     }
 
     if(gameState_800babc8.gold_94 < entry.price) {
       screen.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.shop.not_enough_gold"), MessageBoxType.ALERT, result -> { })));
+      this.entry = null;
       return false;
     }
 
-    if(this.selectedCharSlot != -1) {
-      final AtlasIcon portrait = this.portraits[this.selectedCharSlot];
-      this.charHighlight.setPos(portrait.getX() + 8, portrait.getY());
-      this.charHighlight.show();
-    } else {
+    if(this.selectedCharSlot == -1) {
       this.menuSelectChar5Select();
     }
 
@@ -356,6 +362,18 @@ public class EquipmentShopExtension extends ShopExtension<Equipment> {
     }
   }
 
+  /** Marks the character whose stats are being previewed */
+  private void updateCharHighlight() {
+    if(this.selectedCharSlot == -1) {
+      this.charHighlight.hide();
+      return;
+    }
+
+    final AtlasIcon portrait = this.portraits[this.selectedCharSlot];
+    this.charHighlight.setPos(portrait.getX() + 8, portrait.getY());
+    this.charHighlight.show();
+  }
+
   private void menuSelectChar5NavigateLeft(final ShopScreen.ShopEntry<Equipment> entry) {
     playMenuSound(1);
 
@@ -366,8 +384,7 @@ public class EquipmentShopExtension extends ShopExtension<Equipment> {
     }
 
     this.scrollSelectedIntoView(entry);
-    final AtlasIcon portrait = this.portraits[this.selectedCharSlot];
-    this.charHighlight.setX(portrait.getX() + 8);
+    this.updateCharHighlight();
   }
 
   private void menuSelectChar5NavigateRight(final ShopScreen.ShopEntry<Equipment> entry) {
@@ -380,13 +397,11 @@ public class EquipmentShopExtension extends ShopExtension<Equipment> {
     }
 
     this.scrollSelectedIntoView(entry);
-    final AtlasIcon portrait = this.portraits[this.selectedCharSlot];
-    this.charHighlight.setX(portrait.getX() + 8);
+    this.updateCharHighlight();
   }
 
   private void menuSelectChar5Escape() {
     playMenuSound(3);
-    this.charHighlight.hide();
     this.returnControl = true;
   }
 

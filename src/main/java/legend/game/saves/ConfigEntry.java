@@ -1,5 +1,6 @@
 package legend.game.saves;
 
+import legend.game.i18n.I18n;
 import legend.game.inventory.screens.Control;
 import org.legendofdragoon.modloader.registries.RegistryEntry;
 
@@ -85,8 +86,10 @@ public class ConfigEntry<T> extends RegistryEntry {
     return this.getTranslationKey("help");
   }
 
+  /** Whether this entry has a tooltip. By default, any entry with a <code>.help</code> translation has one. */
   public boolean hasHelp() {
-    return false;
+    final String key = this.getHelpTranslationKey();
+    return !I18n.translate(key).equals(key);
   }
 
   public boolean isAdvanced() {

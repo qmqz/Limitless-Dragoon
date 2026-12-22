@@ -8,7 +8,7 @@ import legend.game.saves.ConfigStorageLocation;
 
 public class EnemyInfoCardConfigEntry extends BoolConfigEntry {
   public EnemyInfoCardConfigEntry() {
-    super(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
+    super(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.EXTRAS);
   }
 
   @Override

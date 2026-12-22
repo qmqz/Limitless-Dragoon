@@ -6,7 +6,7 @@ import legend.game.saves.EnumConfigEntry;
 
 public class ItemGroupSortModeConfigEntry extends EnumConfigEntry<ItemGroupSortMode> {
   public ItemGroupSortModeConfigEntry() {
-    super(ItemGroupSortMode.class, ItemGroupSortMode.ALPHABETICAL, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
+    super(ItemGroupSortMode.class, ItemGroupSortMode.RETAIL, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
   }
 
   @Override

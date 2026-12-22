@@ -6,15 +6,27 @@ lod.campaign_type.retail.name=Legend of Dragoon
 
 # Config
 lod.config.max_level.label=Nível Máximo
+lod.config.max_level.help=O nível máximo dos personagens. O limite original é 60.
 lod.config.max_dragoon_level.label=Nível Dragoon Máximo
+lod.config.max_dragoon_level.help=O nível Dragoon máximo dos personagens. O limite original é 5.
 lod.config.item_stack_size.label=Tamanho da Pilha de Itens
+lod.config.item_stack_size.help=Quantos itens iguais cabem em um espaço do inventário.\nO original é 1.
 lod.config.extended_dragoon_actions.label=Ações Dragoon Estendidas
-lod.config.extended_dragoon_actions.help=Quando ativado, permite defender, usar itens e fugir na forma Dragoon
+lod.config.battle_change_addition.label=Mudar adições em batalha
+lod.config.battle_change_addition.help=Adiciona a troca de adição ao menu de batalha, para mudá-la no meio da luta.\nVocê também pode apertar o botão dedicado (Triângulo ou E, se não o mudou).\nNo jogo original só é possível fazer isso pelo menu principal.
+lod.config.battle_change_character.label=Trocar personagens em batalha
+lod.config.battle_change_character.help=Adiciona a troca de personagem ao menu de batalha, para colocar alguém de\nfora do grupo no meio da luta. Você também pode apertar o botão dedicado\n(Select ou C, se não o mudou).\nO jogo original não tem isso.
+lod.config.extended_dragoon_actions.help=Permite defender, usar itens, fugir e voltar ao normal na forma Dragoon.\nNo jogo original você só pode atacar e usar magia.
 lod.config.ui_background_colour.label=Cor de Fundo da UI
+lod.config.ui_background_colour.help=A cor de fundo das caixas de menu.
 lod.config.ui_selection_colour.label=Cor de Seleção da UI
+lod.config.ui_selection_colour.help=A cor da opção destacada nos menus.
 lod.config.addition_guide_colour.label=Cor do Guia de Adição
+lod.config.addition_guide_colour.help=A cor dos quadrados que mostram quando apertar durante uma adição.
 lod.config.addition_counter_attack_guide_colour.label=Cor do Guia de Contra-Ataque
+lod.config.addition_counter_attack_guide_colour.help=A cor dos quadrados quando um inimigo contra-ataca sua adição.
 lod.config.addition_counter_attack_shield_colour.label=Cor do Escudo de Contra-Ataque
+lod.config.addition_counter_attack_shield_colour.help=A cor do brilho quando você bloqueia um contra-ataque inimigo.
 
 # Characters
 lod.character_templates.dart.name=Dart

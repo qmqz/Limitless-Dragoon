@@ -222,6 +222,9 @@ public class NewCampaignScreen extends VerticalLayoutScreen {
   }
 
   private void updateConfig(final ConfigCollection newConfig) {
+    // Settings that a preset doesn't mention go back to their defaults instead of keeping the last preset's value
+    CONFIG.clearConfig(ConfigStorageLocation.SAVE);
+    CONFIG.clearConfig(ConfigStorageLocation.CAMPAIGN);
     CONFIG.copyConfigFrom(newConfig, EnumSet.of(ConfigStorageLocation.CAMPAIGN, ConfigStorageLocation.SAVE));
     InputBindings.initBindings();
     InputBindings.loadBindings(CONFIG);

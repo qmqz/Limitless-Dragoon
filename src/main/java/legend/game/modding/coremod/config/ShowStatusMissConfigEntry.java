@@ -8,7 +8,7 @@ import legend.game.saves.ConfigStorageLocation;
 
 public class ShowStatusMissConfigEntry extends BoolConfigEntry {
   public ShowStatusMissConfigEntry() {
-    super(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
+    super(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.EXTRAS);
   }
 
   @Override

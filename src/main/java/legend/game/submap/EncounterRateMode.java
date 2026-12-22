@@ -30,4 +30,13 @@ public enum EncounterRateMode {
   public float modifyDistance(final float distance) {
     return this.distanceModifier.get(distance);
   }
+
+  /** Retail adds the signed movement on each axis, so running in some directions counts as walking. The other modes measure real movement. */
+  public float getDistance(final float x, final float z) {
+    if(this == RETAIL) {
+      return x + z;
+    }
+
+    return this.modifyDistance(Math.abs(x) + Math.abs(z));
+  }
 }

@@ -1,7 +1,10 @@
 package legend.lodmod;
 
+import legend.game.saves.BoolConfigEntry;
+import legend.game.saves.ConfigCategory;
 import legend.game.saves.ConfigEntry;
 import legend.game.saves.ConfigRegistryEvent;
+import legend.game.saves.ConfigStorageLocation;
 import legend.lodmod.config.AdditionCounterAttackGuideColourConfig;
 import legend.lodmod.config.AdditionCounterAttackShieldColourConfig;
 import legend.lodmod.config.AdditionGuideColourConfig;
@@ -26,6 +29,8 @@ public final class LodConfig {
   public static final RegistryDelegate<MaxDragoonLevelConfig> MAX_DRAGOON_LEVEL = REGISTRAR.register("max_dragoon_level", MaxDragoonLevelConfig::new);
   public static final RegistryDelegate<ItemStackSizeConfig> ITEM_STACK_SIZE = REGISTRAR.register("item_stack_size", ItemStackSizeConfig::new);
   public static final RegistryDelegate<ExtendedDragoonActionsConfig> EXTENDED_DRAGOON_ACTIONS = REGISTRAR.register("extended_dragoon_actions", ExtendedDragoonActionsConfig::new);
+  public static final RegistryDelegate<BoolConfigEntry> BATTLE_CHANGE_ADDITION = REGISTRAR.register("battle_change_addition", () -> new BoolConfigEntry(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.EXTRAS));
+  public static final RegistryDelegate<BoolConfigEntry> BATTLE_CHANGE_CHARACTER = REGISTRAR.register("battle_change_character", () -> new BoolConfigEntry(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.EXTRAS));
   public static final RegistryDelegate<UiBackgroundColourConfig> UI_BACKGROUND_COLOUR = REGISTRAR.register("ui_background_colour", UiBackgroundColourConfig::new);
   public static final RegistryDelegate<UiSelectionColourConfig> UI_SELECTION_COLOUR = REGISTRAR.register("ui_selection_colour", UiSelectionColourConfig::new);
   public static final RegistryDelegate<AdditionGuideColourConfig> ADDITION_GUIDE_COLOUR = REGISTRAR.register("addition_guide_colour", AdditionGuideColourConfig::new);

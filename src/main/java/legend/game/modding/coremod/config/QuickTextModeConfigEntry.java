@@ -10,7 +10,7 @@ import static legend.core.GameEngine.CONFIG;
 
 public class QuickTextModeConfigEntry extends EnumConfigEntry<QuickTextMode> implements ScriptReadable {
   public QuickTextModeConfigEntry() {
-    super(QuickTextMode.class, QuickTextMode.ALWAYS, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
+    super(QuickTextMode.class, QuickTextMode.HOLD, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
   }
 
   @Override

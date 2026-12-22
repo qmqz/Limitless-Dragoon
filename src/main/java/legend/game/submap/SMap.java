@@ -3866,7 +3866,7 @@ public class SMap extends EngineState<SMap> {
     //LAB_800e4a4c
     final EncounterRateMode mode = CONFIG.getConfig(CoreMod.ENCOUNTER_RATE_CONFIG.get());
 
-    final float dist = mode.modifyDistance(Math.abs(this.prevPlayerPos_800c6ab0.x - mat.transfer.x) + Math.abs(this.prevPlayerPos_800c6ab0.z - mat.transfer.z)) * vsyncStepScale();
+    final float dist = mode.getDistance(this.prevPlayerPos_800c6ab0.x - mat.transfer.x, this.prevPlayerPos_800c6ab0.z - mat.transfer.z) * vsyncStepScale();
 
     if(dist < 9.0f) {
       //LAB_800e4a98

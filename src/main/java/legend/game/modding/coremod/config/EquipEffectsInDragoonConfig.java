@@ -10,7 +10,7 @@ import static legend.core.GameEngine.CONFIG;
 
 public class EquipEffectsInDragoonConfig extends BoolConfigEntry implements ScriptReadable {
   public EquipEffectsInDragoonConfig() {
-    super(true, ConfigStorageLocation.CAMPAIGN, ConfigCategory.GAMEPLAY);
+    super(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.EXTRAS);
   }
 
   @Override

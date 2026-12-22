@@ -25,7 +25,11 @@ public class TooltipScreen extends MenuScreen {
     label.setZ(1);
 
     panel.setSize(label.getWidth() + PADDING * 2, label.getHeight() + PADDING * 2);
-    panel.setPos(Math.max(0, x - panel.getWidth() / 2), y - panel.getHeight() / 2);
+    // Keep the whole tooltip on screen
+    panel.setPos(
+      Math.max(0, Math.min(x - panel.getWidth() / 2, this.getWidth() - panel.getWidth())),
+      Math.max(0, Math.min(y - panel.getHeight() / 2, 240 - panel.getHeight()))
+    );
     panel.setZ(1);
   }
 

@@ -4,6 +4,7 @@ lod_core.name=Legend of Dragoon (rdzeń)
 # Config categories
 lod_core.config.category.configure=Konfiguruj
 lod_core.config.category.gameplay.label=Rozgrywka
+lod_core.config.category.extras.label=Opcjonalne dodatki
 lod_core.config.category.graphics.label=Grafika
 lod_core.config.category.postprocessing.label=Postprocessing
 lod_core.config.category.user_interface.label=Interfejs użytkownika
@@ -17,10 +18,10 @@ lod_core.font.smooth.name=Wygładzona
 lod_core.font.invalid.name=<NIEPRAWIDŁOWA>
 
 # Config presets
-lod_core.config_presets.severed_chains=Limitless Dragoon
 lod_core.config_presets.modified=%s (zmieniony)
 lod_core.config_presets.custom=Własna konfiguracja
-lod_core.config_presets.vanilla=Oryginalny
+lod_core.config_presets.vanilla=Oryginalny (domyślny)
+lod_core.config_presets.extras=Dodatki włączone
 lod_core.config_presets.speedrunner=Szybkie przejście
 
 # UI text
@@ -382,6 +383,7 @@ lod_core.config.auto_save_after_battle.label=Zapis w dowolnym miejscu: autozapis
 lod_core.config.auto_save_after_battle.help=Automatycznie tworzy nowy zapis po powrocie z walki na obszar, na którym można zapisać grę.
 lod_core.config.disable_status_effects.label=Wyłącz efekty statusu
 lod_core.config.enemy_hp_bars.label=Paski PŻ wrogów
+lod_core.config.battle_retry.label=Powtórz walkę po Game Over
 lod_core.config.mash_mode.label=Tryb szybkiego naciskania
 lod_core.config.mash_mode.MASH=Naciskaj
 lod_core.config.mash_mode.HOLD=Przytrzymaj
