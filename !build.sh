@@ -24,4 +24,4 @@ fi
 
 echo
 echo "Build complete!"
-echo "Drop your disc images into build/libs/isos and run bash !run.sh"
+echo "Drop your disc images into ./isos (and mods into ./mods), then run bash !run.sh"

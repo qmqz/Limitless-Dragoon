@@ -75,7 +75,7 @@ if not exist "build\libs\mods" mkdir "build\libs\mods"
 
 echo.
 echo Build complete!
-echo Drop your disc images into build\libs\isos and double-click !run.bat
+echo Drop your disc images into .\isos (and mods into .\mods), then double-click !run.bat
 exit /b 0
 
 :CHECK_PATH_JAVA

@@ -46,7 +46,8 @@ git clone https://github.com/qmqz/Severed-Chains.git
 cd Severed-Chains
 ```
 
-1. Build and run from the root folder (`!build` and `!run` sit at the top of the file list):
+1. Place your disc images in `isos/` (and any mods in `mods/`).
+2. Build and run from the root folder (`!build` and `!run` sit at the top of the file list):
    ```bash
    # Windows (double-click !build.bat, then !run.bat — !run.bat also auto-builds if needed)
    !build.bat
@@ -56,7 +57,6 @@ cd Severed-Chains
    bash !build.sh
    bash !run.sh
    ```
-2. Copy your disc images into `build/libs/isos/` (and any mods into `build/libs/mods/`).
 
 *(You can also run Gradle directly with `.\gradlew.bat clean check` on Windows or `./gradlew clean check` on Linux/macOS.)*
 
