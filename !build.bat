@@ -75,8 +75,7 @@ if not exist "build\libs\mods" mkdir "build\libs\mods"
 
 echo.
 echo Build complete!
-echo Output folder: %CD%\build\libs
-echo Drop your disc images into build\libs\isos and run build\libs\launch.bat
+echo Drop your disc images into build\libs\isos and double-click !run.bat
 exit /b 0
 
 :CHECK_PATH_JAVA
@@ -92,6 +91,6 @@ exit /b 0
 
 :DOWNLOAD_FAILED
 echo Failed to download or extract Java 25 automatically.
-echo Please install Java 25 manually and re-run build.bat.
+echo Please install Java 25 manually and re-run !build.bat.
 pause
 exit /b 1

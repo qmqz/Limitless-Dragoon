@@ -24,5 +24,4 @@ fi
 
 echo
 echo "Build complete!"
-echo "Output folder: $PWD/build/libs"
-echo "Drop your disc images into build/libs/isos and run ./build/libs/launch.sh"
+echo "Drop your disc images into build/libs/isos and run bash !run.sh"

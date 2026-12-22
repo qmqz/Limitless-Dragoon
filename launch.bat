@@ -4,7 +4,7 @@ setlocal
 set "compiled=@false@"
 
 if not "%compiled%"=="true" (
-  echo You are trying to run the Severed Chains source code. Run build.bat first, then launch build\libs\launch.bat.
+  echo You are trying to run the Severed Chains source template. Double-click !run.bat (or !build.bat) in the main folder instead.
   pause
   exit /b 1
 )
