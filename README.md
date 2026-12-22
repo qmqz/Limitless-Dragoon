@@ -2,13 +2,12 @@
 
 **Version 1.0**
 
-**Limitless Dragoon** is an actively maintained, AI-assisted fork of **Severed Chains**, the *Legend of Dragoon* PC port, maintained by **qmqz**.
+**Limitless Dragoon** is a native PC port of *The Legend of Dragoon* maintained by **qmqz**. It runs in Java without an emulator.
 
 ## Vision
 
-Upstream Severed Chains proved that *The Legend of Dragoon* could run natively in Java without an emulator, but left critical memory leaks, Steam Deck/Linux breakage, long-standing gameplay bugs, and modern modding/remastering requests sitting unaddressed.
+Limitless Dragoon focuses on four priorities for players and modders.
 
-This fork takes a practical, player- and modder-first approach:
 - **Fix what's broken** — eliminate native/GPU memory leaks, atomic-save corruption risks, Steam Deck launcher/input bugs, and combat/UI regressions.
 - **Modernize the engine** — clean OpenGL/GLES backends, 4K background layer manifests, compressed DDS/KTX2 textures, async streaming, HD `.mp4/.mkv/.webm` FMVs, and `.opus`/`.ogg` music overrides.
 - **Respect players' time** — built-in combat turbo, battle retry on Game Over, auto-addition presets & timing feedback, enemy info cards, encounter-rate scaling, list wrap-around, and expanded translations.
@@ -32,40 +31,43 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 
 ## Auto-Updates
 
-Built-in update checks point to [`qmqz/Severed-Chains/releases`](https://github.com/qmqz/Severed-Chains/releases) by default. When a new release is available, an **Update Available** prompt appears on the title screen while preserving your saves, mods, ISOs, and configs.
+Built-in update checks point to [`qmqz/Limitless-Dragoon/releases`](https://github.com/qmqz/Limitless-Dragoon/releases) by default. When a new release is available, an **Update Available** prompt appears on the title screen while preserving your saves, mods, ISOs, and configs.
 
-- Disable update checks: pass `-Dseveredchains.updateRepo=off` (or set `SEVERED_CHAINS_UPDATE_REPO=off`).
-- Point to another fork: pass `-Dseveredchains.updateRepo=owner/repo`.
+- Disable update checks: pass `-Dlimitlessdragoon.updateRepo=off` (or set `LIMITLESS_DRAGOON_UPDATE_REPO=off`).
+- Point to another fork: pass `-Dlimitlessdragoon.updateRepo=owner/repo`.
 
 ---
 
-## Building from Source
+## Running Limitless Dragoon from Source
 
-**Requirements:** Java 25 and your own legal *The Legend of Dragoon* PS1 disc images (`.bin`/`.cue` or `.iso`).
+**Start with `!run`.** It builds the game automatically if there’s no game JAR in `build/libs/`. On later launches it reuses the existing build. Run `!build` after changing the source or pulling updates.
+
+### First launch
 
 ```bash
-git clone https://github.com/qmqz/Severed-Chains.git
-cd Severed-Chains
+git clone https://github.com/qmqz/Limitless-Dragoon.git
+cd Limitless-Dragoon
 ```
 
-1. Place your disc images in `isos/` (and any mods in `mods/`).
-2. Build and run from the root folder (`!build` and `!run` sit at the top of the file list):
-   ```bash
-   # Windows (double-click !build.bat, then !run.bat — !run.bat also auto-builds if needed)
-   !build.bat
-   !run.bat
+In the `Limitless-Dragoon` folder, create `isos/` and put your own PS1 disc images (`.bin`/`.cue` or `.iso`) there. Put optional mods in `mods/`. The launcher reads both folders from the project root, even if you see folders with the same names under `build/libs/`.
 
-   # Linux / macOS / Steam Deck (pass --test to !build.sh to run unit tests too)
-   bash !build.sh
-   bash !run.sh
-   ```
+- **Windows** — Double-click `!run.bat`. The build script can download Amazon Corretto JDK 25 into `jdk25/` if Java is missing.
+- **Linux, macOS or Steam Deck** — Install JDK 25 and run `bash './!run.sh'` from the project folder.
 
-*(You can also run Gradle directly with `.\gradlew.bat clean check` on Windows or `./gradlew clean check` on Linux/macOS.)*
+### Rebuilding and testing
+
+Run these commands from the project folder. A normal build skips tests and leaves the game closed. Use `!run` to play afterward.
+
+| Task | Windows (PowerShell) | Linux, macOS or Steam Deck (Bash) |
+| --- | --- | --- |
+| Launch the game | `.\!run.bat` | `bash './!run.sh'` |
+| Rebuild | `.\!build.bat` | `bash './!build.sh'` |
+| Rebuild and run tests | `.\!build.bat --test` | `bash './!build.sh' --test` |
 
 ---
 
 ## License, Attribution & Legal
 
 - **License:** GNU Affero General Public License v3.0 ([LICENSE](LICENSE)). Corresponding source code for any distributed build must be made available under AGPL-3.0.
-- **Fork Notice (AGPL-3.0):** Modified fork of [`Legend-of-Dragoon-Modding/Severed-Chains`](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains) (base commit `f69e89944`, modified `2026-12-21`). Original author credits and third-party notices are preserved in [CREDITS](CREDITS), [credits.txt](credits.txt), and source file headers.
+- **Fork Notice (AGPL-3.0):** Limitless Dragoon is a modified fork of the [original project](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains) (base commit `f69e89944`, modified `2026-12-21`). Original author credits and third-party notices are preserved in [CREDITS](CREDITS), [credits.txt](credits.txt), and source file headers.
 - **Assets:** This repository contains no official *Legend of Dragoon* code or copyrighted assets; game data is extracted at runtime from user-supplied disc images.
