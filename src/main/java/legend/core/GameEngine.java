@@ -193,7 +193,7 @@ public final class GameEngine {
 
       final Thread thread = new Thread(() -> {
         try {
-          LOGGER.info("Severed Chains %s commit %s built %s starting", Version.FULL_VERSION, Version.HASH, Version.TIMESTAMP);
+          LOGGER.info("%s %s (engine %s) commit %s built %s starting", Version.GAME_NAME, Version.FULL_VERSION, Version.VERSION, Version.HASH, Version.TIMESTAMP);
 
           RENDERER.setRenderCallback(GameEngine::loadGfx);
 

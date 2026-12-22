@@ -318,6 +318,7 @@ public class SmokeParticleEffect {
         this.transforms.scaling(inst.size_28, inst.size_28, 1.0f);
         this.transforms.transfer.set(centreScreenX_1f8003dc + x, centreScreenY_1f8003de + y, inst.z_34);
         RENDERER.queueOrthoModel(this.particle, this.transforms, QueuedModelStandard.class)
+          .interpolationKey(inst)
           .monochrome(brightness);
 
         inst.tick_02++;
@@ -411,6 +412,7 @@ public class SmokeParticleEffect {
         this.transforms.scaling(inst.size_28, inst.size_28, 1.0f);
         this.transforms.transfer.set(centreScreenX_1f8003dc + x, centreScreenY_1f8003de + y, 160.0f);
         RENDERER.queueOrthoModel(this.particle, this.transforms, QueuedModelStandard.class)
+          .interpolationKey(inst)
           .monochrome(inst.brightness_30);
 
         inst.tick_02++;

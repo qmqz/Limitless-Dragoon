@@ -6,7 +6,7 @@ set -e
 COMPILED="@false@"
 
 if [ "$COMPILED" != "true" ]; then
-  echo "You are trying to run the Severed Chains source code. Please see our installation instructions at https://legendofdragoon.org/projects/severed-chains/"
+  echo "You are trying to run the Limitless Dragoon source code. Please see README.md for build instructions."
   read -r -p "Press enter to exit" || true
   exit 1
 fi
@@ -52,7 +52,7 @@ case "$GPU_PREFERENCE" in
 esac
 
 if [[ "$PWD" == *":"* ]]; then
-  echo "Java cannot launch with a colon (:) in the path. Please rename the directory or move Severed Chains to a different directory."
+  echo "Java cannot launch with a colon (:) in the path. Please rename the directory or move Limitless Dragoon to a different directory."
   echo "Current directory: $PWD"
   read -r -p "Press enter to exit" || true
   exit 1

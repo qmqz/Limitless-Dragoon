@@ -4,7 +4,7 @@ setlocal
 set "compiled=@false@"
 
 if not "%compiled%"=="true" (
-  echo You are trying to run the Severed Chains source template. Double-click !run.bat (or !build.bat) in the main folder instead.
+  echo You are trying to run the Limitless Dragoon source template. Double-click !run.bat (or !build.bat) in the main folder instead.
   pause
   exit /b 1
 )
@@ -13,7 +13,7 @@ cd /d "%~dp0"
 
 set "CUR_DIR=%CD%"
 if not "%CUR_DIR:;=%"=="%CUR_DIR%" (
-  echo Java cannot launch with a semicolon ^(^;^) in the path. Please rename the directory or move Severed Chains to a different directory.
+  echo Java cannot launch with a semicolon ^(^;^) in the path. Please rename the directory or move Limitless Dragoon to a different directory.
   echo Current directory: "%CD%"
   pause
   exit /b 1

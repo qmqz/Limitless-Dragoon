@@ -16,6 +16,7 @@ import legend.core.memory.Method;
 import legend.core.platform.input.InputAction;
 import legend.core.renderer.BufferUsage;
 import legend.core.renderer.DepthComparator;
+import legend.core.renderer.InterpolationMode;
 import legend.core.renderer.Obj;
 import legend.core.renderer.PolyBuilder;
 import legend.core.renderer.QuadBuilder;
@@ -3835,11 +3836,13 @@ public class SMap extends EngineState<SMap> {
   @Method(0x800e4708L)
   private void renderSubmap() {
     this.submap.preDraw();
-    this.attachedSobjEffect.renderAttachedSobjEffects(this.screenOffset_800cb568.x, this.screenOffset_800cb568.y);
-    this.renderSubmapOverlays();
-    this.handleAndRenderSubmapEffects();
-    applyModelRotationAndScale(this.playerModel_800c6748);
-    this.submap.draw();
+    RENDERER.renderInterpolated(this, InterpolationMode.SCROLLING, () -> {
+      this.attachedSobjEffect.renderAttachedSobjEffects(this.screenOffset_800cb568.x, this.screenOffset_800cb568.y);
+      this.renderSubmapOverlays();
+      this.handleAndRenderSubmapEffects();
+      applyModelRotationAndScale(this.playerModel_800c6748);
+      this.submap.draw();
+    });
   }
 
   /**
@@ -3850,7 +3853,9 @@ public class SMap extends EngineState<SMap> {
   private void renderAlertIndicator(final Model124 parent, final int y) {
     final Vector2f screenspace = new Vector2f();
     Transformations.toScreenspace(0.0f, y - 64.0f, 0.0f, parent.coord2_14, screenspace);
-    this.mapIndicator.renderAlertIndicator(centreScreenX_1f8003dc + this.alertIndicatorMetrics_800f64b0.x0_00 + screenspace.x, centreScreenY_1f8003de + this.alertIndicatorMetrics_800f64b0.y0_04 + screenspace.y, 37, this.alertIndicatorMetrics_800f64b0.u0_08, this.alertIndicatorMetrics_800f64b0.v0_0c);
+    RENDERER.renderInterpolated(parent, InterpolationMode.SCROLLING, () ->
+      this.mapIndicator.renderAlertIndicator(centreScreenX_1f8003dc + this.alertIndicatorMetrics_800f64b0.x0_00 + screenspace.x, centreScreenY_1f8003de + this.alertIndicatorMetrics_800f64b0.y0_04 + screenspace.y, 37, this.alertIndicatorMetrics_800f64b0.u0_08, this.alertIndicatorMetrics_800f64b0.v0_0c)
+    );
   }
 
   @Method(0x800e49f0L)
@@ -4008,7 +4013,8 @@ public class SMap extends EngineState<SMap> {
     }
 
     //LAB_800e5234
-    this.submap.drawEnv(this.envSobjMatrices);
+    RENDERER.interpolateScroll(this.submap, this.screenOffset_800cb568.x, this.screenOffset_800cb568.y);
+    RENDERER.renderInterpolated(this.submap, InterpolationMode.SCROLLING, () -> this.submap.drawEnv(this.envSobjMatrices));
     this.renderCollisionDebug();
   }
 

@@ -62,6 +62,33 @@ public class QueuedModelStandard extends QueuedModel<ShaderOptionsStandard, Queu
   }
 
   @Override
+  int getValueCount() {
+    return 16;
+  }
+
+  @Override
+  void getValues(final float[] out) {
+    super.getValues(out);
+    this.lightColour.get(out, 3);
+    out[12] = this.backgroundColour.x;
+    out[13] = this.backgroundColour.y;
+    out[14] = this.backgroundColour.z;
+    out[15] = this.alpha;
+  }
+
+  @Override
+  void setValues(final float[] values) {
+    super.setValues(values);
+    this.lightColour.set(
+      values[3], values[4], values[5],
+      values[6], values[7], values[8],
+      values[9], values[10], values[11]
+    );
+    this.backgroundColour.set(values[12], values[13], values[14], this.backgroundColour.w);
+    this.alpha = values[15];
+  }
+
+  @Override
   void setTransforms(final MV transforms) {
     super.setTransforms(transforms);
     this.lightTransforms.set(this.transforms);
@@ -131,6 +158,12 @@ public class QueuedModelStandard extends QueuedModel<ShaderOptionsStandard, Queu
   @Override
   public void setLightTransforms(final MV light) {
     this.lightTransforms.set(light).setTranslation(light.transfer);
+  }
+
+  @Override
+  @Nullable
+  Matrix4f getLightDirection() {
+    return this.lightUsed ? this.lightDirection : null;
   }
 
   @Override

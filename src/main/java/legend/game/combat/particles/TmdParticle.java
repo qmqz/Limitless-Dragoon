@@ -92,7 +92,7 @@ public class TmdParticle extends ParticleEffectData98 {
    * Seems to involve lit TMDs.
    */
   @Method(0x800fcf20L)
-  private void renderTmdParticle(final EffectManagerData6c<EffectManagerParams.ParticleType> manager, final Obj obj, final ParticleMetrics48 particleMetrics, final int tpage) {
+  private void renderTmdParticle(final EffectManagerData6c<EffectManagerParams.ParticleType> manager, final ParticleEffectInstance94 inst, final Obj obj, final ParticleMetrics48 particleMetrics, final int tpage) {
     if(particleMetrics.flags_00 >= 0) {
       this.initParticleTransforms(this.particleTransforms, particleMetrics);
       if((particleMetrics.flags_00 & 0x40) == 0) {
@@ -123,6 +123,7 @@ public class TmdParticle extends ParticleEffectData98 {
       zMin = 0xb;
 
       RENDERER.queueModel(obj, this.glTransforms, QueuedModelBattleTmd.class)
+        .interpolationKey(inst)
         .standardLighting()
         .ctmdFlags((particleMetrics.flags_00 & 0x4000_0000) != 0 ? 0x12 : 0x0)
         .tmdTranslucency(tmdGp0Tpage_1f8003ec >>> 5 & 0b11)
@@ -172,7 +173,7 @@ public class TmdParticle extends ParticleEffectData98 {
         particleMetrics.rotation_38.set(inst.spriteRotation_70).add(inst.managerRotation_68);
         particleMetrics.colour0_40.set(colour.x, colour.y, colour.z);
         particleMetrics.colour1_44.set(0, 0, 0);
-        this.renderTmdParticle(manager, this.obj, particleMetrics, this.tpage_56);
+        this.renderTmdParticle(manager, inst, this.obj, particleMetrics, this.tpage_56);
       }
       //LAB_800fd7e0
     }

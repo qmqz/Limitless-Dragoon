@@ -162,6 +162,7 @@ public class QuadParticle extends ParticleEffectData98 {
           //LAB_800fe548
           this.transforms.transfer.z = (instZ + effectZ) * 4.0f;
           RENDERER.queueOrthoModel(this.obj, this.transforms, QueuedModelStandard.class)
+            .interpolationKey(inst)
             .screenspaceOffset(centreScreenX_1f8003dc, centreScreenY_1f8003de)
             .colour(colour);
         }
@@ -187,8 +188,9 @@ public class QuadParticle extends ParticleEffectData98 {
 
               //LAB_800fe644
               //LAB_800fe78c
-              particleSub.transforms.transfer.z = instZ + effectZ;
+              particleSub.transforms.transfer.z = (instZ + effectZ) * 4.0f;
               final QueuedModelStandard model = RENDERER.queueOrthoModel(this.obj, particleSub.transforms, QueuedModelStandard.class)
+                .interpolationKey(particleSub)
                 .screenspaceOffset(centreScreenX_1f8003dc, centreScreenY_1f8003de)
                 .colour(colour);
 

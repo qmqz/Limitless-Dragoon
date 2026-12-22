@@ -13,14 +13,20 @@ public final class Version {
   private static final String RESOURCE_NAME = "version.properties";
   private static final Properties PROPERTIES = loadProperties();
 
+  /** Name shown to players */
+  public static final String GAME_NAME = "Limitless Dragoon";
+  /** Version shown to players. Independent of {@link #VERSION}, which is what mods declare compatibility with. */
+  public static final String GAME_VERSION = "1.0";
+
   public static final String MAJOR = getProperty("major", "3");
   public static final String MINOR = getProperty("minor", "0");
   public static final String REVISION = getProperty("revision", "0");
   public static final String BUILD = getProperty("build", "SNAPSHOT");
   public static final String HASH = getProperty("hash", "COMMIT");
   public static final String CHANNEL = getProperty("channel", "CHANNEL");
+  /** Engine/mod API version. Mods declare the version they support (e.g. ^3.0.0), so changing the major version stops existing mods from loading. */
   public static final String VERSION = MAJOR + '.' + MINOR + '.' + REVISION;
-  public static final String FULL_VERSION = VERSION + '-' + BUILD + '-' + CHANNEL;
+  public static final String FULL_VERSION = GAME_VERSION + '-' + BUILD + '-' + CHANNEL;
   public static final ZonedDateTime TIMESTAMP = parseTimestamp(getProperty("timestamp", ""));
 
   private static Properties loadProperties() {

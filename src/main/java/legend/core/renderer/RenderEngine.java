@@ -144,6 +144,9 @@ public class RenderEngine {
   final FloatBuffer scissorBuffer = BufferUtils.createFloatBuffer(4);
   private final FloatBuffer clutAnimationBuffer = BufferUtils.createFloatBuffer(2 * 2 * 1024); // 2 sets of 2 vectors
   private int clutAnimationBufferIndex;
+  /** The last vectors of the CLUT animations are the distances that textures have left to scroll, see battle_tmd.fsh */
+  private static final int TEXTURE_SCROLL_SIZE = (1 + FrameInterpolator.MAX_TEXTURE_SCROLLS) * 4;
+  private final int textureScrollOffset = this.clutAnimationBuffer.capacity() - TEXTURE_SCROLL_SIZE;
   private boolean frameSkip = true;
   private SdlWindow.VsyncMode vsyncMode = SdlWindow.VsyncMode.OFF;
   private TurnOrderMod turnOrderMod;
@@ -383,6 +386,10 @@ public class RenderEngine {
 
   private int frameSkipIndex;
 
+  private final FrameInterpolator interpolator = new FrameInterpolator();
+  /** True if the frame being rendered (or the last one that was) only repeats the last tick, i.e. the game didn't run */
+  private boolean interpolatedFrame;
+
   private final Deque<Runnable> tasks = new LinkedList<>();
 
   public RenderEngine() {
@@ -511,6 +518,72 @@ public class RenderEngine {
     final Runnable oldCallback = this.renderCallback;
     this.renderCallback = renderCallback;
     return oldCallback;
+  }
+
+  /** False if something needs each frame to be exactly what the game drew */
+  public boolean canInterpolate() {
+    return !this.paused && !this.togglePause && !this.allowMovement && !vramViewer;
+  }
+
+  /** Pixelation snaps 2D to whole pixels while the game queues it, in between positions would undo that */
+  public boolean canInterpolateField() {
+    return this.canInterpolate() && !RenderBatch.shouldSnap();
+  }
+
+  /**
+   * Render this tick as several frames, blending from what was drawn last tick. Has to be called every tick, before anything is queued.
+   *
+   * @param fps the frame rate that the window has been set to in order to fit this many frames into a tick
+   */
+  public void interpolateTick(final int frames, final int fps) {
+    this.interpolator.request(frames, fps);
+  }
+
+  /** Same as {@link #interpolateTick}, but for anything that isn't a battle */
+  public void interpolateFieldTick(final int frames, final int fps) {
+    this.interpolator.requestField(frames, fps);
+  }
+
+  /**
+   * Tells interpolation where a scrolling 2D background is this tick, so that everything on top of it stays lined up. If it's a different
+   * background than last tick, or if it jumped, nothing is blended.
+   */
+  public void interpolateScroll(final Object background, final float x, final float y) {
+    this.interpolator.scroll(background, x, y);
+  }
+
+  /** Smooths out part of a texture being scrolled vertically in VRAM, see {@link FrameInterpolator#scrollTexture} */
+  public void interpolateTextureScroll(final int x, final int y, final int w, final int h, final int rows, final int ticks) {
+    this.interpolator.scrollTexture(x, y, w, h, rows, ticks);
+  }
+
+  /** True if the last frame didn't tick the game, meaning that input hasn't been seen by it yet */
+  public boolean isInterpolatedFrame() {
+    return this.interpolatedFrame;
+  }
+
+  /** Marks everything queued by {@code render} as belonging to {@code owner} so that its motion can be smoothed */
+  public void renderInterpolated(final Object owner, final InterpolationMode mode, final Runnable render) {
+    if(!this.interpolator.isRequested()) {
+      render.run();
+      return;
+    }
+
+    final int firstModel = this.mainBatch.modelPool.size();
+    final int firstOrtho = this.mainBatch.orthoPool.size();
+
+    render.run();
+
+    setInterpolationOwner(this.mainBatch.modelPool, firstModel, owner, mode);
+    setInterpolationOwner(this.mainBatch.orthoPool, firstOrtho, owner, mode);
+  }
+
+  private static void setInterpolationOwner(final QueuePool<QueuedModel<?, ?>> pool, final int first, final Object owner, final InterpolationMode mode) {
+    for(int i = first; i < pool.size(); i++) {
+      final QueuedModel<?, ?> model = pool.get(i);
+      model.interpolationOwner = owner;
+      model.interpolationMode = mode;
+    }
   }
 
   public void setVsyncMode(final SdlWindow.VsyncMode mode) {
@@ -701,7 +774,7 @@ public class RenderEngine {
   public void init() {
     this.camera2d = new BasicCamera(0.0f, 0.0f);
     this.camera3d = new QuaternionCamera(0.0f, 0.0f, 0.0f);
-    this.window = PLATFORM.addWindow("Severed Chains " + Version.FULL_VERSION, Config.windowWidth(), Config.windowHeight());
+    this.window = PLATFORM.addWindow(Version.GAME_NAME + ' ' + Version.GAME_VERSION, Config.windowWidth(), Config.windowHeight());
     this.window.events().onClose(PLATFORM::stop);
     this.window.setFpsLimit(60);
     PLATFORM.setInputTickRate(60);
@@ -827,10 +900,16 @@ public class RenderEngine {
     this.renderBufferQuad.persistent = true;
 
     this.window.events().onDraw(() -> {
-      synchronized(this.tasks) {
-        Runnable task;
-        while((task = this.tasks.poll()) != null) {
-          task.run();
+      this.dropLateFrames();
+      this.interpolatedFrame = !this.paused && this.interpolator.hasPendingFrame();
+
+      // Tasks may change things that are still queued for rendering
+      if(!this.interpolatedFrame) {
+        synchronized(this.tasks) {
+          Runnable task;
+          while((task = this.tasks.poll()) != null) {
+            task.run();
+          }
         }
       }
 
@@ -845,65 +924,10 @@ public class RenderEngine {
         this.pre();
       }
 
-      EVENTS.clearStaleRefs();
-
-      if(this.togglePause) {
-        this.togglePause = false;
-        this.paused = !this.paused;
-
-        if(!this.paused) {
-          this.frameAdvanceSingle = false;
-          this.frameAdvance = false;
-          this.resetBatches();
-
-          // Delete stuff marked for deletion
-          Obj.deleteObjects();
-          Texture.deleteTextures();
-
-          this.scissorStack.reset();
-        } else {
-          this.renderFrame();
-        }
-      }
-
-      if(this.frameAdvanceSingle || this.frameAdvance) {
-        // Delete stuff marked for deletion
-        Obj.deleteObjects();
-        Texture.deleteTextures();
-
-        this.scissorStack.reset();
-
-        this.renderBufferIndex = (this.renderBufferIndex + 1) % RENDER_BUFFER_COUNT;
-        this.resetBatches();
-        this.renderFrame();
-
-        if(this.frameAdvanceSingle) {
-          this.frameAdvanceSingle = false;
-        }
-      }
-
-      if(!this.paused) {
-        if(this.frameSkipIndex == 0) {
-          for(int i = 0; i < this.batches.size(); i++) {
-            this.batches.get(i).modelPool.ignoreQueues = false;
-            this.batches.get(i).orthoPool.ignoreQueues = false;
-          }
-
-          this.mainBatch.modelPool.ignoreQueues = false;
-          this.mainBatch.orthoPool.ignoreQueues = false;
-        } else {
-          for(int i = 0; i < this.batches.size(); i++) {
-            this.batches.get(i).modelPool.ignoreQueues = true;
-            this.batches.get(i).orthoPool.ignoreQueues = true;
-          }
-
-          this.mainBatch.modelPool.ignoreQueues = true;
-          this.mainBatch.orthoPool.ignoreQueues = true;
-        }
-
-        this.renderFrame();
-        GameOverlay.drawNotifications();
-        GameOverlay.drawFps();
+      if(this.interpolatedFrame) {
+        this.interpolator.nextFrame();
+      } else {
+        this.tickFrame();
       }
 
       if(!vramViewer) {
@@ -918,6 +942,9 @@ public class RenderEngine {
         if(this.frameSkipIndex == 0) {
           this.api.clear(true, false, false);
 
+          this.interpolator.apply(this.mainBatch, this.camera3d);
+          this.uploadTextureScrolls();
+
           // Render batches
           for(int i = 0; i < this.batches.size(); i++) {
             final RenderBatch batch = this.batches.get(i);
@@ -925,6 +952,8 @@ public class RenderEngine {
           }
 
           this.renderBatch(this.mainBatch);
+
+          this.interpolator.restoreCamera(this.mainBatch, this.camera3d);
         }
 
         this.api.wireframe(false);
@@ -1028,25 +1057,10 @@ public class RenderEngine {
 
       // If we're paused, don't reset the pool so that we keep rendering the same scene over and over again
       if(!this.paused) {
-        if(this.frameSkipIndex == 0) {
-          // Delete stuff marked for deletion
-          Obj.deleteObjects();
-          Texture.deleteTextures();
-        }
-
-        // Always reset queued pools and scissor stack — including skipped frames — to stop QueuePool growth during frame-skip
-        this.resetBatches();
-        this.scissorStack.reset();
-
-        if(this.frameSkip) {
-          if(this.frameSkipIndex == Config.getGameSpeedMultiplier() - 1) {
-            this.renderBufferIndex = (this.renderBufferIndex + 1) % RENDER_BUFFER_COUNT;
-          }
-
-          this.frameSkipIndex = (this.frameSkipIndex + 1) % Config.getGameSpeedMultiplier();
-        } else {
-          this.renderBufferIndex = (this.renderBufferIndex + 1) % RENDER_BUFFER_COUNT;
-          this.frameSkipIndex = 0;
+        // If there are more frames to render for this tick, everything that was queued has to stay around. The render buffer doesn't change
+        // either, both because what's queued may be using the other one as a texture and so that getLastFrame always returns a finished tick.
+        if(!this.interpolator.hasPendingFrame()) {
+          this.endTick();
         }
 
         final long frameTime = System.nanoTime() - this.lastFrame;
@@ -1069,7 +1083,7 @@ public class RenderEngine {
           }
 
           if(!Version.isRelease()) {
-            RENDERER.window().setTitle("Severed Chains %s - FPS: %.2f/%d scale: %.2f res: %dx%d".formatted(Version.FULL_VERSION, this.currentFps, fpsLimit, RENDERER.getRenderHeight() / 240.0f, this.getNativeWidth(), this.getNativeHeight()));
+            RENDERER.window().setTitle("%s %s - FPS: %.2f/%d scale: %.2f res: %dx%d".formatted(Version.GAME_NAME, Version.GAME_VERSION, this.currentFps, fpsLimit, RENDERER.getRenderHeight() / 240.0f, this.getNativeWidth(), this.getNativeHeight()));
           }
         }
       }
@@ -1150,6 +1164,123 @@ public class RenderEngine {
     }
   }
 
+  private void uploadTextureScrolls() {
+    this.interpolator.storeTextureScrolls(this.clutAnimationBuffer, this.textureScrollOffset);
+
+    try {
+      this.clutAnimationBuffer.position(this.textureScrollOffset);
+      this.clutAnimationUniform.set((long)this.textureScrollOffset * Float.BYTES, this.clutAnimationBuffer);
+    } finally {
+      this.clutAnimationBuffer.clear();
+    }
+  }
+
+  /** If we can't render fast enough, drop in-between frames instead of slowing down the game */
+  private void dropLateFrames() {
+    while(!this.paused && this.interpolator.hasPendingFrame() && this.window.skipLateFrame()) {
+      this.interpolator.nextFrame();
+
+      if(!this.interpolator.hasPendingFrame()) {
+        this.endTick();
+      }
+    }
+  }
+
+  /** Throws away everything that was queued by the last tick once it's been rendered */
+  private void endTick() {
+    if(this.frameSkipIndex == 0) {
+      // Delete stuff marked for deletion
+      Obj.deleteObjects();
+      Texture.deleteTextures();
+    }
+
+    // Always reset queued pools and scissor stack — including skipped frames — to stop QueuePool growth during frame-skip
+    this.resetBatches();
+    this.scissorStack.reset();
+
+    if(this.frameSkip) {
+      if(this.frameSkipIndex == Config.getGameSpeedMultiplier() - 1) {
+        this.renderBufferIndex = (this.renderBufferIndex + 1) % RENDER_BUFFER_COUNT;
+      }
+
+      this.frameSkipIndex = (this.frameSkipIndex + 1) % Config.getGameSpeedMultiplier();
+    } else {
+      this.renderBufferIndex = (this.renderBufferIndex + 1) % RENDER_BUFFER_COUNT;
+      this.frameSkipIndex = 0;
+    }
+  }
+
+  /** Runs the game and queues up everything that it draws */
+  private void tickFrame() {
+    EVENTS.clearStaleRefs();
+
+    if(this.togglePause) {
+      this.togglePause = false;
+      this.paused = !this.paused;
+
+      if(!this.paused) {
+        this.frameAdvanceSingle = false;
+        this.frameAdvance = false;
+        this.resetBatches();
+
+        // Delete stuff marked for deletion
+        Obj.deleteObjects();
+        Texture.deleteTextures();
+
+        this.scissorStack.reset();
+      } else {
+        this.renderFrame();
+      }
+    }
+
+    if(this.frameAdvanceSingle || this.frameAdvance) {
+      // Delete stuff marked for deletion
+      Obj.deleteObjects();
+      Texture.deleteTextures();
+
+      this.scissorStack.reset();
+
+      this.renderBufferIndex = (this.renderBufferIndex + 1) % RENDER_BUFFER_COUNT;
+      this.resetBatches();
+      this.renderFrame();
+
+      if(this.frameAdvanceSingle) {
+        this.frameAdvanceSingle = false;
+      }
+    }
+
+    if(!this.paused) {
+      if(this.frameSkipIndex == 0) {
+        for(int i = 0; i < this.batches.size(); i++) {
+          this.batches.get(i).modelPool.ignoreQueues = false;
+          this.batches.get(i).orthoPool.ignoreQueues = false;
+        }
+
+        this.mainBatch.modelPool.ignoreQueues = false;
+        this.mainBatch.orthoPool.ignoreQueues = false;
+      } else {
+        for(int i = 0; i < this.batches.size(); i++) {
+          this.batches.get(i).modelPool.ignoreQueues = true;
+          this.batches.get(i).orthoPool.ignoreQueues = true;
+        }
+
+        this.mainBatch.modelPool.ignoreQueues = true;
+        this.mainBatch.orthoPool.ignoreQueues = true;
+      }
+
+      this.renderFrame();
+      GameOverlay.drawNotifications();
+      GameOverlay.drawFps();
+    }
+
+    if(this.paused) {
+      this.interpolator.reset();
+    } else {
+      this.interpolator.setScene(currentEngineState_8004dd04);
+      this.interpolator.capture(this.mainBatch, this.batches, this.camera3d, this.window.getFpsLimit());
+    }
+  }
+
   private void renderFrame() {
     // Reset CLUT animations
     this.clutAnimationBufferIndex = 0;
@@ -1158,7 +1289,7 @@ public class RenderEngine {
     this.renderCallback.run();
 
     // Upload only the active CLUT animation entries plus the -1 sentinel vec4
-    if(this.clutAnimationBufferIndex < this.clutAnimationBuffer.capacity()) {
+    if(this.clutAnimationBufferIndex < this.textureScrollOffset) {
       this.clutAnimationBuffer.put(this.clutAnimationBufferIndex, -1);
     }
     uploadUniformRange(this.clutAnimationUniform, this.clutAnimationBuffer, this.clutAnimationBufferIndex + 4);
@@ -1309,9 +1440,9 @@ public class RenderEngine {
 
   public void addClutAnimation(final int originalX, final int originalY, final int replacementX, final int replacementY) {
     // Reserve one 4-float slot for the -1 sentinel read by the shader
-    if(this.clutAnimationBufferIndex + 4 >= this.clutAnimationBuffer.capacity()) {
+    if(this.clutAnimationBufferIndex + 4 >= this.textureScrollOffset) {
       LOGGER.warn("CLUT animation buffer full (%d entries); dropping animation (%d, %d) -> (%d, %d)",
-        this.clutAnimationBuffer.capacity() / 4 - 1, originalX, originalY, replacementX, replacementY);
+        this.textureScrollOffset / 4 - 1, originalX, originalY, replacementX, replacementY);
       return;
     }
 

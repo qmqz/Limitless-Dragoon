@@ -55,6 +55,7 @@ import legend.game.modding.coremod.config.EnemyInfoCardConfigEntry;
 import legend.game.modding.coremod.config.EquipEffectsInDragoonConfig;
 import legend.game.modding.coremod.config.EquipmentSizeConfigEntry;
 import legend.game.modding.coremod.config.FmvVolumeConfigEntry;
+import legend.game.modding.coremod.config.FieldFrameRateConfigEntry;
 import legend.game.modding.coremod.config.FrameSkipConfigEntry;
 import legend.game.modding.coremod.config.FullscreenConfigEntry;
 import legend.game.modding.coremod.config.IgnoreSteamInputModeConfigEntry;
@@ -79,6 +80,7 @@ import legend.game.modding.coremod.config.RunByDefaultConfig;
 import legend.game.modding.coremod.config.SaveAnywhereConfig;
 import legend.game.modding.coremod.config.SecondaryCharacterXpMultiplierConfigEntry;
 import legend.game.modding.coremod.config.SfxVolumeConfigEntry;
+import legend.game.modding.coremod.config.SmoothBattlesConfigEntry;
 import legend.game.modding.coremod.config.ShowAdvancedOptionsConfigEntry;
 import legend.game.modding.coremod.config.ShowStatusMissConfigEntry;
 import legend.game.modding.coremod.config.SubmapDebugOverlayConfigEntry;
@@ -154,6 +156,8 @@ public class CoreMod {
   public static final RegistryDelegate<MonitorConfigEntry> MONITOR_CONFIG = CONFIG_REGISTRAR.register("monitor", MonitorConfigEntry::new);
   public static final RegistryDelegate<ReduceMotionFlashingConfigEntry> REDUCE_MOTION_FLASHING_CONFIG = CONFIG_REGISTRAR.register("reduce_motion_flashing", ReduceMotionFlashingConfigEntry::new);
   public static final RegistryDelegate<FrameSkipConfigEntry> FRAME_SKIP_CONFIG = CONFIG_REGISTRAR.register("frame_skip", FrameSkipConfigEntry::new);
+  public static final RegistryDelegate<SmoothBattlesConfigEntry> SMOOTH_BATTLES_CONFIG = CONFIG_REGISTRAR.register("smooth_battles", SmoothBattlesConfigEntry::new);
+  public static final RegistryDelegate<FieldFrameRateConfigEntry> FIELD_FRAME_RATE_CONFIG = CONFIG_REGISTRAR.register("field_frame_rate", FieldFrameRateConfigEntry::new);
   public static final RegistryDelegate<VsyncModeConfigEntry> VSYNC_MODE_CONFIG = CONFIG_REGISTRAR.register("vsync_mode", VsyncModeConfigEntry::new);
 
   // =========================================================================

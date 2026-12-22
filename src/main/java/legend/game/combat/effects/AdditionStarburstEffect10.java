@@ -40,6 +40,13 @@ public class AdditionStarburstEffect10 implements Effect<EffectManagerParams.Voi
     new Vector3f(0, MathHelper.psxDegToRad(16), 0),
   };
 
+  private static final int HIT_RAY_WIDTH_STEPS = 6;
+  private static final int HIT_RAY_LENGTH_STEPS = 12;
+  /** Fraction of the retail length where the far end of a hit ray starts fading, and where it's completely gone */
+  private static final float HIT_RAY_FADE_START = 0.85f;
+  private static final float HIT_RAY_FADE_END = 1.15f;
+  private static final int COMPLETED_RAY_STEPS = 6;
+
   private final int type;
   private final int parentIndex_00;
   /** ushort */
@@ -108,6 +115,48 @@ public class AdditionStarburstEffect10 implements Effect<EffectManagerParams.Voi
     //LAB_800d120c
   }
 
+  private static float smooth(final float value) {
+    return value * value * (3.0f - 2.0f * value);
+  }
+
+  /** The ray is brightest along its centre, fades out towards its side and the middle of the starburst, and has a short fade at its far end */
+  private void addHitRayVertex(final PolyBuilder builder, final AdditionStarburstEffectRay10 ray, final float width, final Vector2f translation, final Vector3i colour, final int acrossStep, final int alongStep) {
+    final float across = (float)acrossStep / HIT_RAY_WIDTH_STEPS;
+    final float along = (float)alongStep / HIT_RAY_LENGTH_STEPS * HIT_RAY_FADE_END;
+
+    final float angle = ray.angle_02 + width * across;
+    final float sin = MathHelper.sin(angle);
+    final float cos = MathHelper.cosFromSin(sin, angle);
+    final float distance = 30 + 180 * along + ray.endpointTranslationMagnitude_06;
+
+    // Only the inner end follows the parent
+    final float follow = Math.max(0.0f, 1.0f - along);
+
+    float brightness = smooth(1.0f - across) * MathHelper.sin(Math.min(1.0f, along) * MathHelper.PI / 2.0f);
+
+    if(along > HIT_RAY_FADE_START) {
+      brightness *= smooth(Math.max(0.0f, (HIT_RAY_FADE_END - along) / (HIT_RAY_FADE_END - HIT_RAY_FADE_START)));
+    }
+
+    this.addRayVertex(builder, cos * distance + translation.x * follow, sin * distance + translation.y * follow, colour, brightness);
+  }
+
+  /** Row 0 is the bright corner, the last row is the dark side opposite to it */
+  private void addCompletedRayVertex(final PolyBuilder builder, final float[] x, final float[] y, final Vector3i colour, final int row, final int column) {
+    final float dark = (float)row / COMPLETED_RAY_STEPS;
+    final float dark1 = (float)column / COMPLETED_RAY_STEPS;
+    final float dark0 = dark - dark1;
+    final float bright = 1.0f - dark;
+
+    this.addRayVertex(builder, x[0] * dark0 + x[1] * dark1 + x[2] * bright, y[0] * dark0 + y[1] * dark1 + y[2] * bright, colour, smooth(bright));
+  }
+
+  private void addRayVertex(final PolyBuilder builder, final float x, final float y, final Vector3i colour, final float brightness) {
+    builder
+      .addVertex(x, y, 0.0f)
+      .rgb(colour.x / 255.0f * brightness, colour.y / 255.0f * brightness, colour.z / 255.0f * brightness);
+  }
+
   @Method(0x800d1220L)
   public void renderAdditionHitStarburst(final ScriptState<EffectManagerData6c<EffectManagerParams.VoidType>> state) {
     final EffectManagerData6c<EffectManagerParams.VoidType> manager = state.innerStruct_00;
@@ -122,54 +171,23 @@ public class AdditionStarburstEffect10 implements Effect<EffectManagerParams.Voi
       final AdditionStarburstEffectRay10 ray = this.rayArray_0c[rayNum];
 
       //LAB_800d12a4
-      for(int i = 0; i < 2; i++) {
-        float angleModifier = baseAngle[i] + ray.angleModifier_0a;
-        int translationScale = 30 + ray.endpointTranslationMagnitude_06;
-
-        float angle = ray.angle_02 + angleModifier;
-        float sin = MathHelper.sin(angle);
-        float cos = MathHelper.cosFromSin(sin, angle);
-        float x2 = cos * translationScale;
-        float y2 = sin * translationScale;
-
-        float sin2 = MathHelper.sin(ray.angle_02);
-        float cos2 = MathHelper.cosFromSin(sin2, ray.angle_02);
-        float x3 = cos2 * translationScale;
-        float y3 = sin2 * translationScale;
-
-        angleModifier = baseAngle[i] + ray.angleModifier_0a;
-        translationScale = 210 + ray.endpointTranslationMagnitude_06;
-
-        angle = ray.angle_02 + angleModifier;
-        sin = MathHelper.sin(angle);
-        cos = MathHelper.cosFromSin(sin, angle);
-        final float x0 = cos * translationScale;
-        final float y0 = sin * translationScale;
-
-        sin2 = MathHelper.sin(ray.angle_02);
-        cos2 = MathHelper.cosFromSin(sin2, ray.angle_02);
-        final float x1 = cos2 * translationScale;
-        final float y1 = sin2 * translationScale;
+      for(int side = 0; side < 2; side++) {
+        final float width = baseAngle[side] + ray.angleModifier_0a;
 
         final Vector2f translation = new Vector2f();
         this.modifyAdditionStarburstTranslation(manager, this, translation);
-        x2 += translation.x;
-        y2 += translation.y;
-        x3 += translation.x;
-        y3 += translation.y;
 
-        builder
-          .addVertex(x0, y0, 0.0f)
-          .monochrome(0.0f)
-          .addVertex(x1, y1, 0.0f)
-          .rgb(manager.params_10.colour_1c.x / 255.0f, manager.params_10.colour_1c.y / 255.0f, manager.params_10.colour_1c.z / 255.0f)
-          .addVertex(x2, y2, 0.0f)
-          .monochrome(0.0f)
-          .addVertex(x1, y1, 0.0f)
-          .rgb(manager.params_10.colour_1c.x / 255.0f, manager.params_10.colour_1c.y / 255.0f, manager.params_10.colour_1c.z / 255.0f)
-          .addVertex(x2, y2, 0.0f)
-          .monochrome(0.0f)
-          .addVertex(x3, y3, 0.0f);
+        // Retail draws each side of a ray as two flat triangles, which leaves hard creases and a hard edge at the end
+        for(int along = 0; along < HIT_RAY_LENGTH_STEPS; along++) {
+          for(int across = 0; across < HIT_RAY_WIDTH_STEPS; across++) {
+            this.addHitRayVertex(builder, ray, width, translation, manager.params_10.colour_1c, across, along);
+            this.addHitRayVertex(builder, ray, width, translation, manager.params_10.colour_1c, across + 1, along);
+            this.addHitRayVertex(builder, ray, width, translation, manager.params_10.colour_1c, across, along + 1);
+            this.addHitRayVertex(builder, ray, width, translation, manager.params_10.colour_1c, across + 1, along);
+            this.addHitRayVertex(builder, ray, width, translation, manager.params_10.colour_1c, across, along + 1);
+            this.addHitRayVertex(builder, ray, width, translation, manager.params_10.colour_1c, across + 1, along + 1);
+          }
+        }
       }
     }
 
@@ -214,12 +232,20 @@ public class AdditionStarburstEffect10 implements Effect<EffectManagerParams.Voi
           yArray[j] = sin * translationScale + translation.y;
         }
 
-        builder
-          .addVertex(xArray[0], yArray[0], 0.0f)
-          .monochrome(0.0f)
-          .addVertex(xArray[1], yArray[1], 0.0f)
-          .addVertex(xArray[2], yArray[2], 0.0f)
-          .rgb(manager.params_10.colour_1c.x / 255.0f, manager.params_10.colour_1c.y / 255.0f, manager.params_10.colour_1c.z / 255.0f);
+        // Retail draws this as one flat triangle, which leaves hard creases
+        for(int row = 0; row < COMPLETED_RAY_STEPS; row++) {
+          for(int column = 0; column <= row; column++) {
+            this.addCompletedRayVertex(builder, xArray, yArray, manager.params_10.colour_1c, row, column);
+            this.addCompletedRayVertex(builder, xArray, yArray, manager.params_10.colour_1c, row + 1, column);
+            this.addCompletedRayVertex(builder, xArray, yArray, manager.params_10.colour_1c, row + 1, column + 1);
+
+            if(column != row) {
+              this.addCompletedRayVertex(builder, xArray, yArray, manager.params_10.colour_1c, row, column);
+              this.addCompletedRayVertex(builder, xArray, yArray, manager.params_10.colour_1c, row, column + 1);
+              this.addCompletedRayVertex(builder, xArray, yArray, manager.params_10.colour_1c, row + 1, column + 1);
+            }
+          }
+        }
       }
     }
 

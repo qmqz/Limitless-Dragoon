@@ -11,8 +11,11 @@ import legend.core.platform.input.InputKey;
 import legend.core.platform.input.InputMod;
 import legend.game.combat.Battle;
 import legend.game.combat.environment.BattlePreloadedEntities_18cb0;
+import legend.game.credits.Credits;
 import legend.game.inventory.Equipment;
 import legend.game.inventory.Item;
+import legend.game.inventory.WhichMenu;
+import legend.game.modding.coremod.CoreMod;
 import legend.game.modding.events.RenderEvent;
 import legend.game.modding.events.inventory.ScriptFlags1ChangedEvent;
 import legend.game.modding.events.inventory.ScriptFlags2ChangedEvent;
@@ -24,8 +27,10 @@ import legend.game.scripting.ScriptDescription;
 import legend.game.scripting.ScriptFlagArrayEnum;
 import legend.game.scripting.ScriptParam;
 import legend.game.scripting.ScriptReadable;
+import legend.game.submap.SMap;
 import legend.game.submap.SubmapEnvState;
 import legend.game.tim.Tim;
+import legend.game.title.Ttle;
 import legend.game.tmd.UvAdjustmentMetrics14;
 import legend.game.types.BattleUiParts;
 import legend.game.types.CContainer;
@@ -34,6 +39,7 @@ import legend.game.types.McqHeader;
 import legend.game.types.TmdAnimationFile;
 import legend.game.unpacker.FileData;
 import legend.game.unpacker.Loader;
+import legend.game.wmap.WMap;
 import legend.lodmod.LodMod;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -46,6 +52,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static legend.core.GameEngine.AUDIO_THREAD;
+import static legend.core.GameEngine.CONFIG;
 import static legend.core.GameEngine.DISCORD;
 import static legend.core.GameEngine.EVENTS;
 import static legend.core.GameEngine.GPU;
@@ -79,6 +86,7 @@ import static legend.game.Menus.deallocateRenderables;
 import static legend.game.Menus.loadAndRenderMenus;
 import static legend.game.Menus.renderUi;
 import static legend.game.Menus.uploadRenderables;
+import static legend.game.Menus.whichMenu_800bdc38;
 import static legend.game.Models.loadModelAndAnimation;
 import static legend.game.SItem.addGold;
 import static legend.game.SItem.giveEquipment;
@@ -148,10 +156,20 @@ public final class Scus94491BpeSegment {
 
     final int frames = Math.max(1, vsyncMode_8007a3b8);
     final int hz = Math.max(1, 60 / frames) * Math.max(1, Config.getGameSpeedMultiplier());
-    if(RENDERER.window().getFpsLimit() != hz) {
-      RENDERER.window().setFpsLimit(hz);
-      PLATFORM.setInputTickRate(hz);
+    // The game always runs at hz, but it can be rendered several times per tick for a higher frame rate
+    final int framesPerTick;
+    final int fps;
+    if(shouldInterpolateField()) {
+      framesPerTick = Math.max(1, CONFIG.getConfig(CoreMod.FIELD_FRAME_RATE_CONFIG.get()).fps / hz);
+      fps = hz * framesPerTick;
+      RENDERER.interpolateFieldTick(framesPerTick, fps);
+    } else {
+      framesPerTick = shouldInterpolateBattle() ? Math.max(1, CONFIG.getConfig(CoreMod.SMOOTH_BATTLES_CONFIG.get()).fps / hz) : 1;
+      fps = hz * framesPerTick;
+      RENDERER.interpolateTick(framesPerTick, fps);
     }
+    RENDERER.window().setFpsLimit(fps, framesPerTick);
+    PLATFORM.setInputTickRate(hz);
 
     loadQueuedOverlay();
 
@@ -189,6 +207,29 @@ public final class Scus94491BpeSegment {
     GPU.endFrame();
 
     DISCORD.tick();
+  }
+
+  private static boolean shouldInterpolateBattle() {
+    return
+      currentEngineState_8004dd04 instanceof Battle &&
+      Config.getGameSpeedMultiplier() == 1 &&
+      RENDERER.canInterpolate() &&
+      CoreMod.SMOOTH_BATTLES_CONFIG.isValid();
+  }
+
+  /** Menus don't have anything to blend, drawing them more often would be a waste */
+  private static boolean shouldInterpolateField() {
+    return
+      (
+        currentEngineState_8004dd04 instanceof SMap ||
+        currentEngineState_8004dd04 instanceof WMap ||
+        currentEngineState_8004dd04 instanceof Ttle ||
+        currentEngineState_8004dd04 instanceof Credits
+      ) &&
+      whichMenu_800bdc38 == WhichMenu.NONE_0 &&
+      Config.getGameSpeedMultiplier() == 1 &&
+      RENDERER.canInterpolateField() &&
+      CoreMod.FIELD_FRAME_RATE_CONFIG.isValid();
   }
 
   public static void bindRendererEvents() {

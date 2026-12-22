@@ -1580,7 +1580,9 @@ public class RetailSubmap extends Submap {
         //LAB_800e7cd8
         if(positiveZCount == 0) {
           //LAB_800e7cf8
-          envZs[i] = negativeZCount == 0 ? metrics.z_20 : Math.max(minZ - 50, 40);
+          // Everything is behind this cutout, so draw it in front of everything. Placing it relative to the closest sobj
+          // lets big models (boats, dragons, etc.) stick through it, since their front can be more than 50 closer than their origin.
+          envZs[i] = negativeZCount == 0 ? metrics.z_20 : 40;
           continue;
         }
 

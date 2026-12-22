@@ -27,6 +27,7 @@ import java.util.Set;
 
 import static legend.core.GameEngine.CONFIG;
 import static legend.core.GameEngine.IS_WINDOWS;
+import static legend.core.GameEngine.RENDERER;
 import static org.lwjgl.sdl.SDLError.SDL_GetError;
 import static org.lwjgl.sdl.SDLKeyboard.SDL_StartTextInput;
 import static org.lwjgl.sdl.SDLKeyboard.SDL_StopTextInput;
@@ -146,7 +147,7 @@ public class SdlWindow extends Window {
         this.context = contextRef[0];
         this.renderApi = new GlesApi();
       } else {
-        throw new RuntimeException("This device does not support OpenGL 3.3 or OpenGLES 3.2. Severed Chains requires at least one of those in order to run.");
+        throw new RuntimeException("This device does not support OpenGL 3.3 or OpenGLES 3.2. Limitless Dragoon requires at least one of those in order to run.");
       }
     }
 
@@ -531,7 +532,13 @@ public class SdlWindow extends Window {
 
   @Override
   public void setFpsLimit(final int limit) {
+    this.setFpsLimit(limit, 1);
+  }
+
+  @Override
+  public void setFpsLimit(final int limit, final int framesPerTick) {
     this.render.setExpectedFps(limit);
+    this.render.setMaxLateTicks(framesPerTick * 2);
   }
 
   @Override
@@ -539,9 +546,18 @@ public class SdlWindow extends Window {
     return this.render.getExpectedFps();
   }
 
+  @Override
+  public boolean skipLateFrame() {
+    return this.render.skipLateTick();
+  }
+
   private void tick() {
     SDL_GL_SwapWindow(this.window);
     this.events().onDraw();
-    this.manager.clearPressed();
+
+    // Presses have to stick around until the game has had a chance to see them
+    if(!RENDERER.isInterpolatedFrame()) {
+      this.manager.clearPressed();
+    }
   }
 }

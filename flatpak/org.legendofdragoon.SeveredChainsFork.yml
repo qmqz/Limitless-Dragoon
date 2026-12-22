@@ -1,4 +1,4 @@
-# Draft Flatpak manifest for Severed Chains Fork (https://github.com/qmqz/Severed-Chains, Upstream #1144)
+# Draft Flatpak manifest for Limitless Dragoon (https://github.com/qmqz/Severed-Chains, Upstream #1144)
 #
 # STATUS: DRAFT — requires offline Gradle dependency vendoring (e.g.
 # flatpak-gradle-generator) or a pinned pre-built release archive with SHA-256,

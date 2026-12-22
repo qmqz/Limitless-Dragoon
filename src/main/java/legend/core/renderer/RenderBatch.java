@@ -190,7 +190,7 @@ public class RenderBatch {
 
   private final Matrix4f temp = new Matrix4f();
 
-  private static boolean shouldSnap() {
+  static boolean shouldSnap() {
     if(!CoreMod.SHADER_ENABLE_CRT_CONFIG.isValid() || !CoreMod.SHADER_PIXELATE_CONFIG.isValid()) {
       return false;
     }

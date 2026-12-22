@@ -225,7 +225,9 @@ public class Gpu implements AutoCloseable {
         this.legacyCommandQueue.clear();
       }
 
-      for(int i = 0; i < this.vramCopyQueue.size(); i++) {
+      // Copies are queued in PS1 ordering table order, so the last one queued has to run first. Scrolling textures rely on
+      // this: they queue the copy back from the scratch area at (960, 256) before the copies that fill it.
+      for(int i = this.vramCopyQueue.size() - 1; i >= 0; i--) {
         final GpuCommandCopyVramToVram copy = this.vramCopyQueue.get(i);
         this.copyVramToVram(copy.sourceX, copy.sourceY, copy.destX, copy.destY, copy.width, copy.height);
       }

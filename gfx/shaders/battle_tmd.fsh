@@ -33,6 +33,14 @@ layout(std140) uniform scissor {
   float scissorH;
 };
 
+// Only the last vectors are used here. The first one of those is the number of textures that are being scrolled in VRAM, the rest are their
+// position, size (packed into one number), and how many rows they still have to go before they get to where they are now.
+layout(std140) uniform clutAnimation {
+  vec4[1024] clutAnimations;
+};
+
+const int TEXTURE_SCROLLS = 1013;
+
 uniform vec3 recolour;
 uniform vec2 uvOffset;
 uniform float discardTranslucency;
@@ -42,6 +50,29 @@ uniform sampler2D tex24;
 uniform usampler2D tex15;
 
 layout(location = 0) out vec4 outColour;
+
+vec2 textureScroll(const vec2 texel) {
+  int count = int(clutAnimations[TEXTURE_SCROLLS].x);
+
+  if(vertBpp <= 1) {
+    vec2 pos = vec2(vertTpage.x + texel.x * widthMultiplier, vertTpage.y + texel.y);
+
+    for(int i = 1; i <= count; i++) {
+      vec4 scroll = clutAnimations[TEXTURE_SCROLLS + i];
+      vec2 size = vec2(floor(scroll.z / 1024.0), mod(scroll.z, 1024.0));
+
+      if(all(greaterThanEqual(pos, scroll.xy)) && all(lessThan(pos, scroll.xy + size))) {
+        // The region wraps around
+        return vec2(0.0, scroll.y + mod(pos.y - scroll.y + scroll.w, size.y) - pos.y);
+      }
+    }
+  }
+
+  return vec2(0.0);
+}
+
+// Applies to everything that's offset, including code that mods add to this shader
+#define uvOffset (uvOffset + textureScroll(vertUv))
 
 void main() {
   // Older Intel iGPUs are buggy and don't implement scissoring properly, causing the Shirley fight to lock up when

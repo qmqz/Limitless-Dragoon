@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (must start with release- for auto-updater)'
         required: true
-        default: 'release-3.0.0-qmqz.1'
+        default: 'release-1.0'
 
 permissions:
   contents: write
@@ -51,7 +51,7 @@ jobs:
           mkdir -p build/libs/isos build/libs/mods build/dist
           echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
           echo "Place your mods in this folder" > build/libs/mods/help.txt
-          (cd build/libs && zip -r ../dist/Severed_Chains_Windows.zip .)
+          (cd build/libs && zip -r ../dist/Limitless_Dragoon_Windows.zip .)
 
       - name: Build Linux x64 archive
         run: |
@@ -60,7 +60,7 @@ jobs:
           chmod +x build/libs/launch.sh
           echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
           echo "Place your mods in this folder" > build/libs/mods/help.txt
-          tar -czf build/dist/Severed_Chains_Linux.tar.gz -C build/libs .
+          tar -czf build/dist/Limitless_Dragoon_Linux.tar.gz -C build/libs .
 
       - name: Build Steam Deck x64 archive
         run: |
@@ -69,7 +69,7 @@ jobs:
           chmod +x build/libs/launch.sh
           echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
           echo "Place your mods in this folder" > build/libs/mods/help.txt
-          tar -czf build/dist/Severed_Chains_Steam_Deck.tar.gz -C build/libs .
+          tar -czf build/dist/Limitless_Dragoon_Steam_Deck.tar.gz -C build/libs .
 
       - name: Build macOS ARM64 archive
         run: |
@@ -78,7 +78,7 @@ jobs:
           chmod +x build/libs/launch.sh
           echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
           echo "Place your mods in this folder" > build/libs/mods/help.txt
-          tar -czf build/dist/Severed_Chains_MacOS_M1.tar.gz -C build/libs .
+          tar -czf build/dist/Limitless_Dragoon_MacOS_M1.tar.gz -C build/libs .
 
       - name: Build macOS Intel archive
         run: |
@@ -87,17 +87,17 @@ jobs:
           chmod +x build/libs/launch.sh
           echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
           echo "Place your mods in this folder" > build/libs/mods/help.txt
-          tar -czf build/dist/Severed_Chains_MacOS_Intel.tar.gz -C build/libs .
+          tar -czf build/dist/Limitless_Dragoon_MacOS_Intel.tar.gz -C build/libs .
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: "Severed Chains Fork (${{ steps.meta.outputs.tag }})"
+          name: "Limitless Dragoon 1.0 (${{ steps.meta.outputs.tag }})"
           body_path: RELEASE_NOTES.md
           files: |
-            build/dist/Severed_Chains_Windows.zip
-            build/dist/Severed_Chains_Linux.tar.gz
-            build/dist/Severed_Chains_Steam_Deck.tar.gz
-            build/dist/Severed_Chains_MacOS_M1.tar.gz
-            build/dist/Severed_Chains_MacOS_Intel.tar.gz
+            build/dist/Limitless_Dragoon_Windows.zip
+            build/dist/Limitless_Dragoon_Linux.tar.gz
+            build/dist/Limitless_Dragoon_Steam_Deck.tar.gz
+            build/dist/Limitless_Dragoon_MacOS_M1.tar.gz
+            build/dist/Limitless_Dragoon_MacOS_Intel.tar.gz

@@ -57,6 +57,7 @@ public class GlMesh implements Mesh {
   private final int mode;
   private final boolean useIndices;
 
+  private int stride;
   private boolean deleted;
 
   GlMesh(final String name, final VertexOrder vertexOrder, final float[] vertexData, final int[] indices, final boolean textured, final boolean translucent, @Nullable final Translucency translucencyMode, final BufferUsage bufferUsage) {
@@ -198,6 +199,7 @@ public class GlMesh implements Mesh {
 
   @Override
   public void attribute(final int index, final long offset, final int size, final int stride) {
+    this.stride = stride;
     glBindVertexArray(this.vao);
     glVertexAttribPointer(index, size, GL_FLOAT, false, stride * Float.BYTES, offset * Float.BYTES);
     glEnableVertexAttribArray(index);
@@ -242,6 +244,11 @@ public class GlMesh implements Mesh {
   @Override
   public float[] vertices() {
     return this.vertexData;
+  }
+
+  @Override
+  public int stride() {
+    return this.stride;
   }
 
   @Override

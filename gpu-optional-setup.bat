@@ -3,11 +3,11 @@ setlocal EnableDelayedExpansion
 
 echo.
 echo ===========================================
-echo  Severed Chains - GPU Setup Helper
+echo  Limitless Dragoon - GPU Setup Helper
 echo ===========================================
 echo.
 echo This tool configures Windows to use your preferred GPU
-echo for Severed Chains. You only need to run this once.
+echo for Limitless Dragoon. You only need to run this once.
 echo.
 echo Current GPU preference settings are stored in Windows
 echo and will persist across game updates.
@@ -68,7 +68,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo SUCCESS! Windows will now use your discrete GPU for Severed Chains.
+echo SUCCESS! Windows will now use your discrete GPU for Limitless Dragoon.
 echo.
 echo Note: If you have multiple discrete GPUs, Windows will choose
 echo the most powerful one.
@@ -85,7 +85,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo SUCCESS! Windows will now use your integrated GPU for Severed Chains.
+echo SUCCESS! Windows will now use your integrated GPU for Limitless Dragoon.
 echo.
 goto DONE
 

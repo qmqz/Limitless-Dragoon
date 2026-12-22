@@ -1,6 +1,8 @@
-# Severed Chains — `qmqz` Fork
+# Limitless Dragoon
 
-An actively maintained, AI-assisted fork of *The Legend of Dragoon* PC port (**Severed Chains**), maintained by **qmqz** with **Google Gemini**.
+**Version 1.0**
+
+**Limitless Dragoon** is an actively maintained, AI-assisted fork of **Severed Chains**, the *Legend of Dragoon* PC port, maintained by **qmqz** with **Google Gemini**.
 
 ## Vision
 

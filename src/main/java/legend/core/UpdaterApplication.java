@@ -132,7 +132,7 @@ public class UpdaterApplication extends Application {
     final Scene scene = new Scene(root);
     controller = loader.getController();
 
-    stage.setTitle("Severed Chains Updater");
+    stage.setTitle("Limitless Dragoon Updater");
     stage.setScene(scene);
     stage.show();
 
@@ -223,7 +223,7 @@ public class UpdaterApplication extends Application {
           LOGGER.warn("Could not write update log", logEx);
         }
 
-        setStatus("Update complete. Please close the updater and restart Severed Chains.");
+        setStatus("Update complete. Please close the updater and restart Limitless Dragoon.");
       } catch(final Exception e) {
         setStatus("Update failed");
         LOGGER.error("Update failed", e);
@@ -263,7 +263,7 @@ public class UpdaterApplication extends Application {
 
   /**
    * this extracts the release tag from a gitHub download url.
-   *example: ".../download/devbuild-2026-02-08-06-33-05/Severed_Chains_Windows.zip" → "devbuild-2026-02-08-06-33-05"
+   *example: ".../download/devbuild-2026-02-08-06-33-05/Limitless_Dragoon_Windows.zip" → "devbuild-2026-02-08-06-33-05"
    */
   private static String extractVersionFromUrl(final String url) {
     try {

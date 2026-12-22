@@ -1,6 +1,6 @@
 # Flatpak Packaging Draft (Upstream #1144)
 
-This directory contains a **draft** Flatpak manifest for the Severed Chains fork using:
+This directory contains a **draft** Flatpak manifest for Limitless Dragoon (a Severed Chains fork) using:
 
 - Runtime/SDK: `org.freedesktop.Platform` / `org.freedesktop.Sdk` `25.08`
 - JDK Extension: `org.freedesktop.Sdk.Extension.openjdk25` `25.08` (bundled at `/app/jdk25`)

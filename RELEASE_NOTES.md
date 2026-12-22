@@ -1,4 +1,6 @@
-# Release Notes — Severed Chains Fork (`qmqz/Severed-Chains`)
+# Release Notes — Limitless Dragoon 1.0
+
+Limitless Dragoon is the new name of the `qmqz` fork of Severed Chains ([`qmqz/Severed-Chains`](https://github.com/qmqz/Severed-Chains)). The engine/mod API version stays at `3.0.0`, so existing mods still load.
 
 **Date:** `2026-12-21`  
 **Base Upstream Commit:** `f69e89944` (`Legend-of-Dragoon-Modding/Severed-Chains`)  

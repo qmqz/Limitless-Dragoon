@@ -59,7 +59,7 @@ if not exist ".\jdk25\bin\java.exe" goto DOWNLOAD_FAILED
 set "JAVA_HOME=%CD%\jdk25"
 
 :FOUND_JAVA
-echo Building Severed Chains...
+echo Building Limitless Dragoon 1.0...
 if defined JAVA_HOME echo Using JAVA_HOME=%JAVA_HOME%
 
 call .\gradlew.bat build %RUN_TESTS%

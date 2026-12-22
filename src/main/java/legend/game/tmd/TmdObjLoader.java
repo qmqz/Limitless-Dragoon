@@ -326,9 +326,20 @@ public final class TmdObjLoader {
     return new TmdMeshObj(name, reversed, backfaceCulling);
   }
 
+  /** Creates an opaque, textured obj from vertices that are already in the TMD layout. The indices have to be triangles with adjacency. */
+  public static MeshObj fromVertices(final String name, final float[] vertices, final int[] indices) {
+    final Mesh mesh = RENDERER.api().makeMesh(name, VertexOrder.TRIANGLES_ADJACENCY, vertices, indices, true, false, null, BufferUsage.STATIC);
+    setAttributes(mesh);
+    return new TmdMeshObj(name, new Mesh[] {mesh}, true);
+  }
+
   private static Mesh createMesh(final String name, final TmdObjLoaderMesh tmdMesh) {
     final Mesh mesh = RENDERER.api().makeMesh(name, VertexOrder.TRIANGLES_ADJACENCY, tmdMesh.vertices, tmdMesh.indices, tmdMesh.textured, tmdMesh.translucent, tmdMesh.translucency, BufferUsage.STATIC);
+    setAttributes(mesh);
+    return mesh;
+  }
 
+  private static void setAttributes(final Mesh mesh) {
     mesh.attribute(0, 0L, POS_SIZE, VERTEX_SIZE);
 
     int meshIndex = 1;
@@ -355,7 +366,6 @@ public final class TmdObjLoader {
     meshOffset += COLOUR_SIZE;
 
     mesh.attribute(meshIndex, meshOffset, FLAGS_SIZE, VERTEX_SIZE);
-    return mesh;
   }
 
   private static TmdObjLoaderMeshes getTranslucencySizes(final TmdObjTable1c objTable, final int specialFlags) {

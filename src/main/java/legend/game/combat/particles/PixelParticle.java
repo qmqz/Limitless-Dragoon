@@ -61,6 +61,7 @@ public class PixelParticle extends ParticleEffectData98 {
           //LAB_800fdf44
           this.mv.transfer.set(ref.x + centreScreenX_1f8003dc, ref.y + centreScreenY_1f8003de, (z + manager.params_10.z_22) * 4.0f);
           RENDERER.queueOrthoModel(RENDERER.opaqueQuad, this.mv, QueuedModelStandard.class)
+            .interpolationKey(inst)
             .translucency(Translucency.B_PLUS_F)
             .colour(colour);
         }

@@ -83,7 +83,6 @@ import legend.game.scripting.ScriptFile;
 import legend.game.scripting.ScriptParam;
 import legend.game.scripting.ScriptState;
 import legend.game.tmd.Tmd;
-import legend.game.tmd.TmdObjLoader;
 import legend.game.tmd.TmdObjTable1c;
 import legend.game.tmd.TmdWithId;
 import legend.game.types.GsF_LIGHT;
@@ -2032,7 +2031,7 @@ public final class SEffe {
     }
 
     // Confirmed in debugger and by checking script calls that only one deff flag/tmd is ever used
-    effect.rockObjster = TmdObjLoader.fromObjTable("Kongol rock", effect.parts_08[0].tmd_70);
+    effect.setRock(effect.parts_08[0].tmd_70);
 
     //LAB_8010dc8c
     script.params_20[0].set(state.index);

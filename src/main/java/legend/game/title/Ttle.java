@@ -20,6 +20,7 @@ import legend.core.platform.Window;
 import legend.core.platform.WindowEvents;
 import legend.core.platform.input.InputAction;
 import legend.core.platform.input.InputCodepoints;
+import legend.core.renderer.InterpolationMode;
 import legend.core.renderer.Obj;
 import legend.core.renderer.QuadBuilder;
 import legend.core.renderer.QueuedModelStandard;
@@ -1203,7 +1204,7 @@ public class Ttle extends EngineState<Ttle> {
       renderText(I18n.translate("lod_core.ui.title.hotkey", InputCodepoints.getActionName(INPUT_ACTION_TITLE_CONVERT_MEMCARD.get())), 115.0f, y + 3.0f, UI_WHITE_SMALL);
     }
 
-    renderText(Version.FULL_VERSION, 364, 4, VERSION_FONT, (model, shadow) -> model.alpha(this.menuUpdateTransparency / 128.0f).translucency(Translucency.HALF_B_PLUS_HALF_F));
+    renderText(Version.GAME_NAME + ' ' + Version.GAME_VERSION, 364, 4, VERSION_FONT, (model, shadow) -> model.alpha(this.menuUpdateTransparency / 128.0f).translucency(Translucency.HALF_B_PLUS_HALF_F));
 
     // render auto update status whenever there is progress information
     final SelfUpdater.UpdateProgress progress = this.updateProgress;
@@ -1285,11 +1286,12 @@ public class Ttle extends EngineState<Ttle> {
 
     //LAB_800cb0ec
     //LAB_800cb100
-    RENDERER
+    RENDERER.renderInterpolated(this, InterpolationMode.INDIVIDUAL, () -> RENDERER
       .queueOrthoModel(this.backgroundObj, QueuedModelStandard.class)
       .texture(this.backgroundTex)
       .screenspaceOffset(0.0f, this.backgroundScrollAmount)
-      .monochrome(this.backgroundFadeInAmount);
+      .monochrome(this.backgroundFadeInAmount)
+    );
 
     //LAB_800cb370
     this.backgroundScrollAmount++;

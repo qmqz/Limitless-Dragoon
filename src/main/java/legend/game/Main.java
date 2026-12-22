@@ -90,7 +90,7 @@ public final class Main {
 
       LOGGER.error("----------------------------------------------------------------------------");
       LOGGER.error("Crash detected");
-      LOGGER.error("Severed Chains %s commit %s built %s", Version.FULL_VERSION, Version.HASH, Version.TIMESTAMP);
+      LOGGER.error("%s %s (engine %s) commit %s built %s", Version.GAME_NAME, Version.FULL_VERSION, Version.VERSION, Version.HASH, Version.TIMESTAMP);
 
       LOGGER.error("Loaded mods: %s", MODS.getLoadedMods().stream().map(container -> container.modId).collect(Collectors.joining(", ")));
       LOGGER.error("All mods: %s", String.join(", ", MODS.getAllModIds()));
@@ -105,7 +105,7 @@ public final class Main {
 
       if(generatedCrashSave) {
         LOGGER.error("");
-        LOGGER.error("We have attempted to generate a recovery save. You can load it next time you run Severed Chains.");
+        LOGGER.error("We have attempted to generate a recovery save. You can load it next time you run Limitless Dragoon.");
       }
 
       LOGGER.error("");

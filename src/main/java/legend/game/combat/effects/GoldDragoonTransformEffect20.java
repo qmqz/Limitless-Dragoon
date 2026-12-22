@@ -4,8 +4,12 @@ import legend.core.gte.MV;
 import legend.core.memory.Method;
 import legend.core.renderer.Obj;
 import legend.core.renderer.QueuedModelTmd;
+import legend.core.renderer.Texture;
 import legend.game.scripting.ScriptState;
+import legend.game.tmd.TmdObjLoader;
+import legend.game.tmd.TmdObjTable1c;
 
+import javax.annotation.Nullable;
 import java.util.Arrays;
 
 import static legend.core.GameEngine.RENDERER;
@@ -20,10 +24,24 @@ public class GoldDragoonTransformEffect20 implements Effect<EffectManagerParams.
   private final MV transforms = new MV();
 
   public Obj rockObjster;
+  /** Null when the rock uses its retail texture */
+  @Nullable
+  private Texture rockTexture;
 
   public GoldDragoonTransformEffect20(final int count) {
     this.parts_08 = new GoldDragoonTransformEffectInstance84[count];
     Arrays.setAll(this.parts_08, i -> new GoldDragoonTransformEffectInstance84());
+  }
+
+  public void setRock(final TmdObjTable1c tmd) {
+    final GoldDragoonRock.Rock rock = GoldDragoonRock.build("Kongol rock", tmd);
+
+    if(rock != null) {
+      this.rockObjster = rock.obj();
+      this.rockTexture = rock.texture();
+    } else {
+      this.rockObjster = TmdObjLoader.fromObjTable("Kongol rock", tmd);
+    }
   }
 
   @Override
@@ -94,7 +112,11 @@ public class GoldDragoonTransformEffect20 implements Effect<EffectManagerParams.
 
         tmdGp0Tpage_1f8003ec = 2;
 
-        RENDERER.queueModel(this.rockObjster, this.transforms, QueuedModelTmd.class);
+        final QueuedModelTmd model = RENDERER.queueModel(this.rockObjster, this.transforms, QueuedModelTmd.class);
+
+        if(this.rockTexture != null) {
+          model.texture(this.rockTexture);
+        }
       }
     }
     //LAB_8010e020
@@ -104,6 +126,10 @@ public class GoldDragoonTransformEffect20 implements Effect<EffectManagerParams.
   public void destroy(final ScriptState<EffectManagerData6c<EffectManagerParams.VoidType>> state) {
     if(this.rockObjster != null) {
       this.rockObjster.delete();
+    }
+
+    if(this.rockTexture != null) {
+      this.rockTexture.delete();
     }
   }
 }
