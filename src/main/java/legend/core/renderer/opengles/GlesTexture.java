@@ -163,15 +163,14 @@ public final class GlesTexture extends Texture {
 
     if(buffer != null) {
       final int alignment = GlCommonBase.computeUnpackAlignment(w, dataFormat, dataType);
-      final int prevAlignment = alignment != 4 ? glGetInteger(GL_UNPACK_ALIGNMENT) : 4;
-      if(prevAlignment != alignment) {
+      if(alignment != 4) {
         glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
       }
       try {
         glTexImage2D(GL_TEXTURE_2D, 0, internalFormatVal, w, h, 0, this.getDataFormat(dataFormat), this.getDataType(dataType), memAddress(buffer));
       } finally {
-        if(prevAlignment != alignment) {
-          glPixelStorei(GL_UNPACK_ALIGNMENT, prevAlignment);
+        if(alignment != 4) {
+          glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         }
       }
     } else {
@@ -339,15 +338,14 @@ public final class GlesTexture extends Texture {
     if(this.r16ui && data.remaining() < (long)w * h * Short.BYTES) {
       throw new IllegalArgumentException("R16UI upload buffer too small for " + w + "x" + h + ": " + data.remaining());
     }
-    final int prevAlignment = alignment != 4 ? glGetInteger(GL_UNPACK_ALIGNMENT) : 4;
-    if(prevAlignment != alignment) {
+    if(alignment != 4) {
       glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
     }
     try {
       glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, this.getDataFormat(this.dataFormat), glType, data);
     } finally {
-      if(prevAlignment != alignment) {
-        glPixelStorei(GL_UNPACK_ALIGNMENT, prevAlignment);
+      if(alignment != 4) {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
       }
     }
   }
@@ -362,15 +360,14 @@ public final class GlesTexture extends Texture {
     }
     this.use();
     final int alignment = GlCommonBase.computeUnpackAlignment(w, this.dataFormat, dataType);
-    final int prevAlignment = alignment != 4 ? glGetInteger(GL_UNPACK_ALIGNMENT) : 4;
-    if(prevAlignment != alignment) {
+    if(alignment != 4) {
       glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
     }
     try {
       glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, w, h, this.getDataFormat(this.dataFormat), this.getDataType(dataType), data);
     } finally {
-      if(prevAlignment != alignment) {
-        glPixelStorei(GL_UNPACK_ALIGNMENT, prevAlignment);
+      if(alignment != 4) {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
       }
     }
   }

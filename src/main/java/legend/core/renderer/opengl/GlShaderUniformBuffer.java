@@ -6,7 +6,7 @@ import legend.core.renderer.ShaderUniformBuffer;
 import java.nio.FloatBuffer;
 
 import static legend.core.GameEngine.RENDERER;
-import static org.lwjgl.opengl.GL15C.GL_DYNAMIC_DRAW;
+import static org.lwjgl.opengl.GL15C.GL_STREAM_DRAW;
 import static org.lwjgl.opengl.GL15C.glBindBuffer;
 import static org.lwjgl.opengl.GL15C.glBufferData;
 import static org.lwjgl.opengl.GL15C.glBufferSubData;
@@ -17,12 +17,14 @@ import static org.lwjgl.opengl.GL31C.GL_UNIFORM_BUFFER;
 
 public class GlShaderUniformBuffer implements ShaderUniformBuffer {
   private final int id;
+  private final long byteSize;
 
   GlShaderUniformBuffer(final long size, final int binding) {
     this.id = glGenBuffers();
+    this.byteSize = size;
 
     glBindBuffer(GL_UNIFORM_BUFFER, this.id);
-    glBufferData(GL_UNIFORM_BUFFER, size, GL_DYNAMIC_DRAW);
+    glBufferData(GL_UNIFORM_BUFFER, size, GL_STREAM_DRAW);
     glBindBufferBase(GL_UNIFORM_BUFFER, binding, this.id);
     if(RENDERER.api() instanceof final GlCommonBase base) {
       base.setActiveUniformBuffer(this.id);
@@ -46,6 +48,10 @@ public class GlShaderUniformBuffer implements ShaderUniformBuffer {
   public void set(final long offset, final FloatBuffer buffer) {
     if(!(RENDERER.api() instanceof final GlCommonBase base) || base.markUniformBufferActive(this.id)) {
       glBindBuffer(GL_UNIFORM_BUFFER, this.id);
+    }
+    if(offset == 0L) {
+      // Orphan the buffer so back-to-back chunk uploads in large scenes never stall the GL pipeline
+      glBufferData(GL_UNIFORM_BUFFER, this.byteSize, GL_STREAM_DRAW);
     }
     glBufferSubData(GL_UNIFORM_BUFFER, offset, buffer);
   }

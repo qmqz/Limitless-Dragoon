@@ -1391,7 +1391,8 @@ public class BattleHud {
                 }
                 //LAB_800f4110
 
-              if(CONFIG.getConfig(DISPLAY_ELEMENT_ICON_CONFIG.get()) && i == 0) {
+              // Custom attack element icons next to damage numbers disabled
+              if(false && CONFIG.getConfig(DISPLAY_ELEMENT_ICON_CONFIG.get()) && i == 0) {
                 final List<ElementIcon> attackElements = this.currentAttackElements.stream().distinct().toList();
                 for(int x = 0; x < attackElements.size(); x++) {
                   this.elementTransforms.transfer.set(digit.x_0e + num.x_1c - 18 - (16 * x), digit.y_10 + num.y_20, 0);
@@ -1722,8 +1723,6 @@ public class BattleHud {
           selectedAction = this.useAction(SPELLS.get());
         } else if(PLATFORM.isActionPressed(INPUT_ACTION_BTTL_CHARACTERS.get())) {
           selectedAction = this.useAction(CHARACTERS.get());
-        } else if(PLATFORM.isActionPressed(INPUT_ACTION_BTTL_ADDITIONS.get())) {
-          selectedAction = this.useAction(ADDITIONS.get());
         }
 
         // Input for pressing X on menu bar

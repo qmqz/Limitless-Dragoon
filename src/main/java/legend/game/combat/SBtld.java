@@ -3,6 +3,7 @@ package legend.game.combat;
 import legend.core.gpu.Bpp;
 import legend.core.gte.MV;
 import legend.core.memory.Method;
+import legend.core.renderer.BufferUsage;
 import legend.core.renderer.Obj;
 import legend.core.renderer.QuadBuilder;
 import legend.core.renderer.QueuedModelStandard;
@@ -256,18 +257,6 @@ public final class SBtld {
       dissolveDisplayWidth = Math.max(1.0f, RENDERER.getNativeWidth());
     }
 
-    if(dissolveSquare == null) {
-      dissolveSquare = new QuadBuilder("Dissolve Square")
-        .bpp(Bpp.BITS_24)
-        .translucency(Translucency.HALF_B_PLUS_HALF_F)
-        .size(8.0f, 8.0f)
-        .uv(0.0f, 8.0f / 240.0f)
-        .uvSize(7.0f / dissolveDisplayWidth, -8.0f / 240.0f)
-        .build();
-
-      dissolveSquare.persistent = true;
-    }
-
     final Texture lastFrame = RENDERER.getLastFrame();
     if(lastFrame == null) {
       return;
@@ -279,9 +268,10 @@ public final class SBtld {
     if(!CONFIG.getConfig(REDUCE_MOTION_FLASHING_CONFIG.get()) && ((battleDissolveTicks & 0x1) == 0 || CONFIG.getConfig(BATTLE_TRANSITION_MODE_CONFIG.get()) == BattleTransitionMode.FAST)) {
       final float width;
       final float offset;
+      final boolean isWidescreen = CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get()) == WidescreenMode.WIDESCREEN && lastFrame.height > 0 && RENDERER.getNativeHeight() > 0;
 
       // Make sure effect fills the whole screen
-      if(CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get()) == WidescreenMode.WIDESCREEN && lastFrame.height > 0 && RENDERER.getNativeHeight() > 0) {
+      if(isWidescreen) {
         width = Math.round(lastFrame.width / ((float)lastFrame.height / RENDERER.getNativeHeight())) + 1 & ~1;
         offset = width - RENDERER.getNativeWidth();
       } else {
@@ -301,42 +291,65 @@ public final class SBtld {
         }
       }
 
-      //LAB_8001b608
-      int offsetY = 2;
+      // Batch all dissolve tiles into a single streaming mesh draw call instead of ~1,600 separate draws/frame
+      final int cols = (int)Math.ceil(width / 32.0f * 4.0f);
+      if(dissolveRowCount_800bd710 > 0 && cols > 0) {
+        final float uvSpan = Math.max(8.0f, isWidescreen ? width : dissolveDisplayWidth);
+        final float halfOffset = offset * 0.5f;
+        final float uvW = 7.0f / uvSpan;
+        final float uvH = -8.0f / 240.0f;
+        final float uvVBaseOffset = 8.0f / 240.0f;
+        final float invDisplayH = 1.0f / (float)safeDisplayHeight;
 
-      //LAB_8001b620
-      for(int row = 0; row < dissolveRowCount_800bd710; row++) {
-        int offsetX = 0;
-        final int v = safeDisplayHeight - dissolveRowCount_800bd710 * 8 + row * 8;
+        final QuadBuilder dissolveBatch = new QuadBuilder("Battle Dissolve Batch")
+          .bufferUsage(BufferUsage.STREAMING)
+          .translucency(Translucency.HALF_B_PLUS_HALF_F);
 
-        //LAB_8001b664
-        for(int col = 0; col < width / 32 * 4; col++) {
-          final int u = col * 8;
+        //LAB_8001b608
+        int offsetY = 2;
 
-          //LAB_8001b6a4
-          int jitterX = rand() % 4;
-          if((rand() & 1) != 0) {
-            jitterX = -jitterX;
+        //LAB_8001b620
+        for(int row = 0; row < dissolveRowCount_800bd710; row++) {
+          int offsetX = 0;
+          final int v = safeDisplayHeight - dissolveRowCount_800bd710 * 8 + row * 8;
+          final float v0 = (safeDisplayHeight - v) * invDisplayH + uvVBaseOffset;
+
+          //LAB_8001b664
+          for(int col = 0; col < cols; col++) {
+            final int u = col * 8;
+
+            //LAB_8001b6a4
+            int jitterX = rand() % 4;
+            if((rand() & 1) != 0) {
+              jitterX = -jitterX;
+            }
+
+            //LAB_8001b6dc
+            final int jitterY = rand() % 6;
+            final float left = offsetX + jitterX - halfOffset;
+            final float top = v + offsetY + jitterY;
+            final float u0 = Math.min(u, uvSpan - 7.0f) / uvSpan;
+
+            dissolveBatch.add()
+              .bpp(Bpp.BITS_24)
+              .pos(left, top, 24.0f)
+              .posSize(8.0f, 8.0f)
+              .uv(u0, v0)
+              .uvSize(uvW, uvH);
+
+            offsetX += 8;
           }
 
-          //LAB_8001b6dc
-          final int jitterY = rand() % 6;
-          final int left = offsetX + jitterX;
-          final int top = v + offsetY + jitterY;
-
-          //LAB_8001b734
-          //LAB_8001b868
-          dissolveTransforms.transfer.set(left - offset / 2.0f, top, 24.0f);
-          RENDERER.queueOrthoModel(dissolveSquare, dissolveTransforms, QueuedModelStandard.class)
-            .uvOffset((float)u / dissolveDisplayWidth, (safeDisplayHeight - v) / (float)safeDisplayHeight)
-            .texture(lastFrame)
-            .monochrome(dissolveDarkening_800bd700.brightnessAccumulator_08);
-
-          offsetX += 8;
+          //LAB_8001b8b8
+          offsetY += 2;
         }
 
-        //LAB_8001b8b8
-        offsetY += 2;
+        final Obj batchObj = dissolveBatch.build();
+        batchObj.delete(); // Deferred until next frame's Obj.deleteObjects()
+        dissolveTransforms.transfer.set(0.0f, 0.0f, 0.0f);
+        RENDERER.queueOrthoModel(batchObj, dissolveTransforms, QueuedModelStandard.class)
+          .texture(lastFrame)
+          .monochrome(dissolveDarkening_800bd700.brightnessAccumulator_08);
       }
 
       dissolveIterationsPerformed_800bd714++;
