@@ -119,6 +119,9 @@ public class RenderEngine {
   }
 
   public static boolean vramViewer;
+  /** @deprecated Legacy compatibility field for pre-37b8d51ae mods (0 = OpenGL, 2 = VRAM viewer). */
+  @Deprecated
+  public static int legacyMode;
 
   private final List<RenderBatch> batches = new ArrayList<>();
   private final RenderBatch mainBatch;
@@ -415,6 +418,16 @@ public class RenderEngine {
 
   public float getNativeAspectRatio() {
     return this.mainBatch.nativeAspect;
+  }
+
+  /** @deprecated Legacy compatibility method for pre-#2938 mods (such as ScreenFX and Transitions). */
+  @Deprecated
+  public legend.game.EngineState.RenderMode getRenderMode() {
+    if(currentEngineState_8004dd04 instanceof legend.game.submap.SMap
+      || currentEngineState_8004dd04 instanceof legend.game.title.Ttle) {
+      return legend.game.EngineState.RenderMode.LEGACY;
+    }
+    return legend.game.EngineState.RenderMode.PERSPECTIVE;
   }
 
   public float getWidescreenOrthoOffsetX() {

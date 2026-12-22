@@ -170,4 +170,16 @@ public abstract class EngineState<T extends EngineState<T>> {
   }
 
   public abstract GsRVIEW2 getCamera();
+
+  /**
+   * Legacy render mode enum preserved for binary compatibility with mods
+   * compiled against pre-#2938 Severed Chains releases.
+   */
+  @Deprecated
+  public enum RenderMode {
+    /** Used by submaps and title screen, pseudo-perspective using orthographic projection with H division */
+    LEGACY,
+    /** True perspective */
+    PERSPECTIVE,
+  }
 }
