@@ -17,7 +17,7 @@ if [[ -z "${JAVA_HOME:-}" || ! -x "${JAVA_HOME}/bin/java" ]]; then
   fi
 fi
 
-echo "Building Limitless Dragoon 1.0..."
+echo "Building Limitless Dragoon..."
 ./gradlew "${GRADLE_ARGS[@]}"
 
 mkdir -p build/libs/isos build/libs/mods

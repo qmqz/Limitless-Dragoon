@@ -1,6 +1,6 @@
 # Limitless Dragoon
 
-**Version 1.0**
+**Version 1.0.1**
 
 **Limitless Dragoon** is a native PC port of *The Legend of Dragoon* maintained by **qmqz**. It runs in Java without an emulator.
 
@@ -40,7 +40,7 @@ Built-in update checks point to [`qmqz/Limitless-Dragoon/releases`](https://gith
 
 ## Playing a downloaded release
 
-Extract the whole archive first. Place your disc images in `isos/` next to the launcher. On Windows, double-click `!run.bat`. On Linux, Steam Deck or macOS, run `bash './!run.sh'`. Allow the first launch to finish setting up Java 25.
+New release archives target Windows x64. Extract the whole archive, place your disc images in `isos/`, and double-click `!run.bat`. Allow the first launch to finish setting up Java 25.
 
 The game is already built. Use `!build` only if you want to recompile the included source. After a successful build, `!run` uses your local build.
 
