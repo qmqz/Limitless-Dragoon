@@ -24,10 +24,12 @@ fi
 JAVA="./jdk25/bin/java"
 
 if [[ ! -f "$JAVA" ]]; then
-  if [[ -n "${LD_PRELOAD:-}" ]]; then
-    LD_PRELOAD="${LD_PRELOAD/_32/_64}" konsole --fullscreen -e /bin/bash ./download-java
+  if ! command -v konsole > /dev/null; then
+    /bin/bash ./download-java || true
+  elif [[ -n "${LD_PRELOAD:-}" ]]; then
+    LD_PRELOAD="${LD_PRELOAD/_32/_64}" konsole --fullscreen -e /bin/bash ./download-java || true
   else
-    konsole --fullscreen -e /bin/bash ./download-java
+    konsole --fullscreen -e /bin/bash ./download-java || true
   fi
 fi
 

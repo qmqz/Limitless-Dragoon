@@ -26,19 +26,18 @@ case "$GPU_PREFERENCE" in
   1)
     # High Performance (Dedicated AMD or NVIDIA GPU)
     export DRI_PRIME=1
-    export __NV_PRIME_RENDER_OFFLOAD=1
-    export __GLX_VENDOR_LIBRARY_NAME=nvidia
+    # Only name the NVIDIA driver when it is running, otherwise AMD and Intel PCs may not start
+    if [[ -e /proc/driver/nvidia/version ]]; then
+      export __NV_PRIME_RENDER_OFFLOAD=1
+      export __GLX_VENDOR_LIBRARY_NAME=nvidia
+    fi
     ;;
   2)
     # Integrated Graphics Only
     export __NV_PRIME_RENDER_OFFLOAD=0
     unset __GLX_VENDOR_LIBRARY_NAME
 
-    # Cascade fallback string for Intel and AMD open-source stacks
-    export MESA_LOADER_DRIVER_OVERRIDE=iris:crocus
-    export MESA_LOADER_DRIVER_OVERRIDE_AMD=radeonsi
-
-    # Universal fallback layout matching standard motherboard PCI architectures
+    # The usual address of integrated graphics. Mesa picks the matching driver by itself.
     export DRI_PRIME=pci-0000_00_02_0
     ;;
   0|*)
@@ -46,8 +45,6 @@ case "$GPU_PREFERENCE" in
     unset DRI_PRIME
     unset __NV_PRIME_RENDER_OFFLOAD
     unset __GLX_VENDOR_LIBRARY_NAME
-    unset MESA_LOADER_DRIVER_OVERRIDE
-    unset MESA_LOADER_DRIVER_OVERRIDE_AMD
     ;;
 esac
 
@@ -61,7 +58,7 @@ fi
 JAVA="./jdk25/bin/java"
 
 if [[ ! -f "$JAVA" ]]; then
-  /bin/bash ./download-java
+  /bin/bash ./download-java || true
 fi
 
 if [[ ! -x "$JAVA" ]]; then
