@@ -113,16 +113,24 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.test.outputs.tag }}
-          name: "Limitless Dragoon ${{ needs.test.outputs.version }}"
-          body_path: RELEASE_NOTES.md
-          fail_on_unmatched_files: true
-          files: |
+      # The release may already exist as a hidden draft that holds the Android files. Everything is
+      # uploaded first, so players never see a release with downloads missing.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.test.outputs.tag }}
+          TITLE: Limitless Dragoon ${{ needs.test.outputs.version }}
+        run: |
+          FILES=(
             dist/Limitless_Dragoon_Windows.zip
             dist/Limitless_Dragoon_Linux.tar.gz
             dist/Limitless_Dragoon_Steam_Deck.tar.gz
             dist/Limitless_Dragoon_MacOS_M1.tar.gz
             dist/Limitless_Dragoon_MacOS_Intel.tar.gz
+          )
+          for f in "${FILES[@]}"; do test -s "$f"; done
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TITLE" --notes-file RELEASE_NOTES.md
+          fi
+          gh release upload "$TAG" "${FILES[@]}" --clobber
+          gh release edit "$TAG" --draft=false --latest --title "$TITLE" --notes-file RELEASE_NOTES.md
