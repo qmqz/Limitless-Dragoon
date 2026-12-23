@@ -338,6 +338,10 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
   /** Runs callbacks to render correct button icon effects during addition */
   @Method(0x80106050L)
   private void renderAdditionButton(final int frames, final boolean isCounter) {
+    if(!CONFIG.getConfig(CoreMod.ADDITION_BUTTON_PROMPTS_CONFIG.get())) {
+      return;
+    }
+
     final int oldZ = textZ_800bdf00;
     textZ_800bdf00 = 0;
     try {

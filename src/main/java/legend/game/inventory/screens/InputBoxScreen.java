@@ -3,7 +3,7 @@ package legend.game.inventory.screens;
 import legend.core.lang.I18nText;
 import legend.core.lang.TextComponent;
 import legend.core.platform.input.InputAction;
-import legend.game.inventory.screens.controls.Brackets;
+import legend.game.inventory.screens.controls.SelectionBar;
 import legend.game.inventory.screens.controls.Button;
 import legend.game.inventory.screens.controls.Label;
 import legend.game.inventory.screens.controls.Panel;
@@ -22,7 +22,7 @@ import static legend.game.sound.Audio.playMenuSound;
 public class InputBoxScreen extends MenuScreen {
   private final BiConsumer<MessageBoxResult, String> onResult;
 
-  private final Brackets highlight;
+  private final SelectionBar highlight;
   protected final Textbox text;
   protected final Button accept;
   protected final Button cancel;
@@ -70,10 +70,9 @@ public class InputBoxScreen extends MenuScreen {
     this.cancel.setZ(z - 1);
     this.cancel.onPressed(this::menuCancel);
 
-    this.highlight = panel.addControl(new Brackets());
+    this.highlight = panel.addControl(new SelectionBar());
     this.highlight.setPos(this.text.getX() - 4, this.text.getY() - 4);
     this.highlight.setSize(this.text.getWidth() + 8, this.text.getHeight() + 8);
-    this.highlight.setClut(0xfc29);
     this.highlight.setZ(z - 1);
     this.highlight.setVisibility(false);
 

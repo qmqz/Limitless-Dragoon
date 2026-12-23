@@ -1212,26 +1212,25 @@ public final class SEffe {
     final int x1 = x0 + 16;
     final int y1 = y0 + 70;
 
-    final int buttonHudMetricsIndex;
-    // Button arrow placement
-    if(getCurrentDragoonAdditionPressNumber(daddy, 0) != 0) {
-      renderButtonPressHudElement1(36, x1, y0 + 64, Translucency.B_PLUS_F, 128);
-      buttonHudMetricsIndex = 33;
-    } else {
-      //LAB_80107a80
-      if(getCurrentDragoonAdditionPressNumber(daddy, 2) != 0) {
-        renderButtonPressHudElement1(36, x1, y0 + 60, Translucency.B_PLUS_F, 128);
-        buttonHudMetricsIndex = 33;
+    if(CONFIG.getConfig(CoreMod.ADDITION_BUTTON_PROMPTS_CONFIG.get())) {
+      // Button arrow placement
+      final int arrowY;
+      if(getCurrentDragoonAdditionPressNumber(daddy, 0) != 0) {
+        arrowY = y0 + 64;
+      } else if(getCurrentDragoonAdditionPressNumber(daddy, 2) != 0) {
+        //LAB_80107a80
+        arrowY = y0 + 60;
       } else {
         //LAB_80107ad4
-        renderButtonPressHudElement1(36, x1, y0 + 56, Translucency.B_PLUS_F, 128);
-        buttonHudMetricsIndex = 35;
+        arrowY = y0 + 56;
       }
-    }
 
-    //LAB_80107b10
-    // Button
-    renderText(InputCodepoints.getActionName(INPUT_ACTION_BTTL_ATTACK.get()), centreScreenX_1f8003dc + 87.85f, centreScreenY_1f8003de + 8, UI_WHITE_SHADOWED);
+      renderButtonPressHudElement1(36, x1, arrowY, Translucency.B_PLUS_F, 128);
+
+      //LAB_80107b10
+      // Button
+      renderText(InputCodepoints.getActionName(INPUT_ACTION_BTTL_ATTACK.get()), centreScreenX_1f8003dc + 87.85f, centreScreenY_1f8003de + 8, UI_WHITE_SHADOWED);
+    }
 
     // Button press red glow
     if(daddy.buttonPressGlowBrightnessFactor_11 != 0) {

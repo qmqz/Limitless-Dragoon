@@ -30,6 +30,7 @@ import legend.game.inventory.ItemRegistryEvent;
 import legend.game.inventory.screens.GatherShopExtensionsEvent;
 import legend.game.modding.coremod.config.AdditionCounterAmountConfigEntry;
 import legend.game.modding.coremod.config.AdditionModeConfigEntry;
+import legend.game.modding.coremod.config.AdditionButtonPromptsConfig;
 import legend.game.modding.coremod.config.AdditionOverlayConfigEntry;
 import legend.game.modding.coremod.config.AdditionOverlaySizeConfigEntry;
 import legend.game.modding.coremod.config.AdditionTimingFeedbackConfigEntry;
@@ -248,6 +249,7 @@ public class CoreMod {
   public static final RegistryDelegate<IndicatorModeConfigEntry> INDICATOR_MODE_CONFIG = CONFIG_REGISTRAR.register("indicator_mode", IndicatorModeConfigEntry::new);
   public static final RegistryDelegate<AdditionOverlayConfigEntry> ADDITION_OVERLAY_CONFIG = CONFIG_REGISTRAR.register("addition_overlay_mode", AdditionOverlayConfigEntry::new);
   public static final RegistryDelegate<AdditionOverlaySizeConfigEntry> ADDITION_OVERLAY_SIZE_CONFIG = CONFIG_REGISTRAR.register("addition_overlay_size", AdditionOverlaySizeConfigEntry::new);
+  public static final RegistryDelegate<BoolConfigEntry> ADDITION_BUTTON_PROMPTS_CONFIG = CONFIG_REGISTRAR.register("addition_button_prompts", AdditionButtonPromptsConfig::new);
   public static final RegistryDelegate<QuickTextModeConfigEntry> QUICK_TEXT_CONFIG = CONFIG_REGISTRAR.register("quick_text", QuickTextModeConfigEntry::new);
   public static final RegistryDelegate<BoolConfigEntry> AUTO_TEXT_CONFIG = registerBoolConfig("auto_text", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.USER_INTERFACE);
   public static final RegistryDelegate<AutoTextDelayConfigEntry> AUTO_TEXT_DELAY_CONFIG = CONFIG_REGISTRAR.register("auto_text_delay", AutoTextDelayConfigEntry::new);

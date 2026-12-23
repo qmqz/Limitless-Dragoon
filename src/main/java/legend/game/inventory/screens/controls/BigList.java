@@ -36,19 +36,22 @@ public class BigList<T> extends Control {
   private boolean allowWrapY = true;
 
   private final List<Label> labels = new ArrayList<>();
-  private final Brackets highlight;
+  private final SelectionBar highlight;
 
-  private final Glyph upArrow;
-  private final Glyph downArrow;
+  private final Arrow marker;
+  private final Arrow upArrow;
+  private final Arrow downArrow;
 
   public BigList(final Function<T, TextComponent> entryToString) {
     this.entryToString = entryToString;
 
-    this.highlight = this.addControl(new Brackets());
+    this.highlight = this.addControl(new SelectionBar());
     this.highlight.setX(8);
 
-    this.upArrow = this.addControl(Glyph.blueSpinnerUp());
-    this.downArrow = this.addControl(Glyph.blueSpinnerDown());
+    this.marker = this.addControl(new Arrow(Arrow.Direction.LEFT));
+
+    this.upArrow = this.addControl(new Arrow(Arrow.Direction.UP));
+    this.downArrow = this.addControl(new Arrow(Arrow.Direction.DOWN));
   }
 
   public void addEntry(final T entry) {
@@ -154,17 +157,19 @@ public class BigList<T> extends Control {
 
     if(!this.labels.isEmpty()) {
       this.highlight.setSize(this.getWidth() - 40, ENTRY_HEIGHT);
-      this.highlight.setY(this.labels.get(this.slot).getY());
+      this.moveHighlight(this.slot);
       this.highlight.show();
+      this.marker.show();
     } else {
       this.highlight.hide();
+      this.marker.hide();
     }
 
     this.upArrow.setVisibility(this.scroll > 0);
-    this.upArrow.setPos(this.getWidth() - 20, 0);
+    this.upArrow.setCentre(this.getWidth() - 42, 3);
 
     this.downArrow.setVisibility(this.labels.size() - this.scroll > MAX_VISIBLE_ENTRIES);
-    this.downArrow.setPos(this.getWidth() - 20, this.getHeight() - 24);
+    this.downArrow.setCentre(this.getWidth() - 42, this.getHeight() - 10);
   }
 
   private void highlight(final int index) {
@@ -184,7 +189,12 @@ public class BigList<T> extends Control {
       }
     }
 
+    this.moveHighlight(index);
+  }
+
+  private void moveHighlight(final int index) {
     this.highlight.setY(this.labels.get(index).getY());
+    this.marker.setCentre(this.highlight.getX() + this.highlight.getWidth() - 10, this.highlight.getY() + ENTRY_HEIGHT / 2);
   }
 
   @Override

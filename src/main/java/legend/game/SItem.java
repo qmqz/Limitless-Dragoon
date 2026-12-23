@@ -795,6 +795,7 @@ public final class SItem {
     } else if(whichFile == 1) {
       //LAB_800fc9e4
       uiFile_800bdc3c = UiFile.fromFile(data);
+      hideHighlightBrackets(uiFile_800bdc3c.uiElements_0000());
       uiFile_800bdc3c.uiElements_0000().obj = buildUiRenderable(uiFile_800bdc3c.uiElements_0000(), "Elements");
       uiFile_800bdc3c.uiElements_0000().obj.persistent = true;
       uiFile_800bdc3c.itemIcons_c6a4().obj = buildUiRenderable(uiFile_800bdc3c.itemIcons_c6a4(), "Item Icons");
@@ -806,6 +807,22 @@ public final class SItem {
     }
 
     //LAB_800fc9fc
+  }
+
+  /** The highlights have a yellow bar with thick dark brackets around it, only keep the bar */
+  private static void hideHighlightBrackets(final UiType elements) {
+    for(final UiPart part : elements.entries_08) {
+      final RenderableMetrics14[] metrics = part.metrics_00();
+
+      for(int i = 0; i < metrics.length; i++) {
+        final RenderableMetrics14 m = metrics[i];
+
+        if(m.clut_04 == 0xfc29 && m.u_00 >= 240 && (m.v_01 == 48 || m.v_01 == 64)) {
+          // Empty rather than removed, so that the order of the rest stays the same
+          metrics[i] = new RenderableMetrics14(m.u_00, m.v_01, m.x_02, m.y_03, m.clut_04, m.tpage_06, 0, 0, m.textureWidth, m.textureHeight, m.widthScale_10, m.heightScale_12);
+        }
+      }
+    }
   }
 
   private static void menuMusicLoaded(final List<FileData> files) {

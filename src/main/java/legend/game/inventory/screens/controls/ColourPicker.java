@@ -31,7 +31,7 @@ public class ColourPicker extends Control {
   private static final int FIRST_COLOUR_CONTROL = 1;
   private static final int RANDOM_CONTROL = 4;
   private static final int RANDOM_BUTTON_WIDTH = 32;
-  private static final int COLOUR_SPINNER_ARROW_PADDING = 12;
+  private static final int COLOUR_SPINNER_ARROW_PADDING = 14;
   private static final float UI_ACTION_CONTROL_SCALE = 0.9f;
 
   private final ConfigCollection configCollection;
@@ -39,7 +39,7 @@ public class ColourPicker extends Control {
   private Font font = DEFAULT_FONT;
   private final NumberSpinner<Integer>[] colours = new NumberSpinner[3];
   private final boolean enableUiActions;
-  private final Brackets previewHighlight;
+  private final SelectionBar previewHighlight;
   private final Button randomButton;
 
   private int selectedColour;
@@ -68,7 +68,7 @@ public class ColourPicker extends Control {
     this.enableUiActions = enableUiActions;
 
     if(enableUiActions) {
-      this.previewHighlight = this.addControl(new Brackets());
+      this.previewHighlight = this.addControl(new SelectionBar());
       this.previewHighlight.hide();
 
       this.randomButton = this.addControl(new Button(new I18nText("lod_core.ui.options.colour_random")));
@@ -159,7 +159,7 @@ public class ColourPicker extends Control {
     super.setZ(z);
 
     if(this.previewHighlight != null) {
-      this.previewHighlight.setZ(z - 1);
+      this.previewHighlight.setZ(z);
     }
 
     if(this.randomButton != null) {

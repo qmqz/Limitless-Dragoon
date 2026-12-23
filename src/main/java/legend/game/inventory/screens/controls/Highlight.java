@@ -14,7 +14,6 @@ import static legend.game.SItem.initGlyph;
 
 public class Highlight extends Control {
   private final Renderable58 background;
-  private final Renderable58 brackets;
 
   public Highlight() {
     final UiPart backgroundPart = new UiPart(new RenderableMetrics14[9], 1);
@@ -22,12 +21,6 @@ public class Highlight extends Control {
 
     this.background = allocateManualRenderable(backgroundType, null);
     initGlyph(this.background, new MenuGlyph06(0, 0, 0));
-
-    final UiPart bracketsPart = new UiPart(new RenderableMetrics14[6], 1);
-    final UiType bracketsType = new UiType(new UiPart[] {bracketsPart});
-
-    this.brackets = allocateManualRenderable(bracketsType, null);
-    initGlyph(this.brackets, new MenuGlyph06(0, 0, 0));
 
     this.setSize(16, 16);
     this.ignoreInput();
@@ -37,7 +30,6 @@ public class Highlight extends Control {
   public void setZ(final int z) {
     super.setZ(z);
     this.background.z_3c = z;
-    this.brackets.z_3c = z;
   }
 
   @Override
@@ -84,24 +76,9 @@ public class Highlight extends Control {
     backgroundPart.metrics_00()[7] = new RenderableMetrics14(this.u1, this.v2, 8 + this.cw, this.getHeight() - this.ch, this.clut, this.tpage, this.getWidth() - this.cw * 2, this.ch, this.mw, this.ch);
     backgroundPart.metrics_00()[8] = new RenderableMetrics14(this.u2, this.v2, 8 + this.getWidth() - this.cw, this.getHeight() - this.ch, this.clut, this.tpage, this.cw, this.ch, this.cw, this.ch);
 
-    final UiPart bracketsPart = this.brackets.uiType_20.entries_08[0];
-    bracketsPart.metrics_00()[0] = new RenderableMetrics14(240, 64, 8, 0, 0xfc29, 0x2c, 5, 5, 5, 5);
-    bracketsPart.metrics_00()[1] = new RenderableMetrics14(251, 64, 8 + this.getWidth() - 4, 0, 0xfc29, 0x2c, 5, 5, 5, 5);
-
-    bracketsPart.metrics_00()[2] = new RenderableMetrics14(240, 69, 8, 5, 0xfc29, 0x2c, 5, this.getHeight() - 10, 5, 1);
-    bracketsPart.metrics_00()[3] = new RenderableMetrics14(251, 69, 8 + this.getWidth() - 4, 5, 0xfc29, 0x2c, 5, this.getHeight() - 10, 5, 1);
-
-    bracketsPart.metrics_00()[4] = new RenderableMetrics14(240, 71, 8, this.getHeight() - 5, 0xfc29, 0x2c, 5, 5, 5, 5);
-    bracketsPart.metrics_00()[5] = new RenderableMetrics14(251, 71, 8 + this.getWidth() - 4, this.getHeight() - 5, 0xfc29, 0x2c, 5, 5, 5, 5);
-
     if(this.background.uiType_20.obj != null) {
       this.background.uiType_20.obj.delete();
       this.background.uiType_20.obj = null;
-    }
-
-    if(this.brackets.uiType_20.obj != null) {
-      this.brackets.uiType_20.obj.delete();
-      this.brackets.uiType_20.obj = null;
     }
   }
 
@@ -112,10 +89,6 @@ public class Highlight extends Control {
     if(this.background.uiType_20.obj != null) {
       this.background.uiType_20.obj.delete();
     }
-
-    if(this.brackets.uiType_20.obj != null) {
-      this.brackets.uiType_20.obj.delete();
-    }
   }
 
   @Override
@@ -124,11 +97,6 @@ public class Highlight extends Control {
       this.background.uiType_20.obj = buildUiRenderable(this.background.uiType_20, "Highlight Background");
     }
 
-    if(this.brackets.uiType_20.obj == null) {
-      this.brackets.uiType_20.obj = buildUiRenderable(this.brackets.uiType_20, "Highlight Brackets");
-    }
-
     uploadRenderable(this.background, x, y);
-    uploadRenderable(this.brackets, x, y);
   }
 }

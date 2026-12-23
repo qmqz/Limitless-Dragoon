@@ -213,16 +213,20 @@ public class Dropdown<T> extends Control {
 
   private class DropdownScreen extends MenuScreen {
     private final Panel panel;
-    private final Brackets highlight;
+    private final SelectionBar highlight;
+    private final Arrow marker;
 
     private DropdownScreen() {
       this.panel = this.addControl(Panel.panel());
       this.panel.setZ(10);
 
-      this.highlight = this.panel.addControl(new Brackets());
+      this.highlight = this.panel.addControl(new SelectionBar());
       this.highlight.setPos(6, 8);
-      this.highlight.setZ(this.panel.getZ() - 2);
+      this.highlight.setZ(this.panel.getZ() - 1);
       this.highlight.setHeight((int)(16 * Dropdown.this.getScale()));
+
+      this.marker = this.panel.addControl(new Arrow(Arrow.Direction.LEFT));
+      this.marker.setZ(this.panel.getZ() - 1);
 
       this.panel.onMouseMove((x, y) -> {
         for(int i = 0; i < Dropdown.this.options.size(); i++) {
@@ -267,16 +271,19 @@ public class Dropdown<T> extends Control {
     private void hover(final int index) {
       if(index == -1) {
         this.highlight.hide();
+        this.marker.hide();
       } else {
         if(Dropdown.this.hoverIndex != -1 && Dropdown.this.hoverIndex != index) {
           playMenuSound(1);
         }
 
         this.highlight.show();
+        this.marker.show();
       }
 
       Dropdown.this.hoverIndex = index;
       this.highlight.setY((int)(8 + index * 16 * Dropdown.this.getScale()));
+      this.marker.setCentre(this.highlight.getX() + this.highlight.getWidth() - 7, this.highlight.getY() + this.highlight.getHeight() / 2);
     }
 
     @Override

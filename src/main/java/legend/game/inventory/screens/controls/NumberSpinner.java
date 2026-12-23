@@ -26,7 +26,7 @@ import static legend.game.sound.Audio.playMenuSound;
 public class NumberSpinner<T extends Number> extends Control {
   private final Arrow upArrow;
   private final Arrow downArrow;
-  private final Brackets highlight;
+  private final SelectionBar highlight;
   private final Label label;
   private int labelRightPadding;
 
@@ -75,7 +75,7 @@ public class NumberSpinner<T extends Number> extends Control {
     this.downArrow = this.addControl(new Arrow(Arrow.Direction.DOWN));
     this.downArrow.ignoreInput();
 
-    this.highlight = this.addControl(new Brackets());
+    this.highlight = this.addControl(new SelectionBar());
     this.highlight.setHeight(16);
     this.highlight.ignoreInput();
     this.hideHighlight();
@@ -97,7 +97,7 @@ public class NumberSpinner<T extends Number> extends Control {
     this.label.setZ(z);
     this.upArrow.setZ(z);
     this.downArrow.setZ(z);
-    this.highlight.setZ(z - 1);
+    this.highlight.setZ(z);
   }
 
   public void setFont(final Font font) {
@@ -125,6 +125,7 @@ public class NumberSpinner<T extends Number> extends Control {
 
   public void setLabelRightPadding(final int padding) {
     this.labelRightPadding = Math.max(0, padding);
+    this.updateArrowPositions();
     this.updateLabelLayout();
   }
 
@@ -157,18 +158,23 @@ public class NumberSpinner<T extends Number> extends Control {
   public void setScale(final float scale) {
     super.setScale(scale);
     this.label.setScale(scale);
-    this.upArrow.setCentre(this.getWidth() - 16, this.getHeight() / 2);
-    this.downArrow.setCentre(this.getWidth() - 7, this.getHeight() / 2 + 1);
+    this.updateArrowPositions();
     this.updateLabelLayout();
   }
 
   @Override
   protected void onResize() {
     super.onResize();
-    this.upArrow.setCentre(this.getWidth() - 16, this.getHeight() / 2);
-    this.downArrow.setCentre(this.getWidth() - 7, this.getHeight() / 2 + 1);
+    this.updateArrowPositions();
     this.highlight.setHeight(this.getHeight());
     this.updateLabelLayout();
+  }
+
+  private void updateArrowPositions() {
+    // When space was reserved next to the number, the arrows have to fit into it
+    final boolean compact = this.labelRightPadding != 0;
+    this.upArrow.setCentre(this.getWidth() - (compact ? 11 : 16), this.getHeight() / 2);
+    this.downArrow.setCentre(this.getWidth() - (compact ? 4 : 7), this.getHeight() / 2 + 1);
   }
 
   private void updateLabelLayout() {
