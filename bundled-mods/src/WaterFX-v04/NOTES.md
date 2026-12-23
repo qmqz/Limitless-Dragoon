@@ -22,4 +22,17 @@ Viewed as on / off / difference sheets with the full mod set: 210 223 230 236 69
 - Not checked: weaker graphics cards, long play sessions.
 
 ## Discs 2 to 4
-Partly checked by a helper; results not yet recorded here. Treat all as unchecked.
+Reported by a helper, not re-checked by the lead. No marks changed. Suggested fixes are untested.
+
+Problems:
+- 304: blue coral inside the mask smears and wobbles, water slightly grey. Try `amount=.11` and `- 400,830 430,760 510,760 515,800 470,860 460,905 400,900`.
+- 334: pale patches left by the big plant and at bottom right, probably mirrored wall or plants. Try `~` over them or a lower amount.
+- 673: no water effect visible at all though the mask is in the jar. Only scene seen with a negative camera pitch (-6.23); start there.
+- 308 (minor): dark pool at bottom right turns grey. Try amount about .17.
+
+Good, sheet and close crops viewed: 297 303 305 310 315 324 325 327 329 330 331 332 333 335.
+Looks good on the sheet only: 344 361 364 365 366 382 710 563 564 567 568 595 601 608 609. Look closely at the wood edges in 564 and 568. 629 barely visible.
+Not checked: 286 671 381 (still fading in, capture around tick 200), 661 and 309 (no water in view; 309 needs a positive scroll), 336 (behind a dialog box), 613 672 764 779 (captured, never viewed).
+Only the lower part was viewed: 304 305 330 331 333 334 336 382 673 710.
+Also present with the new water off: hard-edged green areas in 297, similar patches in 304 and 310, faint rectangles in 315. Probably the game's own water overlay, not confirmed.
+Good on/off pairs to show Remi: 329, 330, 332.
