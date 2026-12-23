@@ -76,7 +76,7 @@ done < <(grep -oE 'libs/[^:;" ]+\.jar' "$LAUNCHER" | sort -u)
 # Players bring their own discs. Never ship disc images, unpacked game data or saves.
 [[ "$(ls "$LIBS/isos")" == help.txt ]] || fail "isos must be empty"
 for d in files saves config jdk25; do [[ ! -e "$LIBS/$d" ]] || fail "$d must not be shipped"; done
-BAD="$(find "$LIBS" -type f \( -iname '*.iso' -o -iname '*.bin' -o -iname '*.cue' -o -iname '*.img' -o -iname '*.chd' -o -iname '*.mcr' -o -iname '*.dsav' \) -print)"
+BAD="$(find "$LIBS" -type f \( -iname '*.iso' -o -iname '*.bin' -o -iname '*.cue' -o -iname '*.img' -o -iname '*.chd' -o -iname '*.mcr' -o -iname '*.dsav' -o -iname '*.tim' \) -print)"
 [[ -z "$BAD" ]] || fail "Game data found: $BAD"
 
 rm -f "${DIST:?}/${NAME:?}"
