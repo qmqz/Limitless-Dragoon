@@ -15,19 +15,20 @@ Limitless Dragoon now runs on Android phones. It uses the disc files you make fr
 
 ## Now for Linux, Steam Deck and Mac too
 
-There is a download for each. The [README](https://github.com/qmqz/Limitless-Dragoon#playing-a-downloaded-release) explains how to start them.
+There is a download for each. The [README](https://github.com/qmqz/Limitless-Dragoon#play-on-a-computer) explains how to start them.
 
 - **Linux** has been tested in a Linux system running on a Windows PC, not on a separate Linux computer.
-- **Steam Deck** has not been tested on a real Deck.
+- **Steam Deck** has not been tested on a real Deck. Please treat it as experimental.
 - **Mac** has never been started on a real Mac. Please treat it as experimental.
 
 If you try one of these, please tell us how it went, even if everything worked.
 
-## Also fixed on PC
+## Fixed since 1.0.8
 
 - The game's old water no longer shows on top of the HD water in towns, dungeons and story scenes.
 - The HD water now has white foam and waves in almost every water scene.
 - Characters and objects no longer appear doubled in some scenes, such as the forest.
+- HD Menus now has the same lettering on computers that lack the Windows fonts, such as Linux and Mac.
 - With a widescreen picture, scrolling scenes now stop at the edge of the background.
 - The game no longer crashes when you open a campaign that has HD Menus turned off.
 - A save that needs a missing mod now names the mod. It used to say only "Invalid save".
