@@ -114,7 +114,16 @@ public final class Shots {
     private void next(SMap map) {
         if(remaining.isEmpty()) { end(); return; }
         target = remaining.remove(); ticks = 0; waits = 0;
-        map.mapTransition(target.cut, target.scene);
+        hold(map, 1000); map.mapTransition(target.cut, target.scene);
+    }
+    // The map refuses to leave during its first ticks; keep it there while pictures are taken.
+    private void hold(SMap map, int n) {
+        try { var f = SMap.class.getDeclaredField("smapTicks_800c6ae0"); f.setAccessible(true); f.setInt(map, n); } catch(ReflectiveOperationException ex) { System.out.println("SKIP hold " + ex); }
+    }
+    // The third number of a stop scrolls the view up or down, in native pixels.
+    private void scroll(SMap map) {
+        if(target.marker == 0) return;
+        try { for(String n : new String[] {"screenOffset_800cb568", "screenOffsetStart", "screenOffsetDest"}) { var f = SMap.class.getDeclaredField(n); f.setAccessible(true); ((org.joml.Vector2f)f.get(map)).y = target.marker; } } catch(ReflectiveOperationException ex) { System.out.println("SKIP scroll " + ex); }
     }
     private void end() {
         done = true;
@@ -181,21 +190,23 @@ public final class Shots {
     }
     private void shoot(String kind) throws Exception {
         if(Boolean.getBoolean("shots.perf")) measure();
-        if(Boolean.getBoolean("shots.toggle")) { if(ticks == 70) set(false); if(ticks == 90) set(true); }
+        if(Boolean.getBoolean("shots.toggle")) { if(ticks == 0) set(true); if(ticks == 70) set(false); }
         if(Boolean.getBoolean("shots.off")) for(var id : REGISTRIES.config) if(id.toString().equals("water_fx:hd_town_water"))
             CONFIG.setConfig((legend.game.saves.ConfigEntry<Boolean>)REGISTRIES.config.getEntry(id).get(), false);
         ticks++;
         for(int t : target.at) if(t == ticks) still(kind + target.cut + "-" + t + ".png");
     }
     private void field() throws Exception {
+        if(currentEngineState_8004dd04 instanceof SMap m && submapCut_80052c30 == target.cut) { hold(m, 0); scroll(m); }
         if(!(currentEngineState_8004dd04 instanceof SMap map) || map.smapLoadingStage_800cb430 != SubmapState.RENDER_SUBMAP_12) return;
         if(submapCut_80052c30 != target.cut) {
             if(++waits > 900) { System.out.println("SKIP " + target.cut + " at " + submapCut_80052c30); next(map); return; }
-            ticks = 0; map.mapTransition(target.cut, target.scene); return;
+            ticks = 0; hold(map, 1000); map.mapTransition(target.cut, target.scene); return;
         }
         lineup(map);
+        if(Boolean.getBoolean("shots.hide")) { gameState_800babc8.indicatorsDisabled_4e3 = true; map.sobjs_800c6880[0].innerStruct_00.hidden_128 = true; }
         shoot("cut");
-        if(ticks == target.at[0]) for(int i = 0; i < 20; i++) {
+        if(Boolean.getBoolean("shots.actors") && ticks == target.at[0]) for(int i = 0; i < 20; i++) {
             var s = map.sobjs_800c6880[i];
             if(s == null) continue;
             var a = s.innerStruct_00;

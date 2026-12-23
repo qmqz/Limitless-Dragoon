@@ -28,13 +28,13 @@ def one(a):
     c=d/'config.dcnf'; c.write_bytes(c.read_bytes().replace(b'lod_core:fullscreen\x01\x00\x00\x00\x01',b'lod_core:fullscreen\x01\x00\x00\x00\x00').replace(b'\x03_8K',b'\x03_4K'))
     for p in (d/'mods').glob('*.jar'): p.unlink()
     for p in (game/'mods').glob('*.jar'):
-        if not name.startswith('full') and p.name.startswith(('ArenaHD','Discs2-4NPCs','BattleActors','Disc1NPCs','Endiness','SummonFX','DonauCity')): continue
+        if "full" not in name and p.name.startswith(('ArenaHD','Discs2-4NPCs','BattleActors','Disc1NPCs','Endiness','SummonFX','DonauCity')): continue
         if p.name.startswith('WaterFX') and not name.startswith('before'): p=S/'WaterFX-v04.jar'
         shutil.copy2(p,d/'mods'/p.name) if p.parent==S else os.link(p,d/'mods'/p.name)
     shutil.copy2(S/'Shots.jar',d/'mods/Shots.jar')
     out=S/'out'/name; out.mkdir(parents=True,exist_ok=True); log=d/'run.log'
     with log.open('wb') as f:
-        try: subprocess.run([J/'java.exe',f'-Dshots.output={out}',f'-Dshots.tour={tour}','-Dshots.world=false',f'-Dshots.off={str(name.startswith("off")).lower()}',f'-Dshots.toggle={str(name.startswith("toggle")).lower()}',f'-Dshots.perf={str(name.startswith("perf")).lower()}','-Dshots.chapter=0',f'-Ddisc1.textures={game}/Disc1-4K',f'-Dlater.textures={game}/Discs2-4-4K',f'-Darena.textures={game}/ArenaHD','-Xmx3G','-Djoml.fastmath','-Djoml.sinLookup','-Djoml.useMathFma','--add-opens=java.base/java.util=ALL-UNNAMED','--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED','--enable-native-access=ALL-UNNAMED','-cp',P,'legend.game.MainWindows'],cwd=d,stdout=f,stderr=subprocess.STDOUT,env={**os.environ,'ALSOFT_DRIVERS':'null','SDL_AUDIODRIVER':'dummy'},timeout=80)
+        try: subprocess.run([J/'java.exe',f'-Dshots.output={out}',f'-Dshots.tour={tour}','-Dshots.world=false',f'-Dshots.off={str(name.startswith("off")).lower()}',f'-Dshots.toggle={str("toggle" in name).lower()}',f'-Dshots.perf={str(name.startswith("perf")).lower()}','-Dshots.chapter=0',f'-Ddisc1.textures={game}/Disc1-4K',f'-Dlater.textures={game}/Discs2-4-4K',f'-Darena.textures={game}/ArenaHD','-Xmx3G','-Djoml.fastmath','-Djoml.sinLookup','-Djoml.useMathFma','--add-opens=java.base/java.util=ALL-UNNAMED','--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED','--enable-native-access=ALL-UNNAMED','-cp',P,'legend.game.MainWindows'],cwd=d,stdout=f,stderr=subprocess.STDOUT,env={**os.environ,'ALSOFT_DRIVERS':'null','SDL_AUDIODRIVER':'dummy'},timeout=int(os.environ.get("T","60")))
         except subprocess.TimeoutExpired: print(name,'TIMEOUT')
     t=log.read_text(errors='replace').splitlines()
     print('==',name,len(t),'\n'.join(l[:260] for l in t if any(k in l for k in('SKIP','SHOTS_END','Water','Exception',' ERROR','WARN')))[:3000])

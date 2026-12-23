@@ -5,13 +5,13 @@ from PIL import Image,ImageDraw
 from scipy import ndimage as nd
 from scene import *
 def parse(path):
-    """`cut key=value...` starts a scene; `+`water `-`never `~`ground/foreground that casts no reflection `s`sky, then x,y points (0-1000)"""
+    """`cut key=value...` starts a scene; `+`water `-`never `~`ground/foreground that casts no reflection `s`sky `d`water that only moves (deep or murky, nothing to mirror), then x,y points (0-1000)"""
     M={};cur=None
     for l in open(path):
         l=l.split('#')[0].split()
         if not l: continue
         if l[0].isdigit() and l[1:] and l[1].startswith('like='): M[int(l[0])]={**M[int(l[1][5:])]}; M[int(l[0])]['opt']={**M[int(l[0])]['opt'],**dict(a.split('=') for a in l[2:])}
-        elif l[0].isdigit(): cur=M[int(l[0])]={'+':[],'-':[],'~':[],'s':[],'opt':dict(a.split('=') for a in l[1:])}
+        elif l[0].isdigit(): cur=M[int(l[0])]={'+':[],'-':[],'~':[],'s':[],'d':[],'opt':dict(a.split('=') for a in l[1:])}
         else: cur[l[0]].append([tuple(map(float,q.split(','))) for q in l[1:]])
     return M
 def draw(polys,size):
@@ -84,9 +84,13 @@ def bake(cut,m,out):
     yy,xx=np.where(w); g=24; bx=[max(0,xx.min()-g)//2*2,max(0,yy.min()-g)//2*2,min(W,xx.max()+1+g),min(H,yy.max()+1+g)]; s=np.s_[bx[1]:bx[3],bx[0]:bx[2]]
     n=np.zeros((bx[3]-bx[1],bx[2]-bx[0],3),'u1'); n[...,0]=soft[s]*255+.5; n[...,1]=np.clip(d[s]*4,0,255); Image.fromarray(n).save(f'{out}/{cut}-mask.png',optimize=True)
     # tint: the water's own hue, kept as light as the Fletz tint
-    c=a[ww].mean(0); t=c/c.mean(); t=(1+(t-1)*.45); t*=.83/t.mean()
+    qd=draw(m['d'],ww.shape[::-1]); wm=ww&~qd if (ww&~qd).any() else ww
+    c=a[wm].mean(0); t=c/c.mean(); t=(1+(t-1)*.45); t*=.83/t.mean()
     # keep the overall brightness of the painted water: only the picture in it is new
-    lum=(mir[ww]*t).mean(); g=min(1,float(o.get('gain',1.1 if m['s'] else 1.9))*c.mean()/max(lum,1e-4)); mir=mir*g
+    lum=(mir[wm]*t).mean(); g=min(1,float(o.get('gain',1.1 if m['s'] else 1.9))*c.mean()/max(lum,1e-4)); mir=mir*g
+    if m['d']: # the water's own soft colour leaves its look unchanged
+        q=nd.gaussian_filter(draw(m['d'],ww.shape[::-1]).astype('f'),6)[...,None]; n=nd.gaussian_filter(ww.astype('f'),12)+1e-4
+        own=np.stack([nd.gaussian_filter(a[...,k]*ww,12) for k in range(3)],-1)/n[...,None]; mir=mir*(1-q)+own*.66*q
     full=Image.fromarray((np.clip(mir,0,1)**(1/2.2)*255+.5).astype('u1')); k=np.array(full.size)/(W,H); wh=((bx[2]-bx[0])//2,(bx[3]-bx[1])//2)
     full.resize(wh,Image.BICUBIC,box=(bx[0]*k[0],bx[1]*k[1],bx[2]*k[0],bx[3]*k[1])).save(f'{out}/{cut}-mirror.jpg',quality=90)
     cuts=[]
