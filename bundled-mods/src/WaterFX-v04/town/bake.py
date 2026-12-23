@@ -93,7 +93,7 @@ def bake(cut,m,out):
     for i,f in enumerate(fgs(cut)):
         al=np.asarray(f.getchannel('A').resize((W,H),Image.NEAREST))
         if ((al>8)&w).sum()>60: cuts.append(i)
-    row=[cut,cut,W,H,*bx,e['h'],e['pitch'],e['w'],dark,int(night),round(float(o.get('wave',e['h']/466)),3),*(round(float(v),3) for v in t),*cuts]
+    row=[cut,cut,W,H,*bx,e['h'],e['pitch'],e['w'],dark,int(night),round(float(o.get('wave',e['h']/466)),3),*(round(float(v),3) for v in t),round(min(.8,dark*2.2),3),*cuts]
     # preview: left outline, right estimated look
     z=np.asarray(im.reduce(2)).copy(); ed=ww^nd.binary_erosion(ww,iterations=2); lit=(z/255.)**2.2
     if np.percentile(z,97)<150: z=(np.clip(z/255.,0,1)**.6*255).astype('u1')

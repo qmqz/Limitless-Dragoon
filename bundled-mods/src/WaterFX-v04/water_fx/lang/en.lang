@@ -1,3 +1,3 @@
-water_fx.name=HD Town Water
-water_fx.config.hd_town_water.label=HD town water (Fletz preview)
-water_fx.config.hd_town_water.help=Reflects the buildings, bridges and lit windows of Fletz in its canals.\nTurn it off to see the canals without reflections.
+water_fx.name=HD Water
+water_fx.config.hd_town_water.label=HD reflective water
+water_fx.config.hd_town_water.help=Lets canals, lakes and seas in towns and dungeons move and reflect what stands around them.\nTurn it off to see the water without reflections.

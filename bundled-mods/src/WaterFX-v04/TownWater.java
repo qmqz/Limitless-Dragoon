@@ -34,7 +34,7 @@ final class TownWater {
     private static final String[] VECTORS={"clutOverride","tpageOverride","uvOffset"};
     /** Plate size at half resolution, the part the maps cover, camera, look, cutouts that repeat some of the water */
     private record Area(int art,int w,int h,int left,int top,int right,int bottom,float distance,float pitch,
-        float width,float strength,float lamps,float waves,float red,float green,float blue,Set<Integer> cutouts) {}
+        float width,float strength,float lamps,float waves,float red,float green,float blue,float most,Set<Integer> cutouts) {}
 
     private final Map<Integer,Area> areas=new java.util.HashMap<>();
     private final List<Texture> loaded=new ArrayList<>();
@@ -57,10 +57,10 @@ final class TownWater {
         for(String line:text("areas.txt").lines().toList()) {
             var a=line.trim().split("\\s+");
             Set<Integer> cutouts=new java.util.HashSet<>();
-            for(int i=17;i<a.length;i++)cutouts.add(num(a[i]));
+            for(int i=18;i<a.length;i++)cutouts.add(num(a[i]));
             areas.put(num(a[0]),new Area(num(a[1]),num(a[2]),num(a[3]),num(a[4]),num(a[5]),num(a[6]),num(a[7]),
                 real(a[8]),(float)Math.toRadians(real(a[9])),real(a[10]),real(a[11]),real(a[12]),real(a[13]),
-                real(a[14]),real(a[15]),real(a[16]),cutouts));
+                real(a[14]),real(a[15]),real(a[16]),real(a[17]),cutouts));
         }
     }
 
@@ -225,7 +225,7 @@ final class TownWater {
             float w=area.w,h=area.h;
             glUniform4f(glGetUniformLocation(made,"townArea"),area.left/w,area.top/h,(area.right-area.left)/w,(area.bottom-area.top)/h);
             glUniform4f(glGetUniformLocation(made,"townView"),area.width,area.width*h/w,area.distance,area.pitch);
-            glUniform4f(glGetUniformLocation(made,"townLight"),area.strength,area.lamps,area.waves,0);
+            glUniform4f(glGetUniformLocation(made,"townLight"),area.strength,area.lamps,area.waves,area.most);
             glUniform3f(glGetUniformLocation(made,"townTint"),area.red,area.green,area.blue);
         } catch(IOException|RuntimeException ex) {
             glUseProgram(active);

@@ -1,20 +1,32 @@
-"""Build WaterFX-v04.jar: python build.py <WaterFX-v03.jar> <classpath> <javac> <plate dir with bg201/202/217/218.png> <out jar>
+"""Build WaterFX-v04.jar: python build.py <WaterFX-v03.jar> <classpath> <javac> <plate dir with bg201/202/217/218.png> <folder written by bake.py> <out jar>
 The retail overlay data comes from v03 unchanged; only the classes, options and town maps are new."""
-import subprocess,sys,zipfile
+import shutil,subprocess,sys,zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from PIL import Image
 HERE=Path(__file__).resolve().parent
-prev,cp,javac,plates,out=sys.argv[1:]
-VIEW={201:'475 23.9 day',202:'457 25.06 day 3',217:'475 23.9 night',218:'457 25.06 night 3'}
+prev,cp,javac,plates,baked,out=sys.argv[1:]
+# art, size and box come from reflect.py; then distance, pitch, native width, strength, lamps, waves, tint, strongest, cutouts
+FLETZ={201:'475 23.9 384 .15 0',202:'457 25.06 384 .15 0',217:'475 23.9 384 .29 1',218:'457 25.06 384 .29 1'}
+SAME={56:14,742:13,236:230} # cuts that show another cut's plate
+sys.path.insert(0,str(HERE/'town'))
+from waves import wave_atlas
+from scene import env
 with TemporaryDirectory() as t:
     t=Path(t); (t/'town').mkdir(); (t/'cls').mkdir()
     jobs=[subprocess.Popen([sys.executable,HERE/'town/reflect.py',plates,t/'town']),
           subprocess.Popen([javac,'-nowarn','-proc:none','-cp',cp,'-d',t/'cls',*HERE.glob('*.java')])]
     assert all([j.wait()==0 for j in jobs])
-    sys.path.insert(0,str(HERE/'town')); from waves import wave_atlas
     Image.fromarray(wave_atlas()).save(t/'town/slopes.png')
-    rows=[l.strip()+' '+VIEW[int(l.split()[0])] for l in (t/'town/areas.txt').read_text().splitlines()]
+    rows=[]
+    for l in (t/'town/areas.txt').read_text().splitlines():
+        c,rest=l.split(' ',1); c=int(c); rows.append(f"{c} {c} {rest} {FLETZ[c]} 1 .58 .84 1.08 .8"+(' 3' if c in(202,218) else ''))
+    for f in sorted(Path(baked).glob('*.row')):
+        r=f.read_text().split(); rows.append(' '.join(r))
+        for k in('mirror.jpg','mask.png'): shutil.copy(Path(baked)/f'{r[1]}-{k}',t/'town')
+        for cut in(k for k,v in SAME.items() if v==int(r[0])):
+            e=env(cut); rows.append(' '.join(map(str,[cut,*r[1:8],e['h'],e['pitch'],e['w'],*r[11:]])))
+    print(len(rows),'scenes')
     (t/'town/areas.txt').write_text('\n'.join(rows)+'\n')
     with zipfile.ZipFile(prev) as old,zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as jar:
         for n in old.namelist():
