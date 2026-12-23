@@ -9,7 +9,7 @@ uniform vec4 townLight;        // reflection strength, lit windows, wave size, s
 uniform vec3 townTint;         // colour the water lends the mirror image
 uniform float townTime;        // seconds
 uniform sampler2D townNet;     // white water: r light net, g foam lace, b soft patches
-uniform vec3 townFoam;         // strength of the net, strength of the foam at the bank, size
+uniform vec3 townFoam;         // strength of the net, foam at the bank (below 0: fade out this many pixels before it), size
 
 vec2 townFrame(vec2 uv, float frame) {
   vec2 atlas = vec2(textureSize(townSlopes, 0));
@@ -91,11 +91,13 @@ vec4 sampleTown(vec4 plain) {
     q.x *= 1.0 - 0.62 * flatness;
     vec3 one = texture(townNet, q / 170.0 + slope * 0.030 + vec2(3.0, -8.0) * townTime / 231.0).rgb;
     vec3 two = texture(townNet, turn * q / 235.0 - slope * 0.022 + vec2(-5.0, -4.0) * townTime / 231.0).rgb;
-    float shallow = townFoam.y * (1.0 - smoothstep(6.0, 60.0, shore));
+    float bank = max(townFoam.y, 0.0), fade = min(townFoam.y, 0.0);
+    float shallow = bank * (1.0 - smoothstep(6.0, 60.0, shore));
     float net = one.r * smoothstep(0.25, 0.75, two.b) + 0.6 * two.r * smoothstep(0.35, 0.8, one.b);
     // Open sea shows short bright crests instead of a net.
     float crest = smoothstep(0.62, 1.15, max(one.r, two.r) + 0.55 * (one.g + two.g) * (0.4 + 0.8 * two.b));
     net = mix(net + 0.5 * crest, crest, flatness);
+    if(fade < 0.0) net *= smoothstep(1.0, 1.0 - fade, shore);
     // White takes its light from the water and sky around it, so it stays dim at night and warm at sunset.
     vec3 body = mix(bed, mirror, 0.3 * flatness);
     float level = dot(body, vec3(0.30, 0.55, 0.15));
@@ -104,7 +106,7 @@ vec4 sampleTown(vec4 plain) {
     water += white * net * townFoam.x * (0.45 + 0.55 * shallow);
     float reach = 7.0 + 3.5 * sin(townTime * 1.142397 + 9.0 * broad.x) + 8.0 * (two.b - 0.5);
     float lace = smoothstep(0.42, 0.75, one.g + 0.5 * (1.0 - shore / max(reach, 1.0)));
-    water = mix(water, white, lace * smoothstep(reach, 0.4 * reach, shore) * townFoam.y * (1.0 - field.b));
+    water = mix(water, white, lace * smoothstep(reach, 0.4 * reach, shore) * bank * (1.0 - field.b));
   }
 
   return vec4(mix(plain.rgb, pow(clamp(water, 0.0, 1.0), vec3(1.0 / 2.2)), field.r), plain.a);

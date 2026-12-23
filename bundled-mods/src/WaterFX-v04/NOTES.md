@@ -27,7 +27,9 @@ The game draws its own moving water over the plate as one effect model per scene
 - Checked 2026-12-23: all 110 scenes with the public mods and with the full HD set, then 58 344 698 again after their last change. 107 and 108 are still black in the test. 58, 199 and 568 are darker than before, because the old water was brightening them.
 
 ## White water
-Remi liked the white in the old water. `town/foam.txt` turns on a white version drawn in the HD style: scene, strength, foam at the bank, size. Only 297 (Lidiera), 13 and 742 (Hellena) have it so far, as a trial.
+Remi liked the white in the old water. `town/foam.txt` turns on a white version drawn in the HD style: scene, strength, foam at the bank, size. All water scenes have it except 344, whose lake is far away and only partly in the mask. Caves, pools, wells and fountains are set softer than sea and rivers.
+- A foam at the bank below 0 fades the white out over that many half-plate pixels before the edge of the mask. Low cameras and scenes whose mask is cut off in straight lines (38, 364, 366, 608, 609) use it.
+- Checked in all 110 scenes with the HD set and with only the public mods. 107 and 108 stay black in the test, so they are unseen.
 - `town/foam.py` makes the one repeating picture, `town.glsl` reads it twice and only in listed scenes. Steep cameras show a net of light, low cameras show short crests.
 - Mark type `n` in marks.txt (blue in the mask) keeps bank foam away from things that stand above the water, such as ropes and raised decks.
 - On the PC the frame time with and without it differs less than between two equal runs. Not measured on a phone.
