@@ -56,3 +56,12 @@ Engine: 1.0.6 game code (identical to the 1.0.5 build apart from the version num
 - check/arm2.png, forearms-before-and-now.png: both slimmed, elbow and hand still meet standing, walking and from behind. KEEP
 - party-original-top-new-bottom-v2.png: updated lineup. KEEP
 - Arm thickness measured on all nine. Now about 15% (Dart) and 25% (Meru) thicker than battle proportions, so the joints still close. Left alone: Dart's left gauntlet (up to 38% wider), Meru's upper arms (about 40% thicker), Haschel's forearms (up to 35%), Miranda's hands (40% larger), Albert's upper arms (about half as thick). Scenes rerun, 14 of 14 finished.
+
+## Haschel's feet and every other joint (Remi's comment, 22 Dec 2026)
+- Cause: feet were centred on their full box, toes and all, so the ankle opening missed the leg. Haschel's sat about 3 units out on each side.
+- Source/joints.py measures ankle, knee, elbow and wrist on all nine.
+- check/feet.png: all nine, standing, walking, from behind. Ankles seated on the legs. KEEP
+- check/wrists.png: Lavitz, Rose, Miranda left better. KEEP. Miranda's right hand slid out of her cuff. REWORK, put back.
+- haschel-feet-before-and-now.png, party-v3-original-standing-walking.png. KEEP
+- Not changed: elbows (within what the disc or battle models show, except Kongol's, a few units off, hidden by his arm guards). Kongol's hand figures in joints.py are unreliable, his wrists look closed.
+- Scenes rerun, 14 of 14 finished.

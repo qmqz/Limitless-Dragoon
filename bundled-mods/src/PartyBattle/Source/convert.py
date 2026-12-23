@@ -66,6 +66,16 @@ def knee(parts,pose,i,j,ahead,lap):
     up=ax*max(0,lap*L-(ta.max()-tb.min()))   # only the shin gets longer
     A=A+np.outer((ta-ta.min())/L,d/2);B=B-np.outer((tb.max()-tb)/M,d/2+up)
     parts[i]=((A-pose[i][3:])@Ra,vn,vf);parts[j]=((B-pose[j][3:])@Rb,wn,wf)
+WRIST=dict(Lavitz='LR',Miranda='L',Rose='LR',Haschel='LR')
+def seat(parts,pose,i,j,foot):
+    # slide a foot or hand sideways so its opening sits on the end of the limb. Boxes with toes, cuffs or fingers are not centred on it
+    A=parts[i][0]@euler(pose[i][:3]).T+pose[i][3:];Rb=euler(pose[j][:3]);v,vn,f=parts[j];B=v@Rb.T+pose[j][3:]
+    if foot:ax=np.array([0,1.,0])      # along the floor
+    else:
+        c=A-A.mean(0);ax=np.linalg.svd(c,full_matrices=False)[2][0];ax=ax*np.sign((B.mean(0)-A.mean(0))@ax)
+    ta,tb=A@ax,B@ax;mid=lambda x:(x.min(0)+x.max(0))/2
+    d=mid(A[ta>ta.max()-.2*np.ptp(ta)])-mid(B[tb<tb.min()+.25*np.ptp(tb)]);d-=ax*(d@ax)
+    parts[j]=(v+d@Rb,vn,f);return d
 def build(n,free=.18):
     fo,fa,bo,ba=load(n);xf,xb=n in XF,n in XB
     pairs=[(s,i,j) for s,i,j in zip(SEM,FIELD[n],BATTLE[n])]
@@ -105,6 +115,9 @@ def build(n,free=.18):
         parts[i]=(g*k+off,nn2,f);info.append((s,i,j,np.round(1/k,1)))
     if n in KNEE:
         for l in'LR':knee(parts,fa[0],FIELD[n][SEM.index('th'+l)],FIELD[n][SEM.index('sh'+l)],*KNEE[n])
+    for l in'LR':
+        seat(parts,fa[0],FIELD[n][SEM.index('sh'+l)],FIELD[n][SEM.index('ft'+l)],True)
+        if l in WRIST.get(n,''):seat(parts,fa[0],FIELD[n][SEM.index('fa'+l)],FIELD[n][SEM.index('hd'+l)],False)
     for i in TAPER.get(n,[]):
         g,nn,f=parts[i];tgt=fo[i][0]
         def half(v,q):
