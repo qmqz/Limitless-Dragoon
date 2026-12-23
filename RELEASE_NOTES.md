@@ -1,4 +1,8 @@
-# Limitless Dragoon 1.0.3
+# Limitless Dragoon 1.0.4
+
+A small update to 1.0.3. The text inside dropdown bars on the options screens is now light, so it stands out from the brown bar.
+
+Everything below was new in 1.0.3 and is included here too.
 
 **Press Esc to open the options.** It now works in towns and on the world map, as well as during your turn in battle.
 
@@ -19,7 +23,6 @@ The sea on the world map now has detailed waves and reflections, and the clouds,
 - A simple arrow pointing left marks the selected row, with a small side to side movement.
 - The arrows on options screens are light brown and now bob gently up and down instead of twitching sideways. Turn on "Reduce Motion/Flashing" to keep them still.
 - Dropdown bars no longer have square corners sticking out behind their rounded ends.
-- The text inside dropdown bars is now light, so it stands out from the brown bar.
 
 ## "Diiig" is now optional
 
@@ -33,4 +36,4 @@ This release is for Windows x64. The ZIP includes ArenaHD v13, Transitions v02 a
 
 Extract `Limitless_Dragoon_Windows.zip`, place your disc images in `isos/`, and launch with `!run.bat`.
 
-[Limitless Dragoon 1.0.2 release notes](https://github.com/qmqz/Limitless-Dragoon/releases/tag/release-1.0.2)
+[Limitless Dragoon 1.0.3 release notes](https://github.com/qmqz/Limitless-Dragoon/releases/tag/release-1.0.3)
