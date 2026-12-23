@@ -192,6 +192,10 @@ public class RenderEngine {
   private float cachedBloomRadius = 4.0f;
   private boolean cachedShowTurnOrder;
 
+  private final WorldEffects worldEffects = new WorldEffects();
+  /** 2D models at least this far away are part of the world, or negative if there's no world to apply effects to */
+  private float worldDepth = -1.0f;
+
   public static final ShaderType<SimpleShaderOptions> SIMPLE_SHADER = new ShaderType<>(
     options -> loadShader("Simple", "simple", "simple", options),
     shader -> {
@@ -619,6 +623,15 @@ public class RenderEngine {
     this.crtExclusionBoundsProvider = provider;
   }
 
+  /** Booting mods clears the event bus. Without this, changed settings (CRT, widescreen, resolution, ...) are ignored from then on. */
+  public void onModsBooted() {
+    // The first boot happens before init, which does the initial registration
+    if(this.api != null) {
+      EVENTS.register(this);
+      this.configCacheValid = false;
+    }
+  }
+
   @EventListener
   public void onConfigUpdated(final ConfigUpdatedEvent event) {
     this.configCacheValid = false;
@@ -681,6 +694,10 @@ public class RenderEngine {
       allReady = false;
     }
 
+    if(!this.worldEffects.loadConfig()) {
+      allReady = false;
+    }
+
     if(legend.turnorder.TurnOrderConfigs.SHOW_TURN_ORDER.isValid()) {
       this.cachedShowTurnOrder = CONFIG.getConfig(legend.turnorder.TurnOrderConfigs.SHOW_TURN_ORDER.get());
     } else {
@@ -728,6 +745,8 @@ public class RenderEngine {
       this.depthTexture.delete();
       this.depthTexture = null;
     }
+
+    this.worldEffects.delete();
 
     ShaderManager.delete();
     Obj.deleteObjects();
@@ -805,6 +824,7 @@ public class RenderEngine {
     this.copyShader = ShaderManager.addShader(COPY_SHADER);
     final Shader<ShaderOptionsScreen> screenShader = ShaderManager.addShader(SCREEN_SHADER);
     final ShaderOptionsScreen screenShaderOptions = screenShader.makeOptions();
+    this.worldEffects.init();
     this.standardShader = ShaderManager.addShader(STANDARD_SHADER);
     this.standardShaderOptions = this.standardShader.makeOptions();
     this.tmdShader = ShaderManager.addShader(TMD_SHADER);
@@ -937,7 +957,17 @@ public class RenderEngine {
           this.battleTmdShaderOptions.battleColour(battle._800c6930.colour_00);
         }
 
-        this.renderBuffers[this.renderBufferIndex].bind();
+        final boolean applyEffects = this.worldDepth >= 0.0f && this.worldEffects.isEnabled();
+
+        if(!this.worldEffects.isEnabled()) {
+          this.worldEffects.delete();
+        }
+
+        if(applyEffects && this.frameSkipIndex == 0) {
+          this.worldEffects.begin(this.renderTextures[this.renderBufferIndex], this.depthTexture);
+        } else {
+          this.renderBuffers[this.renderBufferIndex].bind();
+        }
 
         if(this.frameSkipIndex == 0) {
           this.api.clear(true, false, false);
@@ -948,10 +978,10 @@ public class RenderEngine {
           // Render batches
           for(int i = 0; i < this.batches.size(); i++) {
             final RenderBatch batch = this.batches.get(i);
-            this.renderBatch(batch);
+            this.renderBatch(batch, false);
           }
 
-          this.renderBatch(this.mainBatch);
+          this.renderBatch(this.mainBatch, applyEffects);
 
           this.interpolator.restoreCamera(this.mainBatch, this.camera3d);
         }
@@ -1285,6 +1315,9 @@ public class RenderEngine {
     // Reset CLUT animations
     this.clutAnimationBufferIndex = 0;
 
+    // Anything that takes over the callback, like movies, doesn't have a world
+    this.worldDepth = -1.0f;
+
     // Run game callback
     this.renderCallback.run();
 
@@ -1295,7 +1328,16 @@ public class RenderEngine {
     uploadUniformRange(this.clutAnimationUniform, this.clutAnimationBuffer, this.clutAnimationBufferIndex + 4);
   }
 
-  private void renderBatch(final RenderBatch batch) {
+  /**
+   * Effects are only applied to things that are part of the world, menus and text stay sharp. This has to be set every tick, it's reset before the game runs.
+   *
+   * @param depth 2D models at least this far away are part of the world (see also {@link QueuedModel#world}), or negative if there's no world
+   */
+  public void setWorldDepth(final float depth) {
+    this.worldDepth = depth;
+  }
+
+  private void renderBatch(final RenderBatch batch, final boolean applyEffects) {
     if(batch.needsSorting) {
       this.sortPerspectivePool(batch.modelPool);
       this.sortOrthoPool(batch.orthoPool);
@@ -1307,22 +1349,44 @@ public class RenderEngine {
 
     this.api.wireframe(this.wireframeMode);
     this.setProjectionMode(batch, ProjectionMode._3D);
-    this.renderPool(batch.modelPool, true);
+    this.renderPool(batch.modelPool, true, Layer.ALL);
 
     this.api.wireframe(false);
     this.setProjectionMode(batch, ProjectionMode._2D);
-    this.renderPool(batch.orthoPool, false);
+    this.renderPool(batch.orthoPool, false, applyEffects ? Layer.WORLD : Layer.ALL);
 
     this.api.wireframe(this.wireframeMode);
     this.setProjectionMode(batch, ProjectionMode._3D);
-    this.renderPoolTranslucent(batch.modelPool);
+    this.renderPoolTranslucent(batch.modelPool, Layer.ALL);
 
     this.api.wireframe(false);
     this.setProjectionMode(batch, ProjectionMode._2D);
-    this.renderPoolTranslucent(batch.orthoPool);
+    this.renderPoolTranslucent(batch.orthoPool, applyEffects ? Layer.WORLD : Layer.ALL);
+
+    if(applyEffects) {
+      this.worldEffects.finish(this.api, this.postQuad, this.renderBuffers[this.renderBufferIndex]);
+
+      this.api.initBatch(batch);
+      this.setProjectionMode(batch, ProjectionMode._2D);
+      this.renderPool(batch.orthoPool, false, Layer.INTERFACE);
+      this.renderPoolTranslucent(batch.orthoPool, Layer.INTERFACE);
+    }
   }
 
-  private void renderPool(final QueuePool<QueuedModel<?, ?>> pool, final boolean backFaceCulling) {
+  private enum Layer {
+    ALL, WORLD, INTERFACE
+  }
+
+  private boolean isInLayer(final QueuedModel<?, ?> model, final Layer layer) {
+    if(layer == Layer.ALL) {
+      return true;
+    }
+
+    final boolean world = model.world || model.transforms.m32() + model.screenspaceOffset.z >= this.worldDepth;
+    return world == (layer == Layer.WORLD);
+  }
+
+  private void renderPool(final QueuePool<QueuedModel<?, ?>> pool, final boolean backFaceCulling, final Layer queueLayer) {
     if(pool.isEmpty()) {
       return;
     }
@@ -1345,6 +1409,11 @@ public class RenderEngine {
       }
 
       final QueuedModel<?, ?> entry = pool.get(i);
+
+      if(!this.isInLayer(entry, queueLayer)) {
+        continue;
+      }
+
       entry.useShader(modelIndex, 1);
       this.api.enableDepthTest(entry.opaqueDepthComparator);
 
@@ -1376,7 +1445,7 @@ public class RenderEngine {
     }
   }
 
-  private void renderPoolTranslucent(final QueuePool<QueuedModel<?, ?>> pool) {
+  private void renderPoolTranslucent(final QueuePool<QueuedModel<?, ?>> pool, final Layer queueLayer) {
     if(pool.isEmpty()) {
       return;
     }
@@ -1407,7 +1476,7 @@ public class RenderEngine {
 
       final QueuedModel<?, ?> entry = pool.get(i);
 
-      if(entry.hasTranslucency()) {
+      if(entry.hasTranslucency() && this.isInLayer(entry, queueLayer)) {
         entry.useShader(modelIndex, 2);
         this.api.enableDepthTest(entry.translucentDepthComparator);
         this.api.scissor(entry, this.scissorBuffer, this.scissorUniform);
@@ -1718,6 +1787,8 @@ public class RenderEngine {
   }
 
   public void updateResolution() {
+    // This is called before ConfigUpdatedEvent is posted
+    this.configCacheValid = false;
     this.onResize(this.window, this.window.getWidth(), this.window.getHeight());
   }
 

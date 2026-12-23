@@ -417,6 +417,7 @@ public class AttachedSobjEffect {
         inst.transforms.scaling(inst.size_08);
         inst.transforms.transfer.set(centreScreenX_1f8003dc + screenOffsetX - inst.x_18 + inst.sxy0_20.x, centreScreenY_1f8003de + screenOffsetY - inst.y_1c + inst.sxy0_20.y, inst.z_4c * 4.0f);
         RENDERER.queueOrthoModel(this.quadDust, inst.transforms, QueuedModelStandard.class)
+          .world()
           .interpolationKey(inst)
           .monochrome(inst.brightness_48);
         inst.tick_04++;
@@ -482,7 +483,7 @@ public class AttachedSobjEffect {
     obj.delete();
 
     this.transforms.transfer.set(centreScreenX_1f8003dc + screenOffsetX, centreScreenY_1f8003de + screenOffsetY, averageZ);
-    RENDERER.queueOrthoModel(obj, this.transforms, QueuedModelStandard.class);
+    RENDERER.queueOrthoModel(obj, this.transforms, QueuedModelStandard.class).world();
   }
 
   @Method(0x800f0440L)

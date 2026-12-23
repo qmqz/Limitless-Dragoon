@@ -2,8 +2,10 @@ package legend.game.modding.coremod.config;
 
 import legend.core.lang.I18nText;
 import legend.core.memory.types.IntRef;
+import legend.core.platform.input.ButtonInputActivation;
 import legend.core.platform.input.InputAction;
 import legend.core.platform.input.InputActivation;
+import legend.core.platform.input.InputButton;
 import legend.game.SItem;
 import legend.game.inventory.screens.KeybindsScreen;
 import legend.game.inventory.screens.controls.Button;
@@ -25,9 +27,13 @@ import java.util.Map;
 
 import static legend.core.GameEngine.REGISTRIES;
 import static legend.game.FullScreenEffects.startFadeEffect;
+import static legend.lodmod.LodMod.INPUT_ACTION_GENERAL_OPEN_OPTIONS;
 
 public class ControllerKeybindsConfigEntry extends ConfigEntry<Map<RegistryDelegate<InputAction>, List<InputActivation>>> {
   private static final Logger LOGGER = LogManager.getFormatterLogger(ControllerKeybindsConfigEntry.class);
+
+  /** Written after the bindings. Data saved before 1.0.7 ends without it. */
+  private static final int VERSION = 1;
 
   public ControllerKeybindsConfigEntry() {
     super(Map.of(), ConfigStorageLocation.CAMPAIGN, ConfigCategory.CONTROLS, ControllerKeybindsConfigEntry::serializer, ControllerKeybindsConfigEntry::deserializer);
@@ -63,6 +69,8 @@ public class ControllerKeybindsConfigEntry extends ConfigEntry<Map<RegistryDeleg
       }
     }
 
+    out.writeByte(offset, VERSION);
+
     final byte[] bytes = new byte[offset.get()];
     out.read(0, bytes, 0, offset.get());
     return bytes;
@@ -96,9 +104,39 @@ public class ControllerKeybindsConfigEntry extends ConfigEntry<Map<RegistryDeleg
         }
       }
 
+      if(offset.get() >= data.length) {
+        addOptionsButton(out);
+      }
+
       return out;
     }
 
     return Map.of();
+  }
+
+  /** Opening the options had no controller button before 1.0.7, so bindings saved back then would hide the new default */
+  private static void addOptionsButton(final Map<RegistryDelegate<InputAction>, List<InputActivation>> bindings) {
+    List<InputActivation> options = null;
+
+    for(final var entry : bindings.entrySet()) {
+      final String id = entry.getKey().getId().toString();
+      final boolean hasButton = entry.getValue().stream().anyMatch(ButtonInputActivation.class::isInstance);
+      final boolean hasSelect = entry.getValue().stream().anyMatch(activation -> activation instanceof final ButtonInputActivation button && button.button == InputButton.SELECT);
+
+      if(entry.getKey().getId().equals(INPUT_ACTION_GENERAL_OPEN_OPTIONS.getId())) {
+        if(hasButton) {
+          return;
+        }
+
+        options = entry.getValue();
+      } else if(hasSelect && (id.contains(":general_") || id.contains(":smap_") || id.contains(":wmap_"))) {
+        // The player already uses this button in towns or on the world map
+        return;
+      }
+    }
+
+    if(options != null) {
+      options.add(new ButtonInputActivation(InputButton.SELECT));
+    }
   }
 }

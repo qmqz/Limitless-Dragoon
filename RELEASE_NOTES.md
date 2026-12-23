@@ -1,33 +1,34 @@
-# Limitless Dragoon 1.0.6
+# Limitless Dragoon 1.0.7
 
-The HD Menus mod is now included in the download.
+## HD party models
 
-- Menu text is smooth, with evenly shaped letters and numbers.
-- Menu backgrounds, frames, item icons and the character portraits in the main menu are in HD.
-- The frame around the save details is drawn cleanly, without gaps or stray corners.
+Your party now appears with their detailed battle models in towns, story scenes and on the world map. This covers all nine characters. To see the original models, turn off **HD party models** on the Graphics page of the options. You can switch while playing.
 
-It's in the `mods` folder as `HDMenus-v09.jar`. Remove that file if you prefer the original menu look.
+## HD portraits on save files
 
-Everything below was new in 1.0.5 and is included here too.
+Save files now show the HD character portraits, matching the main menu. To see the original portraits, turn off **HD portraits** on the Graphics page.
 
-## Menus
+## Screen effects
 
-- The thick curved brackets are gone. The selected save, dropdown entry, number or text box now has a soft light brown bar behind it, and lists also have the left-pointing arrow from the options screens. Buttons and item lists keep their yellow bar.
-- On colour options, the arrows no longer cover the numbers.
-- The scroll arrows on the save list are now light brown, like the ones on the options screens.
+There are six new optional effects on the Post-Processing page: Glow, Richer Colours, Smooth Edges, Sharpen, Film Look and PlayStation Look. They change the game world and leave menus and text alone. All of them are off by default.
 
-## Button prompts during additions
+## Controller
 
-The button name and arrow shown during additions, such as "Space" or "Left Shift", are now hidden by default. The squares still show as before. To bring the prompts back, turn on **Addition Button Prompts** on the User Interface page of the options.
+Press Select (also called Back, View, Share, Create or -) in towns or on the world map to open the options. You can change the button under Options, Controls.
 
-## Audio
+## Fixes
 
-Music and sound effects now keep more audio ready, so short hitches are less likely to cause stuttering. If you still hear stuttering, please report it and include your log file.
+- **Retry Battle** no longer crashes, and winning a retried battle takes you back to where you were.
+- Characters you swap out during a battle keep their HP, MP, SP and status afterwards. Before, they were healed.
+- **Auto All & Counters** no longer loses the addition when an enemy counters.
+- The CRT effect works again after loading a save.
+- Changing the resolution takes effect right away.
+- Dialogue can no longer crash the game when it is the first text shown.
 
 ## Good to know
 
-This release is for Windows x64. The ZIP includes ArenaHD v13, Transitions v02, HD World Map Water v06 and HD Menus v09. If you copy your old `mods` folder over, remove any older `WorldFX` or `HDMenus` file so only one version of each is there. The engine/mod API version remains 3.0.0.
+This release is for Windows x64. The ZIP includes ArenaHD v13, Transitions v02, HD World Map Water v06, HD Menus v09 and HD Party v01. If you copy your old `mods` folder over, keep the `HDMenus-v09.jar` from this ZIP, because it has the same name as the older one. Remove any older `WorldFX` file, and don't use HD Party together with `PartyField` or `OriginalDart`. The engine/mod API version remains 3.0.0.
 
 Extract `Limitless_Dragoon_Windows.zip`, place your disc images in `isos/`, and launch with `!run.bat`.
 
-[Limitless Dragoon 1.0.5 release notes](https://github.com/qmqz/Limitless-Dragoon/releases/tag/release-1.0.5)
+[Limitless Dragoon 1.0.6 release notes](https://github.com/qmqz/Limitless-Dragoon/releases/tag/release-1.0.6)

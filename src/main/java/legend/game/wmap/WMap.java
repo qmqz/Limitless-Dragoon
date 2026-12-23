@@ -2383,6 +2383,7 @@ public class WMap extends EngineState<WMap> {
     //LAB_800d9ccc
     this.mcqTransforms.transfer.set(0.0f, -8.0f, 121);
     RENDERER.queueOrthoModel(this.mcqObj, this.mcqTransforms, QueuedModelStandard.class)
+      .world()
       .monochrome(this.mcqBrightness_800ef1a4);
 
     //LAB_800d9d10
