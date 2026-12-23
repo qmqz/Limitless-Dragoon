@@ -25,6 +25,9 @@ public final class Campaign {
   public final Path path;
   public final String name;
   public final SavedGame latestSave;
+  /** Why the newest save could not be loaded */
+  @Nullable
+  public Throwable saveError;
 
   public static Campaign load(final SaveManager manager, final Path path) {
     return new Campaign(manager, path);
@@ -135,6 +138,9 @@ public final class Campaign {
             return this.loadGame(filename);
           } catch(final InvalidSaveException e) {
             LOGGER.info("Failed to load save", e);
+            if(this.saveError == null) {
+              this.saveError = e;
+            }
             return null;
           }
         })
@@ -159,7 +165,7 @@ public final class Campaign {
           return this.loadGame(name);
         } catch(final InvalidSaveException e) {
           LOGGER.warn("Failed to load save " + filename, e);
-          return new InvalidSavedGame(this, name);
+          return new InvalidSavedGame(this, name, e);
         }
       }));
     }

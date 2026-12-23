@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Builds one release archive and checks it. Run on Linux (or WSL) with JDK 25, zip and unzip.
 #
-#   LEGACY_MODS=/path/to/jars tools/release/package.sh <windows|linux|steamdeck|macos-arm|macos-intel>
+#   ARENA_HD=/path/to/ArenaHD-v14.jar tools/release/package.sh <windows|linux|steamdeck|macos-arm|macos-intel>
 #
-# LEGACY_MODS holds the two bundled mods that are too large for the repository. They come from
-# the release-1.0 download and are listed in legacy-mods.sha256.
+# ArenaHD-v14.jar is too large for the repository. bundled-mods/src/ArenaHD-v14/build.sh makes it
+# from the ArenaHD-v13.jar in the release-1.0 download. Never ship v13, it holds original game textures.
 # Optional: VERSION_BUILD, VERSION_HASH, VERSION_CHANNEL, VERSION_TIMESTAMP.
 set -euo pipefail
 
@@ -23,8 +23,8 @@ esac
 
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
-: "${LEGACY_MODS:?Set LEGACY_MODS to the folder with the jars listed in legacy-mods.sha256}"
-(cd "$LEGACY_MODS" && sha256sum -c "$HERE/legacy-mods.sha256")
+: "${ARENA_HD:?Set ARENA_HD to ArenaHD-v14.jar}"
+[[ "$(basename "$ARENA_HD")" == ArenaHD-v14.jar && -s "$ARENA_HD" ]] || fail "ARENA_HD must be ArenaHD-v14.jar"
 
 ARGS=(build -x test "-Pos=$OS" "-Parch=$ARCH")
 if [[ "$PLATFORM" == steamdeck ]]; then ARGS+=(-Psteamdeck=true); fi
@@ -37,12 +37,12 @@ bash ./gradlew "${ARGS[@]}"
 LIBS=build/libs
 DIST=build/dist
 mkdir -p "$LIBS/isos" "$LIBS/mods" "$DIST"
-while read -r _ jar; do cp "$LEGACY_MODS/$jar" "$LIBS/mods/"; done < "$HERE/legacy-mods.sha256"
-cp bundled-mods/*.jar "$LIBS/mods/"
+cp "$ARENA_HD" bundled-mods/*.jar "$LIBS/mods/"
 echo "Place your ISOs or BINs in this folder" > "$LIBS/isos/help.txt"
 echo "Place your mods in this folder" > "$LIBS/mods/help.txt"
 
 # Check the contents before packing
+[[ "$(cd "$LIBS/mods" && echo *.jar)" == "ArenaHD-v14.jar HDMenus-v09.jar HDParty-v02.jar Transitions-v02.jar WaterFX-v05.jar WorldFX-v06.jar" ]] || fail "Unexpected mods in $LIBS/mods"
 for f in build.gradle gradle/wrapper/gradle-wrapper.jar launch.conf updater.jar gfx lang patches libs; do
   [[ -e "$LIBS/$f" ]] || fail "$f is missing"
 done

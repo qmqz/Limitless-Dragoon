@@ -62,7 +62,6 @@ import static legend.game.SItem.UI_WHITE;
 import static legend.game.Scus94491BpeSegment_800b.submapId_800bd808;
 import static legend.game.Text.renderText;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_FMV_SKIP;
-import static legend.game.modding.coremod.CoreMod.WIDESCREEN_MODE_CONFIG;
 import static legend.game.sound.Audio.sssqResetStuff;
 import static org.lwjgl.openal.AL10.AL_FORMAT_STEREO16;
 
@@ -605,11 +604,10 @@ public final class Fmv {
     isControllerInput = false;
 
     oldFps = RENDERER.window().getFpsLimit();
-    oldWidescreenMode = CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get());
+    oldWidescreenMode = PLATFORM.beginMovie();
     oldProjectionSize.set(RENDERER.getNativeWidth(), RENDERER.getNativeHeight());
     oldClearColour.set(clearRed_8007a3a8, clearGreen_800bb104, clearBlue_800babc0);
 
-    CONFIG.setConfig(WIDESCREEN_MODE_CONFIG.get(), WidescreenMode.WIDESCREEN);
     RENDERER.setProjectionSize(320, 240);
     RENDERER.api().clearColour(0.0f, 0.0f, 0.0f);
 
@@ -988,7 +986,7 @@ public final class Fmv {
 
       removeSkipListeners();
 
-      CONFIG.setConfig(WIDESCREEN_MODE_CONFIG.get(), oldWidescreenMode);
+      PLATFORM.endMovie(oldWidescreenMode);
       RENDERER.setRenderCallback(oldRenderer);
       RENDERER.window().setFpsLimit(oldFps);
       PLATFORM.setInputTickRate(oldFps);

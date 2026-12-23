@@ -83,7 +83,8 @@ class FrameInterpolator {
 
   private final Quaternionf tempRotation = new Quaternionf();
   private final Vector3f tempTranslation = new Vector3f();
-  private final Vector3f tempScale = new Vector3f();
+  private final Matrix3f tempShape = new Matrix3f();
+  private final Matrix3f tempAxes = new Matrix3f();
   private final float[] tempValues = new float[32];
 
   /** Must be called each tick that should be interpolated, before models are queued. {@code fps} is the frame rate required to do so. */
@@ -461,8 +462,9 @@ class FrameInterpolator {
 
     if(from.rigid && to.rigid && from.mirrored == to.mirrored) {
       from.rotation.slerp(to.rotation, ratio, this.tempRotation);
-      from.scale.lerp(to.scale, ratio, this.tempScale);
-      return out.translationRotateScale(this.tempTranslation, this.tempRotation, this.tempScale);
+      // Rotation times shape is exactly the original matrix. Rebuilding it from only the scale would move everything for just the frames in between.
+      this.tempShape.set(from.shape).lerp(to.shape, ratio);
+      return out.set(this.tempAxes.rotation(this.tempRotation).mul(this.tempShape)).setTranslation(this.tempTranslation);
     }
 
     // Skewed or flattened, there's no rotation to speak of
@@ -698,6 +700,8 @@ class FrameInterpolator {
     final Vector3f translation = new Vector3f();
     final Quaternionf rotation = new Quaternionf();
     final Vector3f scale = new Vector3f();
+    /** Everything but the rotation: the scale, and the slight skew that the cameras of some submaps have */
+    final Matrix3f shape = new Matrix3f();
     /** False if the matrix can't be represented as a rotation and scale */
     boolean rigid;
     boolean mirrored;
@@ -727,7 +731,8 @@ class FrameInterpolator {
       final float yz = axes.m10 * axes.m20 + axes.m11 * axes.m21 + axes.m12 * axes.m22;
 
       if(Math.abs(xy) < 0.01f && Math.abs(xz) < 0.01f && Math.abs(yz) < 0.01f) {
-        this.rotation.setFromNormalized(axes);
+        this.rotation.setFromNormalized(axes).normalize();
+        this.shape.rotation(this.rotation).transpose().mul(new Matrix3f(matrix));
         this.rigid = true;
       }
     }
@@ -737,6 +742,7 @@ class FrameInterpolator {
       this.translation.set(other.translation);
       this.rotation.set(other.rotation);
       this.scale.set(other.scale);
+      this.shape.set(other.shape);
       this.rigid = other.rigid;
       this.mirrored = other.mirrored;
     }

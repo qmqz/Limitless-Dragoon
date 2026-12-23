@@ -5,13 +5,16 @@ import legend.game.inventory.screens.controls.InvalidSaveCard;
 import legend.game.types.GameState52c;
 
 public class InvalidSavedGame extends SavedGame {
-  public InvalidSavedGame(final Campaign campaign, final String fileName) {
+  private final Throwable reason;
+
+  public InvalidSavedGame(final Campaign campaign, final String fileName, final Throwable reason) {
     super(campaign, "", fileName, fileName, null, null);
+    this.reason = reason;
   }
 
   @Override
   public Control createSaveCard() {
-    return new InvalidSaveCard();
+    return new InvalidSaveCard(this.reason);
   }
 
   @Override

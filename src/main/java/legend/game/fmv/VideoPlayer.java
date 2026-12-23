@@ -43,7 +43,6 @@ import static legend.game.Graphics.clearGreen_800bb104;
 import static legend.game.Graphics.clearRed_8007a3a8;
 import static legend.game.modding.coremod.CoreMod.FMV_VOLUME_CONFIG;
 import static legend.game.modding.coremod.CoreMod.MASTER_VOLUME_CONFIG;
-import static legend.game.modding.coremod.CoreMod.WIDESCREEN_MODE_CONFIG;
 import static org.lwjgl.openal.AL10.AL_BUFFERS_PROCESSED;
 import static org.lwjgl.openal.AL10.AL_FORMAT_MONO16;
 import static org.lwjgl.openal.AL10.AL_FORMAT_STEREO16;
@@ -176,13 +175,12 @@ public final class VideoPlayer {
         builder.magFilter(true);
       });
 
-      oldWidescreenMode = CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get());
+      oldWidescreenMode = PLATFORM.beginMovie();
       oldFps = RENDERER.window().getFpsLimit();
       oldProjectionSize.set(RENDERER.getNativeWidth(), RENDERER.getNativeHeight());
       oldClearColour.set(clearRed_8007a3a8, clearGreen_800bb104, clearBlue_800babc0);
       stateCaptured = true;
 
-      CONFIG.setConfig(WIDESCREEN_MODE_CONFIG.get(), WidescreenMode.WIDESCREEN);
       RENDERER.setProjectionSize(320, 240);
       RENDERER.api().clearColour(0.0f, 0.0f, 0.0f);
 
@@ -701,7 +699,7 @@ public final class VideoPlayer {
     }
 
     if(restoreRenderer) {
-      CONFIG.setConfig(WIDESCREEN_MODE_CONFIG.get(), oldWidescreenMode);
+      PLATFORM.endMovie(oldWidescreenMode);
       RENDERER.setRenderCallback(oldRenderer);
       RENDERER.window().setFpsLimit(oldFps);
       PLATFORM.setInputTickRate(oldFps);

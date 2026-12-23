@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (must start with release- for auto-updater)'
         required: true
-        default: 'release-1.0.8'
+        default: 'release-2.0'
       publish:
         description: 'Publish the release. Leave off to only build the downloads.'
         type: boolean
@@ -68,18 +68,19 @@ jobs:
           distribution: 'corretto'
           cache: gradle
 
-      # These two are too large for the repository, so every release takes them from 1.0.
-      - name: Fetch the large bundled mods
+      # Too large for the repository, so every release makes it from the public 1.0 download.
+      - name: Make the Arena HD mod from the one in 1.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download release-1.0 -p Limitless_Dragoon_Windows.zip -D "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP"
-          unzip -j Limitless_Dragoon_Windows.zip mods/ArenaHD-v13.jar mods/Transitions-v02.jar -d legacy-mods
+          unzip -j "$RUNNER_TEMP/Limitless_Dragoon_Windows.zip" mods/ArenaHD-v13.jar -d "$RUNNER_TEMP"
+          echo "107cfa34bf5ecb2ad574e89b10542fc8f106f0bc79ef96d1aa6632bb263593b2  $RUNNER_TEMP/ArenaHD-v13.jar" | sha256sum -c -
+          sh bundled-mods/src/ArenaHD-v14/build.sh "$RUNNER_TEMP/ArenaHD-v13.jar" "$RUNNER_TEMP/ArenaHD-v14.jar"
 
       - name: Build ${{ matrix.platform }}
         env:
-          LEGACY_MODS: ${{ runner.temp }}/legacy-mods
+          ARENA_HD: ${{ runner.temp }}/ArenaHD-v14.jar
           VERSION_BUILD: ${{ github.run_number }}
           VERSION_HASH: ${{ github.sha }}
           VERSION_CHANNEL: release

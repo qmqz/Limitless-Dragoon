@@ -355,6 +355,15 @@ public final class Unpacker {
     }
   }
 
+  /** Written last, so true only once everything has been unpacked by this version */
+  public static boolean isUnpacked() {
+    try {
+      return getUnpackVersion() == VERSION;
+    } catch(final IOException e) {
+      return false;
+    }
+  }
+
   private static int getUnpackVersion() throws IOException {
     final Path versionFile = ROOT.resolve("version");
 

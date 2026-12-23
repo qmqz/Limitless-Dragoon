@@ -6,6 +6,7 @@ import legend.core.platform.input.InputAxis;
 import legend.core.platform.input.InputButton;
 import legend.core.platform.input.InputGamepadType;
 import legend.core.platform.input.InputKey;
+import legend.core.renderer.WidescreenMode;
 import legend.game.modding.coremod.CoreMod;
 
 import java.util.ArrayList;
@@ -24,6 +25,27 @@ public abstract class PlatformManager {
   private final Action input = this.addAction(new Action(this::tickInput, 60));;
 
   public abstract void init();
+
+  /** True on the Android platform — used to hide PC-only settings. */
+  public boolean isAndroid() {
+    return false;
+  }
+
+  /** Opens the layout editor for the on-screen touch controls, on platforms that have them. */
+  public void editTouchControls() {
+
+  }
+
+  /** Movies always use widescreen mode. Returns the mode to hand back to {@link #endMovie}. */
+  public WidescreenMode beginMovie() {
+    final WidescreenMode oldMode = CONFIG.getConfig(CoreMod.WIDESCREEN_MODE_CONFIG.get());
+    CONFIG.setConfig(CoreMod.WIDESCREEN_MODE_CONFIG.get(), WidescreenMode.WIDESCREEN);
+    return oldMode;
+  }
+
+  public void endMovie(final WidescreenMode oldMode) {
+    CONFIG.setConfig(CoreMod.WIDESCREEN_MODE_CONFIG.get(), oldMode);
+  }
 
   public void destroy() {
     this.running = false;

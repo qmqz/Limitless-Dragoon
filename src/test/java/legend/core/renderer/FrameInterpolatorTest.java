@@ -133,6 +133,31 @@ class FrameInterpolatorTest {
     assertEquals(new Matrix4f().rotationY(2.5f / 3.0f).m00(), model.transforms.m00(), EPSILON);
   }
 
+  /** Some submap cameras, e.g. the forest's, are slightly skewed. Losing that made everything 3D flicker between two places. */
+  @Test
+  void skewedCameraThatDoesNotMoveIsTheSameEveryFrame() {
+    final Matrix4f view = new Matrix4f().translation(120.0f, -340.0f, 2600.0f).rotateX(0.6f).rotateY(0.9f);
+    view.m10(view.m10() + 0.003f).m21(view.m21() - 0.004f).m02(view.m02() + 0.002f);
+
+    for(int i = 0; i < 2; i++) {
+      this.beginTick();
+      this.camera.getView().set(view);
+      this.endTick();
+    }
+
+    final Vector3f expected = view.transformPosition(new Vector3f(900.0f, 50.0f, -700.0f));
+    for(int frame = 0; frame < 3; frame++) {
+      if(frame != 0) {
+        this.interpolator.nextFrame();
+      }
+
+      this.interpolator.apply(this.batch, this.camera);
+      final Vector3f actual = this.camera.getView().transformPosition(new Vector3f(900.0f, 50.0f, -700.0f));
+      assertEquals(0.0f, expected.distance(actual), 0.05f);
+      this.interpolator.restoreCamera(this.batch, this.camera);
+    }
+  }
+
   @Test
   void teleportsSnap() {
     this.tick(InterpolationMode.RIGID, 0.0f);

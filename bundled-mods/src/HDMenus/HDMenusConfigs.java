@@ -20,6 +20,7 @@ final class HDMenusConfigs {
         REGISTRAR.registryEvent(event);
     }
     static boolean hdPortraits() {
-        return CONFIG.getConfig(HD_PORTRAITS.get());
+        // A frame can still be waiting when a campaign without this mod is opened
+        return HD_PORTRAITS.isValid() && CONFIG.getConfig(HD_PORTRAITS.get());
     }
 }

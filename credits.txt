@@ -34,6 +34,10 @@ Senerio
 SafiSphaera
 @ Icon
 
+## lod_core.ui.about.ld_credits_android
+dracinn
+@ Severed Chains for Android
+
 ## lod_core.ui.about.sc_credits_thirdparty
 https://arks.itch.io/
 @ Controller button icons
