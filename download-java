@@ -1,10 +1,12 @@
 #!/bin/bash
 
-if [[ -d ./jdk25 ]]
-then
-  rm -rf ./jdk25
-fi
+# die on errors
+set -eo pipefail
 
-echo Downloading java...
-mkdir "jdk25"
-curl -s -L "https://corretto.aws/downloads/resources/25.0.0.36.2/amazon-corretto-25.0.0.36.2-@os@-@arch@.tar.gz" | tar -vxz -C jdk25 --strip-components=1
+# Unpack to a temporary folder first, so that a failed download never looks like a finished one
+rm -rf ./jdk25 ./jdk25.part
+
+echo "Downloading Java (about 220 MB)..."
+mkdir ./jdk25.part
+curl -f -L --progress-bar "https://corretto.aws/downloads/resources/25.0.0.36.2/amazon-corretto-25.0.0.36.2-@os@-@arch@.tar.gz" | tar -xz -C ./jdk25.part --strip-components=1
+mv ./jdk25.part ./jdk25
