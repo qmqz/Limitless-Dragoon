@@ -135,6 +135,12 @@ public final class Shots {
     }
     private void shoot(String kind) throws Exception {
         ticks++;
+        // shots.toggle=tick:true,tick:false switches the HD party option while the scene runs
+        for(String e : System.getProperty("shots.toggle", "").split(",")) {
+            if(e.isEmpty() || Integer.parseInt(e.split(":")[0]) != ticks) continue;
+            @SuppressWarnings("unchecked") var option = (legend.game.saves.ConfigEntry<Boolean>)(Object)REGISTRIES.config.getEntry("party_field:hd_party").get();
+            CONFIG.setConfig(option, Boolean.parseBoolean(e.split(":")[1]));
+        }
         for(int t : target.at) if(t == ticks) still(kind + target.cut + "-" + t + ".png");
     }
     private void field() throws Exception {

@@ -179,7 +179,7 @@ public final class PartyViewer {
         int i=0;
         for(var p:actor.model_00.modelParts_00) {
             var draw=p.tmd_08.getObj();
-            if(revised!=draw.getClass().getName().equals(source.name.equals("Dart")?"seraphim.dart.GlobalDart$Draw":"seraphim.party.PartyField$Draw") ||
+            if(revised!=draw.getClass().getName().equals("seraphim.party.Draw") ||
                revised && !draw.name.equals("HD "+source.name+" "+i+" material"))
                 throw new IllegalStateException("Unexpected draw "+i+" "+draw.name);
             i++;

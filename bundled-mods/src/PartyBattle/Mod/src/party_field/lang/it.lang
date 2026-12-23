@@ -1,0 +1,3 @@
+party_field.name=Gruppo HD
+party_field.config.hd_party.label=Modelli HD del gruppo
+party_field.config.hd_party.help=Mostra il gruppo con i modelli dettagliati delle battaglie nelle città, nelle scene della storia e sulla mappa del mondo.\nDisattiva per vedere i modelli originali.

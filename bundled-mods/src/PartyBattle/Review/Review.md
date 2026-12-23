@@ -32,3 +32,15 @@ This replaces the comparison above as the basis for the decision. In "vs origina
 | Dart's right hand, Meru's waist seam, Albert's cape edges | Still open from trial 1. | Rework |
 
 Earlier timeouts: a wrong entrance number sends the scene straight back out, seen on cut 12. Probably the same cause for cuts 141, 212 and 228, not confirmed.
+
+## Final mod, HDParty-v01.jar (22 Dec 2026)
+Engine: 1.0.6 game code (identical to the 1.0.5 build apart from the version number). `after` = Remi's mods, `public` = only the mods players get.
+- check/fix1.png: Meru's battle hands are closed fists that read as blocks. REWORK, open field hands used.
+- check/fix2.png (first): Kongol's mohawk white. REWORK, atlas alpha kept.
+- check/kongolhair.png: mohawk dark like the original. KEEP
+- check/sword.png: blade ran along +y, the disc's along -z. REWORK, turned and centred on the disc's fist.
+- check/sword3.png: cave cut 30, sword same place and direction as the original. KEEP
+- check/fix2.png (last): all nine, standing and walking. KEEP
+- check/toggle.png, toggleworld.png: option on, off, on in Seles and on the world map. KEEP
+- Runs: cuts 10, 12, 30, 264, 276, 466 and the world map in both setups, all finished. First Seles run with Remi's mods crashed; fixed with the released-model guard, then passed twice.
+- Cut 276 logs an exception from the test tool's own position printout, not from the game.

@@ -13,7 +13,9 @@ I=np.eye(3)
 # battle parts carried by another part because the field rig has no channel for them: battle:(parent battle part)
 CARRY=dict(Dart={9:2},Shana={5:6,9:12},Rose={7:10},Haschel={8:7,9:7},Miranda={5:6},Albert={14:13})
 # weapons are left out: Dart 14, Lavitz 3, Shana 2-4, Rose 18, Albert 3, Meru 21, Kongol 9, Miranda 2-4
-KEEP=dict(Albert=[17,18,19],Meru=[14,15,16,17,18,19])  # no battle counterpart
+KEEP=dict(Albert=[5,6,17,18,19],Dart=[6],Meru=[4,5])  # from the HD field models: Albert's hair tail, and open hands where the battle ones are fists shaped round a weapon
+EMPTY=dict(Meru=[14,15,16,17,18,19])     # the battle bow and skirt already include these ribbons and flaps
+TAPER=dict(Albert=[9,10,11,12])          # cape sections: follow the field outline so neighbours meet
 def basis(n,s,x,battle):
     if not x:return I
     if s=='torso':return T
@@ -38,9 +40,19 @@ def merged(n,bo,ba,j):
 # (scale divisor along each field axis or one number, anchor: 'pivot' keeps the joint origin, 'box' centres on the field part)
 FIT={('Meru','hips'):(15.5,'pivot'),('Meru','head'):(13.4,'pivot'),('Shana','head'):(12.8,'pivot'),
      ('Dart','uaL'):((16.5,15.1,12.9),(1,-8.5,0)),
+     ('Meru','torso'):((13.8,12.6,10),(0,-1,0)),
      ('Albert','torso'):((17.2,14.4,14),'pivot')}
 # Haschel's left limbs are authored back to front in battle
 TURN={('Haschel',s) for s in('ftL','shL','thL','uaL','faL','hdL')}
+SWORDHAND=[]
+def swordhand(bo,ba,d=14.4):
+    # channel 6 of the scenes where Dart holds his sword: battle fist, grip and blade, one scale
+    Q=L;v,nn,f=bo[6];R,t=rel(ba[0],14,6);cv,cn,cf=bo[14];a,b=len(v),len(nn)
+    Q=np.array([[1,0,0],[0,0,1],[0,-1,0]])@Q   # the field animations expect the blade across the hand, along -z
+    v=np.vstack([v,cv@R.T+t])@Q.T/d;nn=np.vstack([nn,cn@R.T])@Q.T
+    fist=read(files/'SECT/DRGN21.BIN/35/231')[6][0][:12]   # the disc's fist, without its blade
+    v=v+(fist.min(0)+fist.max(0)-v[:a].min(0)-v[:a].max(0))/2
+    return v,nn,list(f)+[([k+a for k in ids],uv,c,[k+b for k in ni],h) for ids,uv,c,ni,h in cf]
 def build(n,free=.18):
     fo,fa,bo,ba=load(n);xf,xb=n in XF,n in XB
     pairs=[(s,i,j) for s,i,j in zip(SEM,FIELD[n],BATTLE[n])]
@@ -78,9 +90,17 @@ def build(n,free=.18):
             d,anchor=FIT[n,s];k=np.ones(3)/np.array(d);off=np.zeros(3) if anchor=='pivot' else np.array(anchor,float) if anchor!='box' else (flo+fhi)/2-k*(blo+bhi)/2
         nn2=nn@Q.T/k;nn2/=np.maximum(np.linalg.norm(nn2,axis=1,keepdims=True),1e-9)
         parts[i]=(g*k+off,nn2,f);info.append((s,i,j,np.round(1/k,1)))
+    for i in TAPER.get(n,[]):
+        g,nn,f=parts[i];tgt=fo[i][0]
+        def half(v,q):
+            y=v[:,1];lo,hi=y.min(),y.max();m=(y-lo)/(hi-lo);return abs(v[(m<.35) if q==0 else (m>.65),0]).max()
+        y=g[:,1];t=(y-y.min())/(np.ptp(y));wf=half(tgt,0)*(1-t)+half(tgt,1)*t;wb=half(g,0)*(1-t)+half(g,1)*t
+        g=g.copy();g[:,0]*=wf/wb;parts[i]=(g,nn,f)
     for i,p in enumerate(parts):
-        if p is None:
+        if p is None and i in EMPTY.get(n,[]):parts[i]=(np.zeros((1,3)),np.array([[0,-1.,0]]),[]);continue
+        if p is None or i in KEEP.get(n,[]):
             assert i in KEEP.get(n,[]),(n,i)
+            if n=='Dart':SWORDHAND[:]=[swordhand(bo,ba)]
             parts[i]=(fo[i][0].copy(),fo[i][1].copy(),fo[i][2])
     return parts,info,fo,fa
 def XQ(n,i):
@@ -97,6 +117,7 @@ def fixuv(f):
     return r
 def write(n,parts):
     m=files/src[n][0];raw=bytearray(m.read_bytes()[:12]);raw=bytearray(pack('<III',12,0,0))+m.read_bytes()[m.read_bytes()[0]:m.read_bytes()[0]+12]
+    pack_into('<I',raw,20,len(parts))
     raw+=bytes(28*len(parts))
     start0=24
     for i,(vs,ns,fs) in enumerate(parts):
@@ -132,7 +153,9 @@ def atlas(n):return root/f"Expansion/Actors/packed/{crc[n.lower()+'_combat']}.pn
 if __name__=='__main__':
     out.mkdir(exist_ok=True)
     for n in src:
-        parts,info,_,_=build(n);write(n,parts)
-        shutil.copyfile(atlas(n),out/f'{n}.png')
+        parts,info,_,_=build(n);write(n,parts+(SWORDHAND if n=='Dart' else []))
+        a=np.asarray(Image.open(atlas(n)).convert('RGBA')).copy();seen=(a!=0).any(2)
+        a[...,:3][seen]=np.maximum(a[...,:3][seen],1)   # the field shader drops pure black. Alpha stays: Kongol's mohawk is a subtractive blend
+        Image.fromarray(a).save(out/f'{n}.png',optimize=True)
         print(n,'triangles',sum(len(f[0])-2 for p in parts for f in p[2]),'modes',sorted({f[4] for p in parts for f in p[2]}))
         print('  ',' '.join(f'{s}:{k}' for s,i,j,k in info))
