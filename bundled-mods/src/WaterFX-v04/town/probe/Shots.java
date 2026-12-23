@@ -157,6 +157,9 @@ public final class Shots {
     }
     private int steadied;
     private void set(boolean on) {
+        for(String n : System.getProperty("shots.effects", "").split(",")) if(!n.isEmpty()) for(var id : REGISTRIES.config) if(id.toString().equals("lod_core:" + n)) {
+            CONFIG.setConfig((legend.game.saves.ConfigEntry<Boolean>)REGISTRIES.config.getEntry(id).get(), true); System.out.println("SKIP effect on " + n);
+        }
         for(var id : REGISTRIES.config) if(id.toString().equals("water_fx:hd_town_water"))
             CONFIG.setConfig((legend.game.saves.ConfigEntry<Boolean>)REGISTRIES.config.getEntry(id).get(), on);
     }
@@ -190,7 +193,7 @@ public final class Shots {
     }
     private void shoot(String kind) throws Exception {
         if(Boolean.getBoolean("shots.perf")) measure();
-        if(Boolean.getBoolean("shots.toggle")) { if(ticks == 0) set(true); if(ticks == 70) set(false); }
+        if(Boolean.getBoolean("shots.toggle")) { if(ticks == 0) set(true); if(ticks == target.at[0] + 2) set(false); }
         if(Boolean.getBoolean("shots.off")) for(var id : REGISTRIES.config) if(id.toString().equals("water_fx:hd_town_water"))
             CONFIG.setConfig((legend.game.saves.ConfigEntry<Boolean>)REGISTRIES.config.getEntry(id).get(), false);
         ticks++;
