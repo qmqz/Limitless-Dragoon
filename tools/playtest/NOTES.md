@@ -1,19 +1,21 @@
-# 1.0.7 in-game test pass (baseline 1.0.6, paused 2026-12-22)
+# 1.0.7 in-game test pass (baseline 1.0.6, finished 2026-12-22)
 
 Play.java drives the real game in a hidden window through SDL input. build.sh and play.sh
 hold absolute paths to a temporary folder; adjust them. SdlWindow.java is a test-only copy that
 skips showing the window. Run `play.sh <scenario>`: add, addctl, trace, counter, swap, retry,
 save, pad, dragoon, audio. Each uses its own run folder, never the real saves.
+Cuts 5, 19 and 40 are walkable on a new game; many others start a cutscene.
 
-Passed: changing additions (three changes, attacks with each, battle won), countering by hand,
-swapping characters (including back into another slot), swap condition fix.
+Fixed:
+- Swapped-out characters were healed to full after battle. HP confirmed in game; MP, SP and
+  status use the same code but weren't checked separately.
+- Retry Battle crashed because the game over screen unloaded all items and monsters first.
+- Winning a retried battle returned to the game over screen instead of the field. Battles started
+  on the world map use the same code but weren't played.
+- "Auto All & Counters" lost the addition whenever an enemy countered.
 
-Failed, not fixed:
-- Retry Battle crashes. GameOver.tick stage 0 calls resetSubmapToNewGame, which calls bootMods
-  and empties the registries, so the restarted battle can't find lod:healing_potion. Likely fix:
-  when a retry is possible, do that reset only when leaving for the title screen.
-- Auto-Addition "Auto All & Counters" loses the addition whenever the enemy counters. The hit is
-  marked successful, then the combat script cancels the rest a few frames later. The script
-  probably checks the counter button itself (not confirmed).
+Passed: changing additions, countering by hand, swapping, Save Anywhere (save, load, auto save),
+simulated Xbox 360 controller (walking, menus, battle, counters, unplugging), Dragoon button prompts,
+no audio dropouts logged across field, map change, menu, battle and forced garbage collections.
 
-Written but never run: save, pad (virtual controller), dragoon (button prompts), audio.
+Not covered: a physical controller, rumble, and listening to the audio.

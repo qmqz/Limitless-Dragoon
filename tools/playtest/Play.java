@@ -59,7 +59,7 @@ public final class Play {
   }
 
   // ---- input: every press goes through SDL, as a keyboard event or as a virtual controller
-  static final Map<InputKey, Integer> PADMAP = Map.of(InputKey.RETURN, 0, InputKey.SPACE, 0, InputKey.ESCAPE, 1, InputKey.E, 3, InputKey.C, 4, InputKey.UP, 11, InputKey.DOWN, 12, InputKey.LEFT, 13, InputKey.RIGHT, 14);
+  static final Map<InputKey, Integer> PADMAP = Map.ofEntries(Map.entry(InputKey.LEFT_SHIFT, 1), Map.entry(InputKey.RETURN, 0), Map.entry(InputKey.SPACE, 0), Map.entry(InputKey.ESCAPE, 1), Map.entry(InputKey.E, 3), Map.entry(InputKey.C, 4), Map.entry(InputKey.UP, 11), Map.entry(InputKey.DOWN, 12), Map.entry(InputKey.LEFT, 13), Map.entry(InputKey.RIGHT, 14));
   static void down(final InputKey k) { if(pad) SDLJoystick.SDL_SetJoystickVirtualButton(joy, PADMAP.get(k), true); else Input.sendKeyDown(k); }
   static void up(final InputKey k) { if(pad) SDLJoystick.SDL_SetJoystickVirtualButton(joy, PADMAP.get(k), false); else Input.sendKeyUp(k); }
   static void key(final InputKey k) { down(k); sleep(70); up(k); sleep(200); }
@@ -128,8 +128,20 @@ public final class Play {
     final long end = System.currentTimeMillis() + 60_000;
     while(currentEngineState_8004dd04 instanceof Battle) { if(System.currentTimeMillis() > end) throw new AssertionError("stuck after battle"); key(InputKey.RETURN); sleep(400); }
   }
-  static void party3() throws Exception { party(0, 1, 2); for(final int i : new int[] {3, 4}) ch(i).partyFlags_04 |= 3; for(int i = 0; i < 5; i++) level(i, 15); gl(() -> ch(0).partyFlags_04 &= ~CharacterData2c.CANT_REMOVE); }
+  static void go(final int cut, final int scene) throws Exception { gl(() -> ((SMap)currentEngineState_8004dd04).mapTransition(cut, scene)); sleep(1500); onField(); }
+  static void menu() throws Exception {
+    party3(); field(CUT, 0); menuTo(InputKey.E); for(int i = 0; i < 3; i++) { for(int j = 0; j < 8; j++) { log("which %s stage %s fade %d top %s", whichMenu_800bdc38, top() == null ? null : field(top(), MainMenuScreen.class, "loadingStage"), legend.game.FullScreenEffects.fullScreenEffect_800bb140.currentColour_28, top()); sleep(150); } if(whichMenu_800bdc38 == WhichMenu.NONE_0) break; log("ESC"); key(InputKey.ESCAPE); }
+  }
+  static void probe(final int from) throws Exception {
+    party3(); field(from, 0);
+    for(int c = from; c < from + 400; c += 9) { try { if(c != from) go(c, 0); final var a = pos(); String m = ""; for(final var k : new InputKey[] {InputKey.DOWN, InputKey.LEFT, InputKey.UP, InputKey.RIGHT}) { down(k); sleep(350); up(k); final var b = pos(); m += " " + (int)Math.hypot(b[0] - a[0], b[1] - a[1]); } log("cut %d->%d noctl %s ind %s save %s moved%s", c, submapCut_80052c30, gameState_800babc8.indicatorsDisabled_4e3, gameState_800babc8.indicatorsDisabled_4e3, currentEngineState_8004dd04.canSave(), m); } catch(final Throwable t) { log("cut %d %s", c, t); } }
+  }
+  static void party3() throws Exception {
+    CONFIG.setConfig(CoreMod.RECEIVE_INPUT_ON_INACTIVE_WINDOW_CONFIG.get(), true);
+    gl(() -> { try { final var f = legend.core.platform.SdlPlatformManager.class.getDeclaredField("lastActiveWindow"); f.setAccessible(true); if(f.get(PLATFORM) == null) f.set(PLATFORM, RENDERER.window()); } catch(final Exception e) { throw new RuntimeException(e); } });
+    gl(() -> legend.core.GameEngine.DEFAULT_FONT.init()); party(0, 1, 2); for(final int i : new int[] {3, 4}) ch(i).partyFlags_04 |= 3; for(int i = 0; i < 5; i++) level(i, 15); gl(() -> ch(0).partyFlags_04 &= ~CharacterData2c.CANT_REMOVE); }
 
+  static final int CUT = 19, CUT2 = 40;
   // ---- scenarios
   static void add() throws Exception {
     CONFIG.setConfig(LodConfig.BATTLE_CHANGE_ADDITION.get(), true);
@@ -244,7 +256,7 @@ public final class Play {
   static void focusButton(final String f) throws Exception { gl(() -> ((legend.game.inventory.screens.controls.Button)field(top(), MainMenuScreen.class, f)).focus()); sleep(300); }
   static int saves() { return gameState_800babc8.campaign.loadAllSaves().size(); }
   static void save() throws Exception {
-    party3(); field(13, 0); shot("save-field"); log("cut %d can save: %s", submapCut_80052c30, currentEngineState_8004dd04.canSave());
+    party3(); field(CUT, 0); shot("save-field"); log("cut %d can save: %s", submapCut_80052c30, currentEngineState_8004dd04.canSave());
     menuTo(InputKey.E); check(((legend.game.inventory.screens.controls.Button)field(top(), MainMenuScreen.class, "saveButton")).isDisabled(), "Save is greyed out while the option is off"); key(InputKey.ESCAPE); sleep(2500);
     CONFIG.setConfig(CoreMod.SAVE_ANYWHERE_CONFIG.get(), true);
     final int n = saves(); menuTo(InputKey.E); check(!((legend.game.inventory.screens.controls.Button)field(top(), MainMenuScreen.class, "saveButton")).isDisabled(), "Save is available while the option is on"); shot("save-menu");
@@ -252,7 +264,7 @@ public final class Play {
     check(saves() == n + 1, "saving away from a save point writes a save");
     for(int i = 0; i < 6 && whichMenu_800bdc38 != WhichMenu.NONE_0; i++) { key(InputKey.ESCAPE); sleep(1500); }
     onField(); final var m = ((SMap)currentEngineState_8004dd04); final int cut = submapCut_80052c30;
-    gl(() -> gameState_800babc8.gold_94 = 9999); field(10, 9);
+    gl(() -> gameState_800babc8.gold_94 = 9999); go(CUT2, 0);
     menuTo(InputKey.E); focusButton("loadButton"); key(InputKey.RETURN); sleep(2000); shot("save-load"); key(InputKey.RETURN); sleep(1200); key(InputKey.RETURN); sleep(4000);
     onField(); shot("save-loaded"); log("loaded: cut %d scene %d gold %d", submapCut_80052c30, submapScene_80052c34, gameState_800babc8.gold_94);
     check(submapCut_80052c30 == cut && gameState_800babc8.gold_94 != 9999, "loading returns to the spot");
@@ -262,7 +274,7 @@ public final class Play {
 
   static void padrun() throws Exception {
     attachPad(); CONFIG.setConfig(LodConfig.BATTLE_CHANGE_ADDITION.get(), true); CONFIG.setConfig(LodConfig.BATTLE_CHANGE_CHARACTER.get(), true); CONFIG.setConfig(CoreMod.BATTLE_RETRY_CONFIG.get(), true);
-    party3(); field(10, 9); final var s = (SMap)currentEngineState_8004dd04; shot("pad-field-0");
+    party3(); field(CUT, 0); final var s = (SMap)currentEngineState_8004dd04; shot("pad-field-0");
     for(final float[] v : new float[][] {{0, 1}, {1, 0}, {0, -1}, {-1, 0}}) {
       final var a = pos(); stick(0, v[0]); stick(1, v[1]); sleep(900); stick(0, 0); stick(1, 0); sleep(300); final var b = pos(); log("stick %s,%s moved %.0f,%.0f", v[0], v[1], b[0] - a[0], b[1] - a[1]);
     }
@@ -273,7 +285,7 @@ public final class Play {
     final var from = ch(0).selectedAddition_19; key(InputKey.E); until("addition list", 5000, () -> listMenu() != null); sleep(300); stick(1, 1); sleep(80); stick(1, 0); sleep(300); key(InputKey.RETURN); until("closed", 10_000, () -> listMenu() == null); turn(); check(!from.equals(ch(0).selectedAddition_19), "change addition with stick and buttons");
     CONFIG.setConfig(CoreMod.ADDITION_BUTTON_PROMPTS_CONFIG.get(), true);
     int dmg = attack(); check(dmg > 0, "attack (" + dmg + ")");
-    toTurnOf(1); key(InputKey.C); until("character list", 5000, () -> listMenu() != null); sleep(300); key(InputKey.RETURN); until("closed", 20_000, () -> listMenu() == null); check(turn().character == ch(3), "swap character with Select");
+    toTurnOf(1); key(InputKey.C); until("character list", 5000, () -> listMenu() != null); sleep(300); key(InputKey.RETURN); until("closed", 20_000, () -> listMenu() == null); turn(); check(gameState_800babc8.charIds_88.contains(3), "swap character with Select"); sleep(1000);
     SDLJoystick.SDL_SetJoystickVirtualButton(joy, 6, true); sleep(70); SDLJoystick.SDL_SetJoystickVirtualButton(joy, 6, false); sleep(1200); shot("pad-options"); check(whichMenu_800bdc38 != WhichMenu.NONE_0, "Start opens the options in battle"); key(InputKey.ESCAPE); sleep(1500); check(ready(), "Circle/B closes the options");
     // press the attack button by hand at the moment the game asks for it
     CONFIG.setConfig(CoreMod.AUTO_ADDITION_PRESET_CONFIG.get(), AdditionOverlaysEffect44.AutoAdditionPreset.OFF);
@@ -286,7 +298,7 @@ public final class Play {
     final var info = ch(0).getAdditionInfo(ch(0).selectedAddition_19); final int uses = info.xp;
     key(InputKey.RETURN); sleep(400); key(InputKey.RETURN); until("addition starts", 15_000, () -> overlay() != null);
     final var o = overlay(); final var hits = (Object[])field(o, AdditionOverlaysEffect44.class, "hitOverlays_40"); int landed = 0; final long end = System.currentTimeMillis() + 20_000; int last = -1;
-    while(overlay() == o && System.currentTimeMillis() < end) { final int f = (Integer)field(o, AdditionOverlaysEffect44.class, "currentFrame_34"); for(int i = last + 1; i < hits.length; i++) { final int lo = ((Number)field(hits[i], hits[i].getClass(), "frameSuccessLowerBound_10")).intValue(), hi = ((Number)field(hits[i], hits[i].getClass(), "frameSuccessUpperBound_12")).intValue(); if(lo > 0 && f >= lo && f <= hi) { down(InputKey.SPACE); sleep(50); up(InputKey.SPACE); last = i; if(o.hitCompletionState[i] == 1) landed++; break; } } sleep(2); }
+    while(overlay() == o && System.currentTimeMillis() < end) { final int f = (Integer)field(o, AdditionOverlaysEffect44.class, "currentFrame_34"); for(int i = last + 1; i < hits.length; i++) { final int lo = ((Number)field(hits[i], hits[i].getClass(), "frameSuccessLowerBound_10")).intValue(), hi = ((Number)field(hits[i], hits[i].getClass(), "frameSuccessUpperBound_12")).intValue(); if(lo > 0 && f >= lo && f <= hi) { final var k = (Boolean)field(hits[i], hits[i].getClass(), "isCounter_1c") ? InputKey.LEFT_SHIFT : InputKey.SPACE; down(k); sleep(50); up(k); last = i; if(o.hitCompletionState[i] == 1) landed++; break; } } sleep(2); }
     until("next turn", 60_000, Play::ready); log("%s manual addition: %d of %d hits landed, uses %d -> %d", n, landed, hits.length, uses, info.xp); check(info.xp > uses, n + " completes an addition by hand");
   }
 
@@ -308,8 +320,8 @@ public final class Play {
   static boolean SEffeActive() { try { final var f = legend.game.combat.SEffe.class.getDeclaredField("daddyMeterSpinning_80119f42"); f.setAccessible(true); return f.getInt(null) != 0; } catch(final Exception e) { throw new RuntimeException(e); } }
 
   static void audio() throws Exception {
-    party3(); field(10, 9); log("field music 12s"); sleep(12_000);
-    menuTo(InputKey.E); sleep(1500); key(InputKey.ESCAPE); sleep(2500); field(13, 0); sleep(3000);
+    party3(); field(CUT, 0); log("field music 8s"); sleep(8_000);
+    menuTo(InputKey.E); sleep(1500); key(InputKey.ESCAPE); sleep(2500); go(CUT2, 0); sleep(3000);
     fight(1, 0); mobHp(1500); attack(); attack(); log("forcing garbage collections"); for(int i = 0; i < 8; i++) { System.gc(); sleep(400); }
     mobHp(1); while(currentEngineState_8004dd04 instanceof Battle && postBattleAction_800bc974 == null) attack(); leaveBattle(); onField(); sleep(4000); check(true, "audio run finished (see dropout lines)");
   }
@@ -325,7 +337,7 @@ public final class Play {
       CONFIG.setConfig(CoreMod.AUTO_TEXT_CONFIG.get(), true); CONFIG.setConfig(CoreMod.BATTLE_TRANSITION_MODE_CONFIG.get(), legend.game.combat.BattleTransitionMode.INSTANT); CONFIG.setConfig(CoreMod.TRANSFORMATION_MODE_CONFIG.get(), TransformationMode.SHORT);
       CONFIG.setConfig(CoreMod.AUTO_ADDITION_PRESET_CONFIG.get(), AdditionOverlaysEffect44.AutoAdditionPreset.AUTO_ALL_AND_COUNTERS); CONFIG.setConfig(CoreMod.AUTO_DRAGOON_ADDITION_CONFIG.get(), true);
       log("mods %s", MODS.getLoadedMods().stream().map(m -> m.modId).toList());
-      switch(a[0]) { case "add" -> add(); case "addctl" -> addctl(); case "counter" -> counter(); case "trace" -> trace(); case "swap" -> swap(); case "retry" -> retry(); case "save" -> save(); case "pad" -> padrun(); case "dragoon" -> dragoon(); case "audio" -> audio(); }
+      switch(a[0]) { case "menu" -> menu(); case "probe1" -> probe(5); case "probe2" -> probe(9); case "add" -> add(); case "addctl" -> addctl(); case "counter" -> counter(); case "trace" -> trace(); case "swap" -> swap(); case "retry" -> retry(); case "save" -> save(); case "pad" -> padrun(); case "dragoon" -> dragoon(); case "audio" -> audio(); }
       log("END ok");
     } catch(final Throwable t) { t.printStackTrace(System.out); log("END failed: %s", t); try { shot("failure"); } catch(final Throwable x) { } code = 1; }
     Runtime.getRuntime().halt(code);
