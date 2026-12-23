@@ -7,7 +7,7 @@ P=f"{S/'probe'};{S/'eng/lod-game-snapshot.jar'};{S/'eng/libs'}/*"
 def build():
     c=S/'probe'; shutil.rmtree(c,ignore_errors=True); c.mkdir(); q=S/'probesrc'; q.mkdir(exist_ok=True)
     show=lambda p:(S/'src'/p).read_text(encoding='utf-8')
-    (q/'SdlWindow.java').write_text(show('src/main/java/legend/core/platform/SdlWindow.java').replace('SDL_ShowWindow(this.window);',''),encoding='utf-8')
+    (q/'SdlWindow.java').write_text(show('src/main/java/legend/core/platform/SdlWindow.java').replace('SDL_ShowWindow(this.window);','').replace('    SDL_GL_SwapWindow(this.window);','    if(beforeSwap != null) beforeSwap.run();\n    SDL_GL_SwapWindow(this.window);').replace('public class SdlWindow extends Window {','public class SdlWindow extends Window {\n  public static Runnable beforeSwap;'),encoding='utf-8')
     g=show('src/main/java/legend/core/GameEngine.java'); assert 'Unpacker.unpack();' in g
     g=g.replace('Unpacker.unpack();','if(!Files.isRegularFile(Path.of("files/version"))) throw new UnpackerException("Missing private cache");')
     g='\n'.join(l for l in g.splitlines() if not any(t in l for t in('new ScriptPatcher(','DISCORD.init();','DISCORD.destroy();')))
@@ -34,7 +34,7 @@ def one(a):
     shutil.copy2(S/'Shots.jar',d/'mods/Shots.jar')
     out=S/'out'/name; out.mkdir(parents=True,exist_ok=True); log=d/'run.log'
     with log.open('wb') as f:
-        try: subprocess.run([J/'java.exe',f'-Dshots.output={out}',f'-Dshots.tour={tour}','-Dshots.world=false',f'-Dshots.off={str(name.startswith("off")).lower()}',f'-Dshots.toggle={str(name.startswith("toggle")).lower()}','-Dshots.chapter=0',f'-Ddisc1.textures={game}/Disc1-4K',f'-Dlater.textures={game}/Discs2-4-4K',f'-Darena.textures={game}/ArenaHD','-Xmx3G','-Djoml.fastmath','-Djoml.sinLookup','-Djoml.useMathFma','--add-opens=java.base/java.util=ALL-UNNAMED','--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED','--enable-native-access=ALL-UNNAMED','-cp',P,'legend.game.MainWindows'],cwd=d,stdout=f,stderr=subprocess.STDOUT,env={**os.environ,'ALSOFT_DRIVERS':'null','SDL_AUDIODRIVER':'dummy'},timeout=80)
+        try: subprocess.run([J/'java.exe',f'-Dshots.output={out}',f'-Dshots.tour={tour}','-Dshots.world=false',f'-Dshots.off={str(name.startswith("off")).lower()}',f'-Dshots.toggle={str(name.startswith("toggle")).lower()}',f'-Dshots.perf={str(name.startswith("perf")).lower()}','-Dshots.chapter=0',f'-Ddisc1.textures={game}/Disc1-4K',f'-Dlater.textures={game}/Discs2-4-4K',f'-Darena.textures={game}/ArenaHD','-Xmx3G','-Djoml.fastmath','-Djoml.sinLookup','-Djoml.useMathFma','--add-opens=java.base/java.util=ALL-UNNAMED','--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED','--enable-native-access=ALL-UNNAMED','-cp',P,'legend.game.MainWindows'],cwd=d,stdout=f,stderr=subprocess.STDOUT,env={**os.environ,'ALSOFT_DRIVERS':'null','SDL_AUDIODRIVER':'dummy'},timeout=80)
         except subprocess.TimeoutExpired: print(name,'TIMEOUT')
     t=log.read_text(errors='replace').splitlines()
     print('==',name,len(t),'\n'.join(l[:260] for l in t if any(k in l for k in('SKIP','SHOTS_END','Water','Exception',' ERROR','WARN')))[:3000])

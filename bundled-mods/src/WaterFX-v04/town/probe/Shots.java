@@ -151,7 +151,36 @@ public final class Shots {
         for(var id : REGISTRIES.config) if(id.toString().equals("water_fx:hd_town_water"))
             CONFIG.setConfig((legend.game.saves.ConfigEntry<Boolean>)REGISTRIES.config.getEntry(id).get(), on);
     }
+    // GPU time of whole frames, switching the water on and off every 40 ticks.
+    private final java.util.List<Long> on = new java.util.ArrayList<>(), off = new java.util.ArrayList<>();
+    private final ArrayDeque<int[]> queries = new ArrayDeque<>();
+    private boolean timing;
+    private void stopTiming() {
+        if(timing) org.lwjgl.opengl.GL33.glEndQuery(org.lwjgl.opengl.GL33.GL_TIME_ELAPSED);
+        timing = false;
+    }
+    private void measure() {
+        // Stop before the buffer swap, so waiting for the screen isn't counted.
+        legend.core.platform.SdlWindow.beforeSwap = this::stopTiming;
+        stopTiming();
+        while(!queries.isEmpty() && org.lwjgl.opengl.GL33.glGetQueryObjecti(queries.peek()[0], org.lwjgl.opengl.GL33.GL_QUERY_RESULT_AVAILABLE) != 0) {
+            var q = queries.remove(); long t = org.lwjgl.opengl.GL33.glGetQueryObjecti64(q[0], org.lwjgl.opengl.GL33.GL_QUERY_RESULT);
+            if(q[1] >= 0) (q[1] == 1 ? on : off).add(t); org.lwjgl.opengl.GL33.glDeleteQueries(q[0]);
+        }
+        int part = ticks / 40, in = ticks % 40;
+        if(in == 0) set(part % 2 == 0);
+        if(ticks >= target.at[0] - 1) {
+            var rt = Runtime.getRuntime();
+            for(var l : java.util.List.of(on, off)) { java.util.Collections.sort(l);
+                if(!l.isEmpty()) System.out.printf("Water GPU cut %d %s n=%d median=%.3fms p95=%.3fms heap=%dMB%n", target.cut, l == on ? "on" : "off", l.size(), l.get(l.size() / 2) / 1e6, l.get(l.size() * 95 / 100) / 1e6, (rt.totalMemory() - rt.freeMemory()) >> 20); l.clear(); }
+            return;
+        }
+        int id = org.lwjgl.opengl.GL33.glGenQueries();
+        org.lwjgl.opengl.GL33.glBeginQuery(org.lwjgl.opengl.GL33.GL_TIME_ELAPSED, id); timing = true;
+        queries.add(new int[] {id, in < 8 ? -1 : part % 2 == 0 ? 1 : 0});
+    }
     private void shoot(String kind) throws Exception {
+        if(Boolean.getBoolean("shots.perf")) measure();
         if(Boolean.getBoolean("shots.toggle")) { if(ticks == 70) set(false); if(ticks == 90) set(true); }
         if(Boolean.getBoolean("shots.off")) for(var id : REGISTRIES.config) if(id.toString().equals("water_fx:hd_town_water"))
             CONFIG.setConfig((legend.game.saves.ConfigEntry<Boolean>)REGISTRIES.config.getEntry(id).get(), false);
