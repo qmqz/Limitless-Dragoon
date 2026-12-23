@@ -26,14 +26,15 @@ import static org.lwjgl.opengl.GL11C.glGetInteger;
 import static org.lwjgl.opengl.GL20C.*;
 import static org.lwjgl.opengl.GL31C.*;
 
-/** Reflections on the painted canals. The plate is drawn with one extra step in its fragment stage;
+/** Reflections on painted water. The plate is drawn with one extra step in its fragment stage;
  *  the plate and cutout textures, depth and drawing order stay exactly as the game made them. */
 final class TownWater {
     private static final Logger LOG=LogManager.getLogger(TownWater.class);
     private static final String[] FLOATS={"modelIndex","discardTranslucency","translucency","alpha","useTextureAlpha"};
     private static final String[] VECTORS={"clutOverride","tpageOverride","uvOffset"};
-    /** Plate size at half resolution, the part the maps cover, cutouts that repeat some of the water */
-    private record Area(int w,int h,int left,int top,int right,int bottom,float distance,float pitch,boolean night,Set<Integer> cutouts) {}
+    /** Plate size at half resolution, the part the maps cover, camera, look, cutouts that repeat some of the water */
+    private record Area(int art,int w,int h,int left,int top,int right,int bottom,float distance,float pitch,
+        float width,float strength,float lamps,float waves,float red,float green,float blue,Set<Integer> cutouts) {}
 
     private final Map<Integer,Area> areas=new java.util.HashMap<>();
     private final List<Texture> loaded=new ArrayList<>();
@@ -56,13 +57,15 @@ final class TownWater {
         for(String line:text("areas.txt").lines().toList()) {
             var a=line.trim().split("\\s+");
             Set<Integer> cutouts=new java.util.HashSet<>();
-            for(int i=10;i<a.length;i++)cutouts.add(Integer.parseInt(a[i]));
-            areas.put(Integer.parseInt(a[0]),new Area(num(a[1]),num(a[2]),num(a[3]),num(a[4]),num(a[5]),num(a[6]),
-                Float.parseFloat(a[7]),(float)Math.toRadians(Float.parseFloat(a[8])),a[9].equals("night"),cutouts));
+            for(int i=17;i<a.length;i++)cutouts.add(num(a[i]));
+            areas.put(num(a[0]),new Area(num(a[1]),num(a[2]),num(a[3]),num(a[4]),num(a[5]),num(a[6]),num(a[7]),
+                real(a[8]),(float)Math.toRadians(real(a[9])),real(a[10]),real(a[11]),real(a[12]),real(a[13]),
+                real(a[14]),real(a[15]),real(a[16]),cutouts));
         }
     }
 
     private static int num(String s){return Integer.parseInt(s);}
+    private static float real(String s){return Float.parseFloat(s);}
 
     private static VarHandle field(Class<?> c,String name,Class<?> t)throws ReflectiveOperationException {
         return MethodHandles.privateLookupIn(c,MethodHandles.lookup()).findVarHandle(c,name,t);
@@ -95,8 +98,8 @@ final class TownWater {
         if(!(ShaderManager.getShader(RenderEngine.STANDARD_SHADER) instanceof GlShader<?>)) {failed=true;return;}
         try {
             if(mirror==null) {
-                mirror=image(cut+"-mirror.jpg");
-                mask=image(cut+"-mask.png");
+                mirror=image(area.art+"-mirror.jpg");
+                mask=image(area.art+"-mask.png");
                 slopes=image("slopes.png");
             }
         } catch(IOException|RuntimeException ex) {
@@ -221,8 +224,9 @@ final class TownWater {
             for(int i=0;i<units.length;i++)glUniform1i(glGetUniformLocation(made,units[i]),i);
             float w=area.w,h=area.h;
             glUniform4f(glGetUniformLocation(made,"townArea"),area.left/w,area.top/h,(area.right-area.left)/w,(area.bottom-area.top)/h);
-            glUniform4f(glGetUniformLocation(made,"townView"),384,384*h/w,area.distance,area.pitch);
-            glUniform4f(glGetUniformLocation(made,"townLight"),area.night?.29f:.15f,area.night?1:0,0,0);
+            glUniform4f(glGetUniformLocation(made,"townView"),area.width,area.width*h/w,area.distance,area.pitch);
+            glUniform4f(glGetUniformLocation(made,"townLight"),area.strength,area.lamps,area.waves,0);
+            glUniform3f(glGetUniformLocation(made,"townTint"),area.red,area.green,area.blue);
         } catch(IOException|RuntimeException ex) {
             glUseProgram(active);
             glDeleteProgram(made);
