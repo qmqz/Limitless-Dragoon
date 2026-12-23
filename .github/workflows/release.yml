@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (must start with release- for auto-updater)'
         required: true
-        default: 'release-1.0.6'
+        default: 'release-1.0.7'
 
 permissions:
   contents: write
@@ -47,7 +47,7 @@ jobs:
           ./gradlew test -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
 
       - name: Carry forward the bundled mods from 1.0
-        if: steps.meta.outputs.tag == 'release-1.0' || steps.meta.outputs.tag == 'release-1.0.1' || steps.meta.outputs.tag == 'release-1.0.2' || steps.meta.outputs.tag == 'release-1.0.3' || steps.meta.outputs.tag == 'release-1.0.4' || steps.meta.outputs.tag == 'release-1.0.5' || steps.meta.outputs.tag == 'release-1.0.6'
+        if: steps.meta.outputs.tag == 'release-1.0' || steps.meta.outputs.tag == 'release-1.0.1' || steps.meta.outputs.tag == 'release-1.0.2' || steps.meta.outputs.tag == 'release-1.0.3' || steps.meta.outputs.tag == 'release-1.0.4' || steps.meta.outputs.tag == 'release-1.0.5' || steps.meta.outputs.tag == 'release-1.0.6' || steps.meta.outputs.tag == 'release-1.0.7'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
