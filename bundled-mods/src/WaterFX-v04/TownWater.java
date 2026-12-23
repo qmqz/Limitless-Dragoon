@@ -117,6 +117,7 @@ final class TownWater {
         if(plate==null)return;
         if((Obj)plateObj.get(map) instanceof MeshObj o&&!(o instanceof Surface))plateObj.set(map,new Surface(o));
         var pieces=(EnvironmentRenderingMetrics24[])metrics.get(map);
+        if(plate.width<1000)return; // original art hides filler colours behind its cutouts, so those stay as they are
         for(var piece:pieces) {
             if(piece!=null&&piece.obj instanceof MeshObj o&&!(o instanceof Surface)&&cutout(o.name))piece.obj=new Surface(o);
         }

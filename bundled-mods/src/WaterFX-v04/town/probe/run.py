@@ -27,7 +27,10 @@ def one(a):
     s=d/'config.conf'; s.write_text(s.read_text().replace('window_width=960','window_width=1280'))
     c=d/'config.dcnf'; c.write_bytes(c.read_bytes().replace(b'lod_core:fullscreen\x01\x00\x00\x00\x01',b'lod_core:fullscreen\x01\x00\x00\x00\x00').replace(b'\x03_8K',b'\x03_4K'))
     for p in (d/'mods').glob('*.jar'): p.unlink()
-    for p in (game/'mods').glob('*.jar'):
+    if 'pub' in name:
+        L=[game/'mods/ArenaHD-v13.jar',game/'mods/Transitions-v02.jar']+[game/'bundled-mods'/n for n in('WorldFX-v06.jar','HDMenus-v09.jar','HDParty-v01.jar')]+([S/'WaterFX-v04.jar'] if 'wet' in name else [])
+        for p in L: shutil.copy2(p,d/'mods'/p.name)
+    for p in ([] if 'pub' in name else (game/'mods').glob('*.jar')):
         if "full" not in name and p.name.startswith(('ArenaHD','Discs2-4NPCs','BattleActors','Disc1NPCs','Endiness','SummonFX','DonauCity')): continue
         if p.name.startswith('WaterFX') and not name.startswith('before'): p=S/'WaterFX-v04.jar'
         shutil.copy2(p,d/'mods'/p.name) if p.parent==S else os.link(p,d/'mods'/p.name)

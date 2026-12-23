@@ -54,8 +54,14 @@ vec4 sampleTown(vec4 plain) {
   vec2 pull = vec2(0.006, 0.004) * smoothstep(3.0, 26.0, shore);
   float cycle = townTime / 5.0, f0 = fract(cycle), f1 = fract(cycle + 0.5);
   vec2 lens = slope * vec2(0.010, 0.007) * open;
-  vec3 bed = mix(texture(townPlate, vertUv + lens + pull * (f0 - 0.5)).rgb,
-                 texture(townPlate, vertUv + lens + pull * (f1 - 0.5)).rgb, abs(2.0 * f0 - 1.0));
+  vec3 bed0 = texture(townPlate, vertUv + lens + pull * (f0 - 0.5)).rgb;
+  vec3 bed1 = texture(townPlate, vertUv + lens + pull * (f1 - 0.5)).rgb;
+  if(textureSize(townPlate, 0).x < 1000) {
+    // The original art has filler colours behind its cutouts: never carry those into the water.
+    if(distance(bed0, plain.rgb) > 0.35) bed0 = plain.rgb;
+    if(distance(bed1, plain.rgb) > 0.35) bed1 = plain.rgb;
+  }
+  vec3 bed = mix(bed0, bed1, abs(2.0 * f0 - 1.0));
   bed = townLinear(bed);
 
   vec3 eye = normalize(vec3(-ray.x, ray.y, -ray.z));
