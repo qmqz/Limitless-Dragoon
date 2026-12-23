@@ -70,3 +70,9 @@ gradle-app.setting
 *.cue
 *.img
 *.chd
+
+# Android
+local.properties
+/android/build/
+/android/.cxx/
+!/android/src/**/*.bin

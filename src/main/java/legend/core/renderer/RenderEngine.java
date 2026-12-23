@@ -359,6 +359,10 @@ public class RenderEngine {
   private long lastFrame;
   private double vsyncCount;
   private final long[] frameTimes = new long[60];
+  /** Recent frame times in nanoseconds, for the Android performance overlay */
+  private final long[] frameTimeHistory = new long[120];
+  private int frameTimeHistoryIndex;
+  private int frameTimeHistoryCount;
   private int fpsIndex;
   private float currentFps;
 
@@ -516,6 +520,17 @@ public class RenderEngine {
 
   public float getCurrentFps() {
     return this.currentFps;
+  }
+
+  /** Copies the most recent frame times (nanoseconds) into dst, oldest first, and returns how many were written */
+  public int copyFrameTimes(final long[] dst) {
+    final int count = Math.min(dst.length, this.frameTimeHistoryCount);
+    int src = Math.floorMod(this.frameTimeHistoryIndex - count, this.frameTimeHistory.length);
+    for(int i = 0; i < count; i++) {
+      dst[i] = this.frameTimeHistory[src];
+      src = (src + 1) % this.frameTimeHistory.length;
+    }
+    return count;
   }
 
   public Runnable setRenderCallback(final Runnable renderCallback) {
@@ -1098,6 +1113,10 @@ public class RenderEngine {
         this.vsyncCount += 60.0d * Config.getGameSpeedMultiplier() / Math.max(1, this.window.getFpsLimit());
 
         final int fpsLimit = Math.max(1, RENDERER.window().getFpsLimit() / Config.getGameSpeedMultiplier());
+        this.frameTimeHistory[this.frameTimeHistoryIndex] = frameTime;
+        this.frameTimeHistoryIndex = (this.frameTimeHistoryIndex + 1) % this.frameTimeHistory.length;
+        this.frameTimeHistoryCount = Math.min(this.frameTimeHistoryCount + 1, this.frameTimeHistory.length);
+
         final int sampleCount = Math.min(fpsLimit, this.frameTimes.length);
         this.frameTimes[this.fpsIndex % this.frameTimes.length] = frameTime;
         this.fpsIndex = (this.fpsIndex + 1) % sampleCount;

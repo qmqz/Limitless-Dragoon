@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (must start with release- for auto-updater)'
         required: true
-        default: 'release-1.0.8'
+        default: 'release-2.0'
 
 permissions:
   contents: write
@@ -46,24 +46,20 @@ jobs:
           chmod +x gradlew
           ./gradlew test -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
 
-      - name: Carry forward the bundled mods from 1.0
-        if: steps.meta.outputs.tag == 'release-1.0' || steps.meta.outputs.tag == 'release-1.0.1' || steps.meta.outputs.tag == 'release-1.0.2' || steps.meta.outputs.tag == 'release-1.0.3' || steps.meta.outputs.tag == 'release-1.0.4' || steps.meta.outputs.tag == 'release-1.0.5' || steps.meta.outputs.tag == 'release-1.0.6' || steps.meta.outputs.tag == 'release-1.0.7' || steps.meta.outputs.tag == 'release-1.0.8'
+      - name: Make the Arena HD mod from the one in 1.0
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download release-1.0 -p Limitless_Dragoon_Windows.zip -D "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP"
-          unzip -j Limitless_Dragoon_Windows.zip mods/ArenaHD-v13.jar mods/Transitions-v02.jar -d bundled-mods
-          cd bundled-mods
-          echo '107cfa34bf5ecb2ad574e89b10542fc8f106f0bc79ef96d1aa6632bb263593b2  ArenaHD-v13.jar' | sha256sum -c -
-          echo '46a8185a4eab6e36c3b76483ab4ff534a00da15c245961833d91462b1a2e1ea3  Transitions-v02.jar' | sha256sum -c -
+          unzip -j "$RUNNER_TEMP/Limitless_Dragoon_Windows.zip" mods/ArenaHD-v13.jar -d "$RUNNER_TEMP"
+          echo "107cfa34bf5ecb2ad574e89b10542fc8f106f0bc79ef96d1aa6632bb263593b2  $RUNNER_TEMP/ArenaHD-v13.jar" | sha256sum -c -
+          sh bundled-mods/src/ArenaHD-v14/build.sh "$RUNNER_TEMP/ArenaHD-v13.jar" "$RUNNER_TEMP/ArenaHD-v14.jar"
 
       - name: Build Windows x64 archive
         run: |
           ./gradlew build -x test -Pos=windows -Parch=x86_64 -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
           mkdir -p build/libs/isos build/libs/mods build/dist
-          if [ -d "$RUNNER_TEMP/bundled-mods" ]; then cp "$RUNNER_TEMP"/bundled-mods/*.jar build/libs/mods/; fi
-          cp bundled-mods/WorldFX-v06.jar bundled-mods/HDMenus-v09.jar bundled-mods/HDParty-v01.jar bundled-mods/WaterFX-v04.jar build/libs/mods/
+          cp "$RUNNER_TEMP/ArenaHD-v14.jar" bundled-mods/*.jar build/libs/mods/
           test -s build/libs/gradle/wrapper/gradle-wrapper.jar && test -s build/libs/build.gradle
           echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
           echo "Place your mods in this folder" > build/libs/mods/help.txt

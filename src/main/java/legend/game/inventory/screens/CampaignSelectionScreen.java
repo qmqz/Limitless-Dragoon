@@ -71,7 +71,7 @@ public class CampaignSelectionScreen extends MenuScreen {
       }
 
       if(campaign != null) {
-        this.saveCard = this.addControl(campaign.latestSave != null ? campaign.latestSave.createSaveCard() : new InvalidSaveCard());
+        this.saveCard = this.addControl(campaign.latestSave != null ? campaign.latestSave.createSaveCard() : new InvalidSaveCard(campaign.saveError));
         this.saveCard.alwaysReceiveInput();
         this.saveCard.setPos(16, 160);
       }

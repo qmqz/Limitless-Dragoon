@@ -1789,12 +1789,25 @@ public class RetailSubmap extends Submap {
     }
 
     //LAB_800e8030
-    if(out.x < this._800cb574) {
+    // A widescreen view is wider than the retail one, so it has to stop sooner to stay inside
+    // the background. Backgrounds narrower than the view are centred. Retail-width ones don't scroll.
+    float minX = this._800cb574;
+    float maxX = this._800cb570;
+    if(maxX > 0) {
+      final float extra = Math.max(0.0f, RENDERER.getWidescreenOrthoOffsetX());
+      minX += extra;
+      maxX -= extra;
+      if(minX > maxX) {
+        minX = maxX = (minX + maxX) / 2.0f;
+      }
+    }
+
+    if(out.x < minX) {
       //LAB_800e807c
-      out.x = this._800cb574;
+      out.x = minX;
     } else {
       //LAB_800e8070
-      out.x = Math.min(this._800cb570, out.x);
+      out.x = Math.min(maxX, out.x);
     }
 
     //LAB_800e8080

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The main config, plus http:// to this device for testing the HD art
+     download through adb reverse. -->
+<network-security-config>
+  <domain-config>
+    <domain includeSubdomains="false">sc-crash-relay.dracinn.workers.dev</domain>
+    <trust-anchors>
+      <certificates src="system" />
+      <certificates src="@raw/isrg_root_x1" />
+      <certificates src="@raw/isrg_root_x2" />
+    </trust-anchors>
+  </domain-config>
+  <domain-config cleartextTrafficPermitted="true">
+    <domain includeSubdomains="false">127.0.0.1</domain>
+  </domain-config>
+</network-security-config>

@@ -1,0 +1,190 @@
+package seraphim.arena;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.lwjgl.opengl.GL11C.glGetInteger;
+import static org.lwjgl.opengl.GL20C.*;
+import static org.lwjgl.opengl.GL31C.*;
+
+/** A private program variant linked against the game's own active vertex and
+ * geometry shaders. Never edits shader files, program state or shared meshes. */
+final class ArenaShader {
+    private record Parameter(int src, int dst, int components) {}
+    private final List<Parameter> params = new ArrayList<>();
+    private final float[] vec = new float[4];
+    private int source, program, bounds, offsets, tracks, forest;
+    private int patches, regions, tiles, palettes;
+    private boolean disabled;
+
+    boolean available() { return !disabled; }
+
+    private void param(int count, String... names) {
+        for(String name : names) {
+            int from = glGetUniformLocation(source,name), to = glGetUniformLocation(program,name);
+            if(from >= 0 && to >= 0) params.add(new Parameter(from,to,count));
+        }
+    }
+
+    private void link(int previous) throws IOException {
+        if(program != 0) glDeleteProgram(program);
+        program = 0;
+        source = previous;
+        int[] shaders = new int[glGetProgrami(source,GL_ATTACHED_SHADERS)];
+        if(shaders.length != 3) throw new IOException("Unsupported Battle TMD shader stages");
+        glGetAttachedShaders(source,(int[])null,shaders);
+        int fragment = glCreateShader(GL_FRAGMENT_SHADER);
+        int variant = glCreateProgram();
+        int vertex = glCreateShader(GL_VERTEX_SHADER), geometry=glCreateShader(org.lwjgl.opengl.GL32C.GL_GEOMETRY_SHADER);
+        try {
+            String text = null;
+            for(int stage : shaders) {
+                if(glGetShaderi(stage,GL_SHADER_TYPE) == GL_FRAGMENT_SHADER) text = glGetShaderSource(stage);
+                else {
+                    boolean vs=glGetShaderi(stage,GL_SHADER_TYPE)==GL_VERTEX_SHADER;
+                    int target=vs?vertex:geometry;
+                    String code=glGetShaderSource(stage).replace("smooth vec2 vertUv;","smooth vec4 arenaPoint; smooth vec4 surfaceFrame; flat vec3 facet; smooth float arenaQ; smooth vec2 vertUv;");
+                    if(vs) {
+                        try(var in=ArenaHD.resource("terrain.glsl")){
+                            code=code.replace("void main() {","uniform bool forestStage; uniform usampler2D arenaPage;\nvoid main() {")
+                                    .replace("  vs_out.vertUv = inUv;", "")
+                                    .replace("  gl_Position = camera * t.model * pos;",new String(in.readAllBytes(),StandardCharsets.UTF_8)+"\n  gl_Position = camera * t.model * pos;");
+                        }
+                    } else code=code.replace("gs_out.vertUv =","vec3 aa=vs_out[0].arenaPoint.xyz/vs_out[0].arenaQ; vec3 bb=vs_out[2].arenaPoint.xyz/vs_out[2].arenaQ; vec3 cc=vs_out[4].arenaPoint.xyz/vs_out[4].arenaQ; gs_out.facet=abs(normalize(cross(bb-aa,cc-aa))); gs_out.arenaPoint = vs_out[i].arenaPoint; gs_out.surfaceFrame=vs_out[i].surfaceFrame; gs_out.arenaQ=vs_out[i].arenaQ; gs_out.vertUv =");
+                    if(vs) code=code.replace("  vs_out.viewspaceZ = gl_Position.z;", """
+                        vs_out.viewspaceZ = gl_Position.z;
+                        vs_out.arenaQ=projectionMode==1 ? 1./max(1.,gl_Position.z) : 1.;
+                        vs_out.arenaPoint*=vs_out.arenaQ;
+                        vs_out.vertUv*=vs_out.arenaQ;
+                        vs_out.surfaceFrame*=vs_out.arenaQ;
+                        """);
+                    glShaderSource(target,code);
+                    glCompileShader(target);
+                    if(glGetShaderi(target,GL_COMPILE_STATUS)==0) throw new IOException(glGetShaderInfoLog(target));
+                    glAttachShader(variant,target);
+                }
+            }
+            String origin = "void main() {";
+            String sample = "outColour = clamp(outColour * texColour, 0.0, 1.0);";
+            if(text == null || !text.contains(origin) || !text.contains(sample))
+                throw new IOException("Unsupported Battle TMD material shader");
+            try(var in = ArenaHD.resource("arena.glsl")) {
+                var fn = new String(in.readAllBytes(),StandardCharsets.UTF_8);
+                try(var extra=ArenaHD.resource("forest.glsl")){
+                    fn+="\n"+new String(extra.readAllBytes(),StandardCharsets.UTF_8);
+                }
+                try(var extra=ArenaHD.resource("scenery.glsl")){
+                    fn+="\n"+new String(extra.readAllBytes(),StandardCharsets.UTF_8);
+                }
+                try(var extra=ArenaHD.resource("mapping.glsl")){
+                    fn+="\n"+new String(extra.readAllBytes(),StandardCharsets.UTF_8);
+                }
+                String zero = "if(texColour.a == 0 && texColour.r == 0 && texColour.g == 0 && texColour.b == 0)";
+                if(!text.contains(zero)) throw new IOException("Missing Battle TMD visibility test");
+                text = text.replace("smooth vec2 vertUv;","smooth vec4 arenaPoint; smooth vec4 surfaceFrame; flat vec3 facet; smooth float arenaQ; smooth vec2 vertUv;")
+                    
+                    .replace(origin,"#define vertUv (vertUv/arenaQ)\n#define arenaPoint (arenaPoint/arenaQ)\n" + fn + "\n" + origin)
+                    .replace(zero,"bool painted = sceneryCount > 0 && sceneryMaterial(texColour);\n" +
+                        "    bool remapped = painted || (forestStage && forestMaterial(texColour));\n" +
+                        "    if(!painted && texColour.a == 0 && texColour.r == 0 && texColour.g == 0 && texColour.b == 0)")
+                    .replace(sample,"if(!remapped) texColour.rgb = arenaColour(texColour.rgb); if(!forestStage) relief(texColour.rgb,painted);\n    " + sample);
+                // Scenery coverage replaces the zero test only. Leave both STP passes intact.
+
+            }
+            glShaderSource(fragment,text);
+            glCompileShader(fragment);
+            if(glGetShaderi(fragment,GL_COMPILE_STATUS) == 0) throw new IOException(glGetShaderInfoLog(fragment));
+            glAttachShader(variant,fragment);
+            glLinkProgram(variant);
+            if(glGetProgrami(variant,GL_LINK_STATUS) == 0) throw new IOException(glGetProgramInfoLog(variant));
+            for(String name : List.of("transforms","transforms2","lighting","projectionInfo","scissor","clutAnimation")) {
+                int block = glGetUniformBlockIndex(source,name), dest = glGetUniformBlockIndex(variant,name);
+                if(block < 0 || dest < 0) throw new IOException("Missing uniform block " + name);
+                glUniformBlockBinding(variant,dest,glGetActiveUniformBlocki(source,block,GL_UNIFORM_BLOCK_BINDING));
+            }
+            program = variant;
+            params.clear();
+            param(0,"tmdTranslucency","usePs1Depth","ctmdFlags");
+            param(1,"modelIndex","discardTranslucency");
+            param(2,"clutOverride","tpageOverride","uvOffset");
+            param(3,"battleColour","recolour");
+            bounds = glGetUniformLocation(program,"arenaBounds[0]");
+            offsets = glGetUniformLocation(program,"arenaShift[0]");
+            tracks = glGetUniformLocation(program,"arenaTracks");
+            glUseProgram(program);
+            glUniform1i(glGetUniformLocation(program,"tex24"),0);
+            glUniform1i(glGetUniformLocation(program,"tex15"),1);
+            glUniform1i(glGetUniformLocation(program,"arenaSheet"),2);
+            glUniform1i(glGetUniformLocation(program,"arenaPage"),3);
+            glUniform1i(glGetUniformLocation(program,"treeArt"),4);
+            glUniform1i(glGetUniformLocation(program,"grassArt"),5);
+            glUniform1i(glGetUniformLocation(program,"canopyArt"),6);
+            glUniform1i(glGetUniformLocation(program,"sparseArt"),7);
+            // Forest 001 and the general scenery atlas never share a stage.
+            glUniform1i(glGetUniformLocation(program,"sceneryArt"),4);
+            for(int i=0;i<4;i++)glUniform1i(glGetUniformLocation(program,"stone"+i),5+i);
+            patches=glGetUniformLocation(program,"sceneryCount");
+            regions=glGetUniformLocation(program,"sceneryRegions[0]");
+            tiles=glGetUniformLocation(program,"sceneryTiles[0]");
+            palettes=glGetUniformLocation(program,"sceneryPalettes[0]");
+            forest=glGetUniformLocation(program,"forestStage");
+            if(forest<0 || patches<0 || regions<0 || tiles<0 || palettes<0)
+                throw new IOException("Missing arena shader hooks");
+            ArenaHD.LOG.info("Arena HD linked private battle material");
+        } finally {
+            glDeleteShader(fragment);glDeleteShader(vertex);glDeleteShader(geometry);
+            if(program == 0) glDeleteProgram(variant);
+        }
+    }
+
+    int bind(ArenaHD.Surface surface) {
+        if(disabled) return 0;
+        int previous = glGetInteger(GL_CURRENT_PROGRAM);
+        try {
+            if(source != previous || program == 0) link(previous);
+            else glUseProgram(program);
+            // These are draw-local, including per-part lighting index and
+            // opaque/translucent pass. All uniform buffers remain shared.
+            for(var p : params) {
+                switch(p.components) {
+                    case 0 -> glUniform1i(p.dst,glGetUniformi(source,p.src));
+                    case 1 -> glUniform1f(p.dst,glGetUniformf(source,p.src));
+                    case 2 -> { glGetUniformfv(source,p.src,vec); glUniform2f(p.dst,vec[0],vec[1]); }
+                    case 3 -> { glGetUniformfv(source,p.src,vec); glUniform3f(p.dst,vec[0],vec[1],vec[2]); }
+                }
+            }
+            glUniform1i(tracks,surface.tracks.size());
+            if(!surface.tracks.isEmpty()) {
+                glUniform4iv(bounds,surface.bounds);
+                glUniform1iv(offsets,surface.offsets);
+            }
+            surface.sheet.use(2);
+            surface.reference.use(3);
+            glUniform1i(forest,surface.id==1 ? 1 : 0);
+            glUniform1i(patches,surface.patches);
+            if(surface.patches>0){
+                glUniform4iv(regions,surface.regions);
+                glUniform4iv(tiles,surface.tiles);
+                glUniform4iv(palettes,surface.palettes);
+                surface.scenery.use(4);
+            }
+            for(int i=0;i<4;i++)if(surface.minerals[i]!=null)surface.minerals[i].use(i+5);
+            if(surface.id==1){surface.tree.use(4);surface.grass.use(5);surface.canopy.use(6);surface.sparse.use(7);}
+            return previous;
+        } catch(RuntimeException | IOException ex) {
+            glUseProgram(previous);
+            disabled = true;
+            ArenaHD.LOG.error("Arena HD retained retail surface shader",ex);
+            return 0;
+        }
+    }
+
+    void restore(int previous) {
+        if(previous != 0) glUseProgram(previous);
+    }
+}
+
+
+

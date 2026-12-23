@@ -79,6 +79,7 @@ lod_core.ui.load_game.delete_fail=Nie udało się usunąć zapisu
 lod_core.ui.load_game.delete=Usuń
 lod_core.ui.load_game.back=Wstecz
 lod_core.ui.load_game.invalid_save=Nieprawidłowy zapis
+lod_core.ui.load_game.missing_mod=Wymaga %s
 
 lod_core.ui.save_game.save_game=Zapisz grę
 lod_core.ui.save_game.loading=Wczytywanie...
@@ -158,6 +159,7 @@ lod_core.ui.about.sc_credits_helpers=Pomocnicy społeczności
 lod_core.ui.about.sc_credits_canadians=Kanadyjczycy
 lod_core.ui.about.sc_credits_honourary_canadians=Honorowi Kanadyjczycy
 lod_core.ui.about.sc_credits_thanks=Specjalne podziękowania
+lod_core.ui.about.ld_credits_android=Wersja na Androida
 lod_core.ui.about.sc_credits_thirdparty=Zasoby stron trzecich
 
 lod_core.ui.too_many_items.too_many_items_confirm=Ekwipunek jest pełny.\nChcesz zamienić?

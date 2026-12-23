@@ -17,6 +17,7 @@ import legend.game.tmd.TmdObjTable1c;
 import legend.game.tmd.UvAdjustmentMetrics14;
 import legend.game.types.CContainer;
 import legend.game.unpacker.FileData;
+import legend.game.unpacker.Loader;
 import legend.game.wmap.WMap;
 import legend.game.wmap.WMapModelAndAnimData258;
 import legend.lodmod.characters.DartTemplate;
@@ -98,8 +99,33 @@ public final class HDParty {
         }
     }
 
+    /** Puts back the bytes that our models share with the player's own game files (tools/hdpack/strip_models.py). */
+    static byte[] model(String file) throws IOException {
+        var in = java.nio.ByteBuffer.wrap(read(file));
+        var out = java.nio.ByteBuffer.allocate(in.getInt());
+        int check = in.getInt();
+        var originals = new FileData[in.get()];
+        for(int i = 0; i < originals.length; i++) {
+            var name = new byte[in.getShort()];
+            in.get(name);
+            originals[i] = Loader.loadFileSync(new String(name, StandardCharsets.UTF_8));
+        }
+        while(in.hasRemaining()) {
+            int source = in.get() & 255, offset = in.getInt(), length = in.getShort() & 0xffff;
+            if(source == 255) {
+                out.put(out.position(), in, in.position(), length);
+                in.position(in.position() + length);
+                out.position(out.position() + length);
+            } else for(int i = 0; i < length; i++) out.put(originals[source].readByte(offset + i));
+        }
+        var crc = new java.util.zip.CRC32();
+        crc.update(out.array());
+        if((int)crc.getValue() != check) throw new IOException("Cannot rebuild " + file);
+        return out.array();
+    }
+
     private static TmdObjTable1c[] parts(String file) throws IOException {
-        var parts = new CContainer(file, new FileData(read(file))).tmdPtr_00.tmd.objTable;
+        var parts = new CContainer(file, new FileData(model(file))).tmdPtr_00.tmd.objTable;
         for(var part : parts) {
             // Positions are stored as 8.8 fixed point
             for(var p : part.vert_top_00) p.mul(1f / 256);

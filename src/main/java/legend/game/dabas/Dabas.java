@@ -34,7 +34,6 @@ import static legend.core.GameEngine.RENDERER;
 import static legend.game.Graphics.clearBlue_800babc0;
 import static legend.game.Graphics.clearGreen_800bb104;
 import static legend.game.Graphics.clearRed_8007a3a8;
-import static legend.game.modding.coremod.CoreMod.WIDESCREEN_MODE_CONFIG;
 import static legend.lodmod.LodConfig.DABAS_SAVE_DATA;
 import static legend.lodmod.LodMod.INPUT_ACTION_GENERAL_MOVE_DOWN;
 import static legend.lodmod.LodMod.INPUT_ACTION_GENERAL_MOVE_LEFT;
@@ -81,12 +80,11 @@ public class Dabas implements DabasInterface {
   public void setTicker(final Runnable ticker) {
     if(this.oldRenderer == null) {
       this.oldRenderer = RENDERER.setRenderCallback(this::tick);
-      this.oldWidescreenMode = CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get());
+      this.oldWidescreenMode = PLATFORM.beginMovie();
       this.oldFps = RENDERER.window().getFpsLimit();
       this.oldProjectionSize.set(RENDERER.getNativeWidth(), RENDERER.getNativeHeight());
       this.oldClearColour.set(clearRed_8007a3a8, clearGreen_800bb104, clearBlue_800babc0);
 
-      CONFIG.setConfig(WIDESCREEN_MODE_CONFIG.get(), WidescreenMode.WIDESCREEN);
       RENDERER.setProjectionSize(320, 320);
       RENDERER.api().clearColour(0.0f, 0.0f, 0.0f);
 
@@ -231,7 +229,7 @@ public class Dabas implements DabasInterface {
     RENDERER.setRenderCallback(this.oldRenderer);
     RENDERER.window().setFpsLimit(this.oldFps);
     PLATFORM.setInputTickRate(this.oldFps);
-    CONFIG.setConfig(WIDESCREEN_MODE_CONFIG.get(), this.oldWidescreenMode);
+    PLATFORM.endMovie(this.oldWidescreenMode);
     RENDERER.setProjectionSize(this.oldProjectionSize.x, this.oldProjectionSize.y);
     clearRed_8007a3a8 = this.oldClearColour.x;
     clearGreen_800bb104 = this.oldClearColour.y;

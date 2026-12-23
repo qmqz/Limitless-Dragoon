@@ -1,1 +1,14 @@
+pluginManagement {
+  repositories {
+    google()
+    mavenCentral()
+    gradlePluginPortal()
+  }
+}
+
 rootProject.name = 'lod-game'
+
+// The Android app needs Google's SDK, so PC builds leave it out unless an SDK is set up.
+if(file('android/build.gradle').exists() && (file('local.properties').exists() || System.getenv('ANDROID_HOME') != null) && !gradle.startParameter.projectProperties.containsKey('os')) {
+  include ':android'
+}

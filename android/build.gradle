@@ -1,0 +1,1863 @@
+plugins {
+  id 'com.android.application' version '9.0.1'
+}
+
+repositories {
+  google()
+  mavenCentral()
+  maven { url = "https://central.sonatype.com/repository/maven-snapshots/" }
+  maven { url = "https://jitpack.io" }
+}
+
+def lwjglVersion = '3.4.3'
+def osName = System.properties['os.name'].toLowerCase()
+def isArm = System.properties['os.arch'] in ['aarch64', 'arm64']
+def lwjglNatives = osName.contains('mac') ? (isArm ? 'natives-macos-arm64' : 'natives-macos')
+                 : osName.contains('win') ? 'natives-windows'
+                 : (isArm ? 'natives-linux-arm64' : 'natives-linux')
+
+// Release version: CI injects ANDROID_VERSION_NAME with the tag (e.g. v0.1.2);
+// locally we fall back to the latest git tag, then a dev default.
+def buildVersionName = { ->
+  final envName = System.getenv('ANDROID_VERSION_NAME')
+  if(envName != null && !envName.isEmpty()) {
+    return envName.replaceFirst('^(v|release-)', '')
+  }
+  try {
+    final proc = ['git', 'describe', '--tags', '--abbrev=0'].execute(null, rootDir)
+    if(proc.waitFor() == 0) {
+      return proc.text.trim().replaceFirst('^(v|release-)', '')
+    }
+  } catch(final Exception ignored) {
+  }
+  return '1.0'
+}()
+
+// versionCode tracks the tag (0.1.2 -> 102) so upgrades always install; falls
+// back to 4 to stay above the versionCode used by pre-tag releases.
+def buildVersionCode = { ->
+  final matcher = buildVersionName =~ /^(\d+)\.(\d+)(?:\.(\d+))?/
+  return matcher.find()
+    ? matcher.group(1).toInteger() * 10_000 + matcher.group(2).toInteger() * 100 + (matcher.group(3) ?: '0').toInteger()
+    : 4
+}()
+
+android {
+  namespace = 'legend.game.android'
+  compileSdk {
+    version = release(37) {
+      minorApiLevel = 0
+    }
+  }
+
+  defaultConfig {
+    applicationId = 'com.limitlessdragoon.android'
+    minSdk = 26
+    targetSdk = 37
+    versionCode = buildVersionCode
+    versionName = buildVersionName
+
+    // Crash-relay endpoint (see CrashReporter + android/crash-relay/). Empty
+    // URL disables uploads; set via -PcrashRelayUrl/-PcrashRelayKey or
+    // gradle.properties for builds that ship the feature.
+    manifestPlaceholders = [
+      crashRelayUrl: project.findProperty('crashRelayUrl') ?: '',
+      crashRelayKey: project.findProperty('crashRelayKey') ?: '',
+    ]
+
+    ndk {
+      abiFilters 'arm64-v8a', 'x86_64'
+    }
+  }
+
+  ndkVersion = '25.2.9519653'
+
+  // Signing comes from SIGNING_* env vars (CI: secrets -> decoded keystore)
+  // or releaseKeystore*/releaseStorePassword/releaseKey* project properties
+  // (local: ~/.gradle/gradle.properties). Signing every build type with the
+  // same key keeps local installs upgradable to/from published releases.
+  def releaseKs = System.getenv('SIGNING_KEYSTORE_PATH') ?: project.findProperty('releaseKeystorePath')
+
+  signingConfigs {
+    release {
+      if(releaseKs != null) {
+        storeFile file(releaseKs)
+        storePassword System.getenv('SIGNING_STORE_PASSWORD') ?: project.findProperty('releaseStorePassword')
+        keyAlias System.getenv('SIGNING_KEY_ALIAS') ?: project.findProperty('releaseKeyAlias')
+        keyPassword System.getenv('SIGNING_KEY_PASSWORD') ?: project.findProperty('releaseKeyPassword')
+      }
+    }
+  }
+
+  buildTypes {
+    release {
+      if(releaseKs != null) {
+        signingConfig = signingConfigs.release
+      }
+    }
+    debug {
+      if(releaseKs != null) {
+        signingConfig = signingConfigs.release
+      }
+    }
+    // Release-speed build for performance testing: not debuggable (full ART
+    // optimization, no GL debug context, no verbose engine log). Falls back
+    // to the debug key so CI can produce it without the release keystore.
+    // src/perf/AndroidManifest.xml marks it profileable for Android Studio.
+    perf {
+      initWith release
+      signingConfig = releaseKs != null ? signingConfigs.release : signingConfigs.debug
+      matchingFallbacks = ['release']
+    }
+  }
+
+  externalNativeBuild {
+    cmake {
+      path file('src/main/cpp/CMakeLists.txt')
+    }
+  }
+
+  buildFeatures {
+    buildConfig = true
+  }
+
+  packaging {
+    resources {
+      excludes += [
+        'META-INF/DEPENDENCIES',
+        'META-INF/LICENSE',
+        'META-INF/LICENSE.txt',
+        'META-INF/NOTICE',
+        'META-INF/NOTICE.txt',
+        'META-INF/*.SF',
+        'META-INF/*.RSA',
+        'META-INF/*.DSA',
+        'META-INF/versions/9/module-info.class',
+        'module-info.class',
+        'META-INF/*.kotlin_module',
+      ]
+      // Both log4j jars ship this plugin descriptor; the core one carries the
+      // real plugin registry
+      pickFirsts += 'META-INF/org/apache/logging/log4j/core/config/plugins/Log4j2Plugins.dat'
+    }
+  }
+
+  compileOptions {
+    // Inert for sources: AGP's javac compiles nothing (java.srcDirs = []); the
+    // real language level is compileShared's (Java 25, same as desktop).
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+    // Java 21 library APIs (Math.clamp, SequencedCollection, java.nio.file)
+    // are rewritten for Android by desugar_jdk_libs_nio.
+    coreLibraryDesugaringEnabled = true
+  }
+
+  sourceSets {
+    main {
+      // All Java sources (staged upstream + Android glue) are compiled by the
+      // compileShared task into shared-classes.jar, which AGP consumes as an
+      // implementation dependency. AGP's own javac would pin --system to the
+      // android.jar java.* subset, which is missing JDK APIs upstream needs.
+      java.srcDirs = []
+      // Upstream resources ride along inside shared-classes.jar
+      // (packageSharedClasses); adding them here too makes every entry a
+      // duplicate in mergeJavaRes.
+      manifest.srcFile 'src/main/AndroidManifest.xml'
+      assets.srcDirs += "$buildDir/generated/assets".toString()
+      // Bundled ANGLE libs (GLES-over-Vulkan backend) land under
+      // assets/angle/<abi>/ and are extracted at runtime by AngleLibs.
+      assets.srcDirs += "$buildDir/angle-assets".toString()
+    }
+  }
+}
+
+// ANGLE libs for the Vulkan renderer backend — built externally from the
+// ANGLE checkout (target_os="android"). Absent libs degrade the backend to
+// system GLES; the option is hidden in the Renderer config dropdown.
+def angleLibsSrc = findProperty('angleAndroidLibsDir') ?: '/Volumes/Storage/angle-build/out/Android'
+tasks.register('bundleAngleLibs', Copy) {
+  from(angleLibsSrc) {
+    include 'libEGL_angle.so'
+    include 'libGLESv2_angle.so'
+  }
+  into "$buildDir/angle-assets/angle/arm64-v8a"
+}
+tasks.named('preBuild').configure { dependsOn 'bundleAngleLibs' }
+
+// Stage upstream sources minus the desktop-only files that are replaced by
+// same-FQN Android variants (android/src/main/java) or unused on device.
+def sharedSourceExcludes = [
+  'discord/DiscordRichPresence.java',
+  'legend/core/platform/SdlPlatformManager.java',
+  'legend/core/platform/SdlWindow.java',
+  'legend/core/platform/SdlInput.java',
+  'legend/core/platform/input/SdlGamepadDevice.java',
+  'legend/core/renderer/opengl/**',
+  'legend/core/renderer/ShaderManager.java',
+  'legend/core/Updater.java',
+  'legend/core/UpdaterApplication.java',
+  'legend/core/UpdaterController.java',
+  'legend/core/UpdaterMain.java',
+  'legend/core/SelfUpdater.java',
+  'legend/game/debugger/**',
+  'legend/game/MainWindows.java',
+  'legend/core/audio/SoundTest.java',
+  // Dev-only javax.sound tool, unused by the unpacker pipeline
+  'legend/game/unpacker/midi/SoundbankDecoder.java',
+]
+
+// The water mods call desktop GL. ModGl offers the same calls on GLES.
+def modGlLine = { String line ->
+  line.replaceAll(/import static org\.lwjgl\.opengl\.GL\d\dC\.[\w*]+;/, 'import static legend.game.android.ModGl.*;')
+    .replaceAll(/\bGlShader\b/, 'GlesShader')
+    .replaceAll(/\bGlTexture\b/, 'GlesTexture')
+    .replace('legend.core.renderer.opengl.', 'legend.core.renderer.opengles.')
+    .replace('import javax.imageio.ImageIO;', 'import legend.game.android.ModImage;')
+    .replace('java.awt.image.BufferedImage', 'ModImage')
+    .replace('ImageIO.read', 'ModImage.read')
+}
+
+// The HD menus draw with java.awt. Awt offers the same calls on Canvas.
+def awtLine = { String line ->
+  line.replaceAll(/\bjava\.awt\.(?:geom\.|image\.|font\.)?(?=[A-Z*])/, 'legend.game.android.Awt.')
+    .replace('javax.imageio.ImageIO', 'legend.game.android.Awt.ImageIO')
+}
+
+tasks.register('stageSharedSources', Sync) {
+  from '../src/main/java'
+  // Loaders for the HD art pack
+  from 'src/hdpack/java'
+  // Bundled mods, from the same sources as the desktop jars
+  from('../bundled-mods/src/PartyBattle/Mod/src') {
+    include '*.java'
+    into 'seraphim/party'
+  }
+  from('../bundled-mods/src/WaterFX-v04') {
+    include '*.java'
+    into 'seraphim/water'
+    filter(modGlLine)
+  }
+  from('../bundled-mods/src/WorldFX-v06') {
+    include '*.java'
+    into 'seraphim/world'
+    filter(modGlLine)
+  }
+  from('../bundled-mods/src/HDMenus') {
+    include '*.java'
+    into 'seraphim/hdmenus'
+    filter(awtLine)
+  }
+  // Raw staging only. patchStagedSources syncs this into shared-sources and
+  // applies transforms there, so consumers never see the reverted raw state
+  // (Sync would otherwise recopy over the patched files every build).
+  into layout.buildDirectory.dir('shared-sources-unpatched')
+  sharedSourceExcludes.each { exclude it }
+}
+
+// ---------------------------------------------------------------------------
+// JDK API compatibility
+//
+// AGP 9 pins its javac --system to a generated image exposing only the
+// android.jar java.* subset, which lacks APIs upstream uses (String.formatted,
+// List.getFirst, Files.readString, Math.clamp, virtual threads, ...). Instead
+// of fighting that image, all Java code is compiled by compileShared (plain
+// javac, -source/-target 25, full JDK platform) and packaged into
+// shared-classes.jar, which AGP dexes as an implementation dependency.
+//
+// At runtime, coreLibraryDesugaring rewrites covered calls
+// (getFirst/Last/addFirst, readString/writeString, ...). APIs it
+// does not cover (Math.clamp, virtual threads, bounded Random.nextFloat,
+// absolute bulk Buffer get/put, Math.TAU, Locale.of, JSONObject.keySet,
+// StringBuilder.repeat, Future.resultNow) are
+// rewritten to legend.game.android.JdkCompat by patchStagedSources below, so
+// the upstream files stay byte-identical and merges keep flowing through.
+// String.formatted is also uncovered; patchSharedClasses rewrites it to
+// String.format in bytecode since the receiver is arbitrary.
+// ---------------------------------------------------------------------------
+
+// Regexes applied to every staged upstream line.
+def sharedRegexTransforms = [
+  // Both `Math.clamp` and `java.lang.Math.clamp` spellings occur upstream
+  [~/java\.lang\.Math\.clamp\(/, 'legend.game.android.JdkCompat.clamp('],
+  [~/(?<![\w.])Math\.clamp\(/, 'legend.game.android.JdkCompat.clamp('],
+  [~/java\.lang\.Math\.TAU\b/, 'legend.game.android.JdkCompat.TAU'],
+  [~/(?<![\w.])Math\.TAU\b/, 'legend.game.android.JdkCompat.TAU'],
+  // X.nextFloat(bound) / nextFloat(origin, bound) - RandomGenerator defaults;
+  // the lookbehind keeps re-runs from re-matching JdkCompat.nextFloat
+  [~/([\w.]+)(?<!JdkCompat)\.nextFloat\((?!\s*\))/, 'legend.game.android.JdkCompat.nextFloat($1, '],
+  // Locale.of(lang[, country]) == new Locale(...) for our purposes
+  [~/(?<![\w.])Locale\.of\(/, 'new Locale('],
+  // No virtual threads on Android; the executor type must also change because
+  // Android's ExecutorService is not AutoCloseable (try-with-resources)
+  [~/ExecutorService (\w+) = Executors\.newVirtualThreadPerTaskExecutor\(\)/,
+   'legend.game.android.JdkCompat.CloseableExecutor $1 = legend.game.android.JdkCompat.newVirtualThreadPerTaskExecutor()'],
+  // user.dir is "/" on Android, so relative paths have to be resolved against
+  // the app dir. Without this, settings and saves are written to the root.
+  [~/((?:[\w.]+)(?:\("[^"]*"\))?)\.toAbsolutePath\(\)/, 'legend.game.android.JdkCompat.absolute($1)'],
+  // The bundled mods reach engine fields through VarHandle, which needs API 33
+  [~/import java\.lang\.invoke\.(?:MethodHandles|VarHandle);/, ''],
+  [~/MethodHandles\.privateLookupIn\([^;]+?\)\s*\.findVarHandle\(/, 'new seraphim.pixel.Art.Access('],
+  [~/(?<![\w.])VarHandle\b/, 'seraphim.pixel.Art.Access'],
+  // future.resultNow() (Java 19) - the receiver is a name chain, optionally
+  // ending in a no-arg call (this.saveList.getSelected().resultNow())
+  [~/([\w.]+(?:\(\))?)\.resultNow\(\)/, 'legend.game.android.JdkCompat.resultNow($1)'],
+  // Java 21 SequencedCollection methods on List-typed receivers. Desugaring
+  // does not backport them, so the dex invokes java.util.List.getFirst etc.
+  // which only exists where ART's libcore is new enough (Play-Mainline-updated
+  // devices); stale ART -> NoSuchMethodError mid-battle/decode/save. The
+  // receiver token accepts name chains ending in a call or index
+  // (x.y(z).getFirst(), a.b[i].getLast()); the lookbehind keeps re-runs from
+  // re-matching our own generated JdkCompat.xxx(...) calls.
+  [~/((?:[\w$.]+|\([^()]*\)|\[[^\[\]]*\])+)(?<!JdkCompat)\.getFirst\(\)/, 'legend.game.android.JdkCompat.first($1)'],
+  [~/((?:[\w$.]+|\([^()]*\)|\[[^\[\]]*\])+)(?<!JdkCompat)\.getLast\(\)/, 'legend.game.android.JdkCompat.last($1)'],
+  [~/((?:[\w$.]+|\([^()]*\)|\[[^\[\]]*\])+)(?<!JdkCompat)\.removeFirst\(\)/, 'legend.game.android.JdkCompat.removeFirst($1)'],
+  [~/((?:[\w$.]+|\([^()]*\)|\[[^\[\]]*\])+)(?<!JdkCompat)\.removeLast\(\)/, 'legend.game.android.JdkCompat.removeLast($1)'],
+  [~/((?:[\w$.]+|\([^()]*\)|\[[^\[\]]*\])+)(?<!JdkCompat)\.addFirst\(/, 'legend.game.android.JdkCompat.addFirst($1, '],
+  [~/((?:[\w$.]+|\([^()]*\)|\[[^\[\]]*\])+)(?<!JdkCompat)\.addLast\(/, 'legend.game.android.JdkCompat.addLast($1, '],
+]
+
+// SequencedCollection method names that must not survive regex rewriting.
+// Any leftover means the receiver token missed a shape (casts, nested parens,
+// parenthesized expressions) — fail loudly instead of shipping a platform
+// call that only resolves on Mainline-updated ART.
+def sequencedLeftovers = ~/(?<!JdkCompat)\.\s*(getFirst|getLast|removeFirst|removeLast|addFirst|addLast)\s*\(/
+
+// Exact call-site rewrites for the post-Java-8 absolute bulk Buffer
+// get/put overloads, keyed by staged path. A literal that stops matching
+// (upstream edit) fails the build so it can't silently regress.
+def sharedLiteralTransforms = [
+  'legend/game/scripting/ScriptState.java': [
+    // String.repeat is Java 11 — absent from ART before API 33.
+    '''LOGGER.error("  %s", "~".repeat(line.length()));''':
+    '''LOGGER.error("  %s", legend.game.android.JdkCompat.strRepeat("~", line.length()));''',
+    // java.lang.StackWalker was added to ART in API 34 — use the JdkCompat
+    // caller-frame substitute (see DebugHelper transform below).
+    'StackWalker.StackFrame frame = DebugHelper.getCallerFrame();':
+    'legend.game.android.JdkCompat.CallerFrame frame = DebugHelper.getCallerFrame();',
+  ],
+  'legend/core/MathHelper.java': [
+    // java.lang.invoke.VarHandle is API 33+ on ART; MathHelper.<clinit> would
+    // crash class-load on older devices. Little-endian shifts are equivalent
+    // to byteArrayViewVarHandle(..., ByteOrder.nativeOrder()) on every ABI we
+    // support. Imports must go too or the dead types linger in the constant
+    // pool.
+    'import java.lang.invoke.MethodHandles;': '',
+    'import java.lang.invoke.VarHandle;': '',
+    'import java.nio.ByteOrder;': '',
+    '''  private static final VarHandle SHORT_VIEW = MethodHandles.byteArrayViewVarHandle(short[].class, ByteOrder.nativeOrder());
+  private static final VarHandle INT_VIEW = MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.nativeOrder());
+  private static final VarHandle LONG_VIEW = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder());''':
+    '''  // ART lacks java.lang.invoke.VarHandle before API 33; little-endian
+  // shifts match byteArrayViewVarHandle(ByteOrder.nativeOrder()).''',
+    '    return (short)SHORT_VIEW.get(data, offset);':
+    '    return (short)(data[offset] & 0xff | data[offset + 1] << 8);',
+    '    SHORT_VIEW.set(data, offset, value);':
+    '    data[offset] = (byte)value; data[offset + 1] = (byte)(value >> 8);',
+    '    return (int)INT_VIEW.get(data, offset);':
+    '    return data[offset] & 0xff | (data[offset + 1] & 0xff) << 8 | (data[offset + 2] & 0xff) << 16 | data[offset + 3] << 24;',
+    '    INT_VIEW.set(data, offset, value);':
+    '    data[offset] = (byte)value; data[offset + 1] = (byte)(value >> 8); data[offset + 2] = (byte)(value >> 16); data[offset + 3] = (byte)(value >> 24);',
+    '    return (long)LONG_VIEW.get(data, offset);':
+    '    return data[offset] & 0xffL | (data[offset + 1] & 0xffL) << 8 | (data[offset + 2] & 0xffL) << 16 | (data[offset + 3] & 0xffL) << 24 | (data[offset + 4] & 0xffL) << 32 | (data[offset + 5] & 0xffL) << 40 | (data[offset + 6] & 0xffL) << 48 | (long)data[offset + 7] << 56;',
+    '    LONG_VIEW.set(data, offset, value);':
+    '    data[offset] = (byte)value; data[offset + 1] = (byte)(value >> 8); data[offset + 2] = (byte)(value >> 16); data[offset + 3] = (byte)(value >> 24); data[offset + 4] = (byte)(value >> 32); data[offset + 5] = (byte)(value >> 40); data[offset + 6] = (byte)(value >> 48); data[offset + 7] = (byte)(value >> 56);',
+  ],
+  'legend/core/DebugHelper.java': [
+    // java.lang.StackWalker was added to ART in API 34 — walk the thread
+    // stack instead, keeping upstream's exclusion set (crash log:
+    // NoClassDefFoundError on API 33 devices during menu sound preload).
+    '''  public static StackWalker.StackFrame getCallerFrame() {
+    return StackWalker
+      .getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
+      .walk(frames -> frames
+        .filter(frame ->
+          frame.getDeclaringClass() != DebugHelper.class &&
+          frame.getDeclaringClass() != DrgnFiles.class &&
+          frame.getDeclaringClass() != Loader.class
+        )
+        .findFirst()
+      )
+      .get();
+  }''':
+    '''  public static legend.game.android.JdkCompat.CallerFrame getCallerFrame() {
+    return legend.game.android.JdkCompat.callerFrame(
+      "legend.core.DebugHelper", "legend.game.DrgnFiles", "legend.game.unpacker.Loader");
+  }''',
+  ],
+  'legend/game/DrgnFiles.java': [
+    'StackWalker.StackFrame frame = DebugHelper.getCallerFrame();':
+    'legend.game.android.JdkCompat.CallerFrame frame = DebugHelper.getCallerFrame();',
+  ],
+  'legend/game/unpacker/Loader.java': [
+    'StackWalker.StackFrame frame = DebugHelper.getCallerFrame();':
+    'legend.game.android.JdkCompat.CallerFrame frame = DebugHelper.getCallerFrame();',
+  ],
+  'legend/game/Graphics.java': [
+    'StackWalker.StackFrame frame = DebugHelper.getCallerFrame();':
+    'legend.game.android.JdkCompat.CallerFrame frame = DebugHelper.getCallerFrame();',
+    // Frame rate cap: every vsyncMode write is clamped to FrameCap.minVsync
+    // so the engine's own frame-skip machinery runs the cap — tick rate,
+    // timestamp advance and all 60/vsyncMode duration math stay consistent.
+    'public static int vsyncMode_8007a3b8 = 1;':
+    'public static int vsyncMode_8007a3b8 = Math.max(1, legend.game.android.FrameCap.minVsync());',
+  ],
+  'legend/game/Scus94491BpeSegment.java': [
+    'vsyncMode_8007a3b8 = 2;':
+    'vsyncMode_8007a3b8 = Math.max(2, legend.game.android.FrameCap.minVsync());',
+    // Read-side clamps too, so tightening the cap takes effect mid-scene
+    // instead of waiting for the next vsyncMode write.
+    'gameState_800babc8.timestamp_a0 += vsyncMode_8007a3b8;':
+    'gameState_800babc8.timestamp_a0 += Math.max(legend.game.android.FrameCap.minVsync(), vsyncMode_8007a3b8);',
+    'final int frames = Math.max(1, vsyncMode_8007a3b8);':
+    'final int frames = Math.max(legend.game.android.FrameCap.minVsync(), Math.max(1, vsyncMode_8007a3b8));',
+  ],
+  'legend/game/scripting/GameVarParam.java': [
+    'case 25 -> Graphics.vsyncMode_8007a3b8 = val;':
+    'case 25 -> Graphics.vsyncMode_8007a3b8 = Math.max(val, legend.game.android.FrameCap.minVsync());',
+  ],
+  'legend/game/combat/SBtld.java': [
+    'vsyncMode_8007a3b8 = 1;':
+    'vsyncMode_8007a3b8 = Math.max(1, legend.game.android.FrameCap.minVsync());',
+  ],
+  'legend/game/combat/Battle.java': [
+    'vsyncMode_8007a3b8 = 3;':
+    'vsyncMode_8007a3b8 = Math.max(3, legend.game.android.FrameCap.minVsync());',
+    'vsyncMode_8007a3b8 = 2;':
+    'vsyncMode_8007a3b8 = Math.max(2, legend.game.android.FrameCap.minVsync());',
+  ],
+  'legend/game/title/GameOver.java': [
+    'vsyncMode_8007a3b8 = 2;':
+    'vsyncMode_8007a3b8 = Math.max(2, legend.game.android.FrameCap.minVsync());',
+  ],
+  'legend/game/EngineStates.java': [
+    'vsyncMode_8007a3b8 = 2;':
+    'vsyncMode_8007a3b8 = Math.max(2, legend.game.android.FrameCap.minVsync());',
+  ],
+  'legend/game/submap/SMap.java': [
+    'vsyncMode_8007a3b8 = 1;':
+    'vsyncMode_8007a3b8 = Math.max(1, legend.game.android.FrameCap.minVsync());',
+    // Loader swallows file failures into null results — a missing
+    // NEWROOT.RDT (unreadable/broken files/ tree, e.g. SD eject or a
+    // partial migration; issue #53) leaves newrootPtr null. Upstream's
+    // race fix now waits on `count==0 && newroot!=null`, which would turn
+    // that into a silent infinite wait — so fail loudly once the queue is
+    // empty and the struct still hasn't materialised.
+    // new NewRootStruct(data) runs inside thenAccept — a corrupt/truncated
+    // file makes it throw, and the unobserved future swallows it, leaving
+    // newrootPtr null even though the file "loaded" (issue #66). Capture the
+    // failure so the wait-site throw reports the real cause.
+    '  private NewRootStruct newrootPtr_800cab04;':
+      '  private NewRootStruct newrootPtr_800cab04;\n  private Throwable newrootLoadError;',
+    '''        loadFile("\\\\SUBMAP\\\\NEWROOT.RDT").thenAccept(data -> {
+          synchronized(this.newrootLock) {
+            this.newrootPtr_800cab04 = new NewRootStruct(data);
+          }
+        });''':
+    '''        loadFile("\\\\SUBMAP\\\\NEWROOT.RDT").thenAccept(data -> {
+          synchronized(this.newrootLock) {
+            try {
+              this.newrootPtr_800cab04 = new NewRootStruct(data);
+            } catch(final Throwable t) {
+              this.newrootLoadError = t;
+            }
+          }
+        });''',
+    '''      case WAIT_FOR_NEWROOT_2 -> {
+        synchronized(this.newrootLock) {
+          if(Loader.getLoadingFileCount() == 0 && this.newrootPtr_800cab04 != null) {
+            this.smapLoadingStage_800cb430 = SubmapState.LOAD_ENVIRONMENT_3;
+          }
+        }
+      }''':
+    '''      case WAIT_FOR_NEWROOT_2 -> {
+        synchronized(this.newrootLock) {
+          if(Loader.getLoadingFileCount() == 0) {
+            if(this.newrootPtr_800cab04 != null) {
+              this.smapLoadingStage_800cb430 = SubmapState.LOAD_ENVIRONMENT_3;
+            } else {
+              throw new IllegalStateException("SUBMAP/NEWROOT.RDT failed to load — game data is missing or unreadable (check the game-data location and storage)", this.newrootLoadError);
+            }
+          }
+        }
+      }''',
+  ],
+  'legend/game/wmap/WMap.java': [
+    'vsyncMode_8007a3b8 = 1;':
+    'vsyncMode_8007a3b8 = Math.max(1, legend.game.android.FrameCap.minVsync());',
+    'vsyncMode_8007a3b8 = 2;':
+    'vsyncMode_8007a3b8 = Math.max(2, legend.game.android.FrameCap.minVsync());',
+    // Issue #58: floorMod float rounding can return exactly TWO_PI, making
+    // radToPsxDeg return 4096 and >>9 index 8 in an 8-slot array. Upstream's
+    // own copy of this pattern at ~5289 masks with & 0xfff — apply the same.
+    'final int directionMaskIndex = MathHelper.radToPsxDeg(MathHelper.floorMod(this.wmapCameraAndLights19c0_800c66b0.currMapRotation_70.y - this.mapState_800c6798.previousPlayerRotation_c2 - 0.875f * MathHelper.PI, MathHelper.TWO_PI)) >> 9;':
+    'final int directionMaskIndex = (MathHelper.radToPsxDeg(MathHelper.floorMod(this.wmapCameraAndLights19c0_800c66b0.currMapRotation_70.y - this.mapState_800c6798.previousPlayerRotation_c2 - 0.875f * MathHelper.PI, MathHelper.TWO_PI)) & 0xfff) >> 9;',
+  ],
+  'legend/game/credits/Credits.java': [
+    'vsyncMode_8007a3b8 = 1;':
+    'vsyncMode_8007a3b8 = Math.max(1, legend.game.android.FrameCap.minVsync());',
+  ],
+  'legend/game/combat/SEffe.java': [
+    'StackWalker.StackFrame caller = DebugHelper.getCallerFrame();':
+    'legend.game.android.JdkCompat.CallerFrame caller = DebugHelper.getCallerFrame();',
+  ],
+  'legend/game/saves/SeveredSavedCharacterV2.java': [
+    // Same missing-mod-content class as the mastery criterion: when a save's
+    // selectedAddition isn't registered, upstream falls back to the first
+    // unlocked addition — but a character whose entire addition set came from
+    // an unloaded/failed mod has none, so getFirst() throws
+    // IndexOutOfBoundsException during load. Guard the fallback.
+    '        character.selectedAddition_19 = character.getUnlockedAdditions().getFirst();':
+    '''        if(!character.getUnlockedAdditions().isEmpty()) {
+          character.selectedAddition_19 = character.getUnlockedAdditions().getFirst();
+        }''',
+  ],
+  'legend/game/characters/AdditionMasteryUnlockCriterion.java': [
+    // Saves store RegistryIds for every addition the character has seen.
+    // If a mod that provided them is disabled in the campaign (or its
+    // registration listener silently failed), upstream's unguarded .get()
+    // throws ModNotLoadedException on the next level-up check (issue #37).
+    // A missing addition cannot be completed, so it must not block mastery.
+    '      final Addition addition = REGISTRIES.additions.getEntry(id).get();':
+    '''      if(!REGISTRIES.additions.hasEntry(id)) {
+        continue;
+      }
+
+      final Addition addition = REGISTRIES.additions.getEntry(id).get();''',
+  ],
+  'legend/game/saves/ConfigCollection.java': [
+    'final Class<?> caller = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).getCallerClass();':
+    'final Class<?> caller = legend.game.android.JdkCompat.callerClass();',
+  ],
+  'legend/core/renderer/opengles/GlesMesh.java': [
+    // Adreno drivers emit a HIGH-severity debug message ("unable to generate a
+    // triangle primitive because there are less than 3 vertices") and can
+    // misbehave when a triangle mode is drawn with fewer than 3 vertices. Skip
+    // those draws — a triangle primitive with <3 vertices produces nothing per
+    // spec anyway. count == 0 must NOT be skipped: in draw(int,int) it is the
+    // "draw everything" sentinel that delegates to draw(). Mirrors the
+    // sclauncher GameJarPatcher GlesMesh.draw guard.
+    '''  public void draw() {
+    if(this.deleted) {''':
+    '''  public void draw() {
+    if(this.count > 0 && this.count < 3 && (this.mode == GL_TRIANGLES || this.mode == GL_TRIANGLE_STRIP || this.mode == GL_TRIANGLES_ADJACENCY)) {
+      return;
+    }
+
+    if(this.deleted) {''',
+    '''  public void draw(final int start, final int count) {
+    if(this.deleted) {''':
+    '''  public void draw(final int start, final int count) {
+    if(count > 0 && count < 3 && (this.mode == GL_TRIANGLES || this.mode == GL_TRIANGLE_STRIP || this.mode == GL_TRIANGLES_ADJACENCY)) {
+      return;
+    }
+
+    if(this.deleted) {''',
+  ],
+  'legend/core/Config.java': [
+    // Default to the disk-backed unpacker on Android: the in-memory path
+    // needs more heap than ART typically grants, and the native OOM abort
+    // fires before upstream's OutOfMemoryError fallback can save the flag.
+    'return readBool("low_memory_unpacker", false);':
+    'return readBool("low_memory_unpacker", true);',
+  ],
+  'legend/game/unpacker/IsoReader.java': [
+    // Android's RandomAccessFile.skipBytes is lseek-backed and can return a
+    // truncated/garbage count; read() permits short reads. seek/readFully
+    // are exact equivalents for this sequential cursor.
+    '''  public void advance(final int amount) throws IOException {
+    final int skipped = this.file.skipBytes(amount);
+
+    if(skipped != amount) {
+      throw new RuntimeException("Skipped the wrong number of bytes. End of file? Negative amount? (requested: " + amount + ", actual: " + skipped + ')');
+    }
+  }''':
+    '''  public void advance(final int amount) throws IOException {
+    this.file.seek(this.file.getFilePointer() + amount);
+  }''',
+  ],
+  'legend/game/unpacker/FileData.java': [
+    'dest.put(destOffset, this.data, this.offset + srcOffset, size)': 'legend.game.android.JdkCompat.put(dest, destOffset, this.data, this.offset + srcOffset, size)',
+    'src.get(srcOffset, this.data, this.offset + destOffset, size)': 'legend.game.android.JdkCompat.get(src, srcOffset, this.data, this.offset + destOffset, size)',
+  ],
+  'legend/game/textures/Image.java': [
+    'data.get(0, decompressed)': 'legend.game.android.JdkCompat.get(data, 0, decompressed)',
+  ],
+  'legend/lodmod/LodMod.java': [
+    'buffer.get(frameIndex * frame.length, frame, 0, frame.length)': 'legend.game.android.JdkCompat.get(buffer, frameIndex * frame.length, frame, 0, frame.length)',
+    'buffer.get(0, frame)': 'legend.game.android.JdkCompat.get(buffer, 0, frame)',
+  ],
+  'legend/game/unpacker/SaveCardTextureExtractor.java': [
+    'ints.put(y * region.w, uncompressed, dataIndex, region.w)': 'legend.game.android.JdkCompat.put(ints, y * region.w, uncompressed, dataIndex, region.w)',
+  ],
+  'legend/core/gpu/VramTextureSingle.java': [
+    'buffer.put(0, data)': 'legend.game.android.JdkCompat.put(buffer, 0, data)',
+    // java.awt/javax.imageio are missing on Android and javac refuses to
+    // compile stubs in their packages, so dumpToFile (debug-only) goes through
+    // JdkCompat's Bitmap-based PNG writer instead
+    '''import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+''': '',
+    '''    final BufferedImage image = new BufferedImage(this.rect.w(), this.rect.h(), BufferedImage.TYPE_INT_RGB);
+
+    image.setRGB(0, 0, this.rect.w(), this.rect.h(), this.data, 0, this.rect.w());
+
+    try {
+      ImageIO.write(image, "png", new File("dump.png"));
+    } catch(final IOException e) {
+      throw new RuntimeException(e);
+    }''':
+    '''    try {
+      legend.game.android.JdkCompat.writePng(this.data, this.rect.w(), this.rect.h(), new File("dump.png"));
+    } catch(final IOException e) {
+      throw new RuntimeException(e);
+    }''',
+  ],
+  'legend/core/font/FontManager.java': [
+    'jsonGlyphs.keySet()': 'legend.game.android.JdkCompat.keySet(jsonGlyphs)',
+  ],
+  // Upstream's INVALID font fallback (FontManager.get's catch path) is itself
+  // a crash: path is null → init() NPEs at getFileName, and a null/absent
+  // glyph map NPEs in init()/queueChar/usesColour/charWidth/lineWidth. Guard
+  // all of them — a broken font renders per-char lineBox fallbacks instead of
+  // taking the game down (observed on-device as Font.init NPE at title).
+  'legend/core/font/Font.java': [
+    '    if(this.texture == null) {':
+      '    if(this.texture == null && this.path != null) {',
+    '    if(this.obj == null) {':
+      '    if(this.obj == null && this.glyphs != null) {',
+    '    final Glyph glyph = this.glyphs.get(chr);':
+      '    final Glyph glyph = this.glyphs == null ? null : this.glyphs.get(chr);',
+    '    if(!this.glyphs.containsKey(chr)) {':
+      '    if(this.glyphs == null || !this.glyphs.containsKey(chr)) {',
+    '      final Glyph glyph = this.glyphs.get(c);':
+      '      final Glyph glyph = this.glyphs == null ? null : this.glyphs.get(c);',
+  ],
+  'legend/game/Main.java': [
+    // Relative "log4j2.xml" resolves against '/', which is unreadable on
+    // Android; the real file is extracted to the files dir by MainActivity.
+    '"log4j2.xml"': 'legend.game.android.JdkCompat.basePath().resolve("log4j2.xml").toString()',
+    // toAbsolutePath() resolves against user.dir ("/"), not the real cwd;
+    // keep the updater-swap check pointing at the app dir.
+    'Path.of(".").toAbsolutePath().normalize()':
+    'legend.game.android.JdkCompat.absolute(Path.of(".")).normalize()',
+    // The engine's crash handler catches the exception and exits before the
+    // uncaught handler or AndroidEnv's catch see it, so write the shared
+    // crash log here too. After shutdown so debug.log is flushed for the tail.
+    'LogManager.shutdown();':
+    '''LogManager.shutdown();
+      legend.game.android.GameLog.writeCrashLog(e);''',
+  ],
+  // Files.createDirectories resolves each segment via toAbsolutePath(),
+  // which reads the FS's baked user.dir. MainActivity now sets user.dir
+  // before FS init so that's correct, but if the FS was already
+  // constructed before onCreate runs (device/version dependent) it keeps
+  // "/" — anchor the relative write-roots as a backstop.
+  'legend/game/unpacker/Unpacker.java': [
+    'public static Path ROOT = Path.of(".", "files");':
+    'public static Path ROOT = legend.game.android.AndroidEnv.gameFilesDir();',
+    'Files.createDirectories(Path.of("./isos"));':
+    'Files.createDirectories(legend.game.android.JdkCompat.absolute(Path.of("./isos")));',
+    // Also scan the public Documents/Limitless Dragoon/ISOs folder when the
+    // user has granted shared storage access.
+    '    final Path isos = Path.of("isos");\n    if(Files.isDirectory(isos)) {':
+    '    for(final Path isos : legend.game.android.AndroidEnv.isoDirs()) {\n    if(Files.isDirectory(isos)) {',
+    '            readers[diskNum] = tuple.a();\n          }\n        }\n      }\n    }\n  }':
+    '            readers[diskNum] = tuple.a();\n          }\n        }\n      }\n    }\n    }\n  }',
+    // Whole spilled tmp files rename to their destination instead of
+    // streaming a copy (saves ~1.4 GB for untouched STR/XA files).
+    '''      try(final OutputStream writer = Files.newOutputStream(path, StandardOpenOption.WRITE, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
+        node.data.write(writer);
+      }''':
+    '''      if(!legend.game.android.JdkCompat.moveFileData(node.data, path)) {
+        try(final OutputStream writer = Files.newOutputStream(path, StandardOpenOption.WRITE, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
+          node.data.write(writer);
+        }
+      }''',
+    // A writeFile failure inside an executor task escapes Thread.run
+    // (uncaught handler -> stray crash-<ts>.log -> auto-reported issue)
+    // AND skips remaining.decrementAndGet, so the status task loops
+    // forever and executor.close() hangs the game on "writing files"
+    // instead of failing. Collect the first error and rethrow it on the
+    // calling thread where GameEngine's UnpackerException catch handles it.
+    '        final long writeTime = System.nanoTime();':
+      '        final long writeTime = System.nanoTime();\n\n        final java.util.concurrent.atomic.AtomicReference<Throwable> writeError = new java.util.concurrent.atomic.AtomicReference<>();',
+    '''            executor.execute(() -> {
+              writeFile(finalNode);
+              remaining.decrementAndGet();
+            });''':
+    '''            executor.execute(() -> {
+              try {
+                writeFile(finalNode);
+              } catch(final Throwable t) {
+                writeError.compareAndSet(null, t);
+              } finally {
+                remaining.decrementAndGet();
+              }
+            });''',
+    '        }\n\n        LOGGER.info("Files written in %fs", (System.nanoTime() - writeTime) / 1_000_000_000.0f);':
+      '        }\n\n        final Throwable writeFailure = writeError.get();\n        if(writeFailure != null) {\n          throw writeFailure instanceof UnpackerException ? (UnpackerException)writeFailure : new UnpackerException(writeFailure);\n        }\n\n        LOGGER.info("Files written in %fs", (System.nanoTime() - writeTime) / 1_000_000_000.0f);',
+  ],
+  // Low-memory unpacking backs each source file with a RandomAccessFile and
+  // every readByte/readShort/readInt is a synchronized lseek+read syscall —
+  // the leaf-transform phase is a syscall storm on Android flash. Serve the
+  // reads from a shared read-only mmap per spilled file instead (writes stay
+  // on the RAF). See JdkCompat.mappedUnpackFile.
+  'legend/game/unpacker/FileBackedFileData.java': [
+    '''  @Override
+  public void write(final OutputStream out) throws IOException {
+    out.write(this.getBytes());
+  }''':
+    '''  @Override
+  public void write(final OutputStream out) throws IOException {
+    synchronized(this.shared.file) {
+      this.ensureOpen();
+      this.shared.file.seek(this.fileOffset);
+      final byte[] chunk = new byte[Math.min(this.size(), 1 << 20)];
+      int remaining = this.size();
+
+      while(remaining > 0) {
+        final int read = Math.min(chunk.length, remaining);
+        this.shared.file.readFully(chunk, 0, read);
+        out.write(chunk, 0, read);
+        remaining -= read;
+      }
+    }
+  }''',
+    '''    synchronized(this.shared.file) {
+      this.ensureOpen();
+      try {
+        this.shared.file.seek(this.fileOffset);
+        final byte[] data = new byte[this.size()];
+        this.shared.file.readFully(data);
+        return data;
+      } catch(final IOException e) {
+        throw new RuntimeException(e);
+      }
+    }''':
+    '''    this.ensureOpen();
+    return legend.game.android.JdkCompat.mmapGetBytes(this.shared.file, Math.toIntExact(this.fileOffset), this.size());''',
+    '''    synchronized(this.shared.file) {
+      this.ensureOpen();
+      try {
+        this.shared.file.seek(this.fileOffset + srcOffset);
+        this.shared.file.readFully(dest, destOffset, size);
+      } catch(final IOException e) {
+        throw new RuntimeException(e);
+      }
+    }''':
+    '''    this.ensureOpen();
+    legend.game.android.JdkCompat.mmapRead(this.shared.file, Math.toIntExact(this.fileOffset + srcOffset), dest, destOffset, size);''',
+    '''    synchronized(this.shared.file) {
+      this.ensureOpen();
+      try {
+        this.shared.file.seek(this.fileOffset + offset);
+        return this.shared.file.readByte();
+      } catch(final IOException e) {
+        throw new RuntimeException(e);
+      }
+    }''':
+    '''    this.ensureOpen();
+    return legend.game.android.JdkCompat.mmapReadByte(this.shared.file, Math.toIntExact(this.fileOffset + offset));''',
+    '''    synchronized(this.shared.file) {
+      this.ensureOpen();
+      try {
+        this.shared.file.seek(this.fileOffset + offset);
+        this.shared.file.readFully(this.buffer, 0, 2);
+        return MathHelper.getShort(this.buffer, 0);
+      } catch(final IOException e) {
+        throw new RuntimeException(e);
+      }
+    }''':
+    '''    this.ensureOpen();
+    return legend.game.android.JdkCompat.mmapReadShort(this.shared.file, Math.toIntExact(this.fileOffset + offset));''',
+    '''    synchronized(this.shared.file) {
+      this.ensureOpen();
+      try {
+        this.shared.file.seek(this.fileOffset + offset);
+        this.shared.file.readFully(this.buffer, 0, 4);
+        return MathHelper.getInt(this.buffer, 0);
+      } catch(final IOException e) {
+        throw new RuntimeException(e);
+      }
+    }''':
+    '''    this.ensureOpen();
+    return legend.game.android.JdkCompat.mmapReadInt(this.shared.file, Math.toIntExact(this.fileOffset + offset));''',
+  ],
+  'legend/game/saves/SaveManager.java': [
+    // Saves live in the shared Documents/Limitless Dragoon/Saves folder when
+    // the user has granted storage access (AndroidEnv falls back to
+    // filesDir/saves otherwise).
+    'this(Paths.get("saves"), serializerVersion, serializer);':
+    'this(legend.game.android.AndroidEnv.savesPath(), serializerVersion, serializer);',
+  ],
+  'legend/game/modding/coremod/CoreMod.java': [
+    // Options > Save location — Android-only storage picker, available in
+    // both the title-menu and in-game Options screens.
+    '  public static final RegistryDelegate<MonitorConfigEntry> MONITOR_CONFIG = CONFIG_REGISTRAR.register("monitor", MonitorConfigEntry::new);':
+      '  public static final RegistryDelegate<MonitorConfigEntry> MONITOR_CONFIG = CONFIG_REGISTRAR.register("monitor", MonitorConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.SaveLocationConfigEntry> SAVE_LOCATION_CONFIG = CONFIG_REGISTRAR.register("save_location", legend.game.android.SaveLocationConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.GameDataConfigEntry> GAME_DATA_LOCATION_CONFIG = CONFIG_REGISTRAR.register("game_data_location", legend.game.android.GameDataConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.DynamicResolutionConfigEntry> DYNAMIC_RESOLUTION_CONFIG = CONFIG_REGISTRAR.register("dynamic_resolution", legend.game.android.DynamicResolutionConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.RendererConfigEntry> RENDERER_BACKEND_CONFIG = CONFIG_REGISTRAR.register("renderer_backend", legend.game.android.RendererConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.FrameRateCapConfigEntry> FRAME_RATE_CAP_CONFIG = CONFIG_REGISTRAR.register("fps_cap", legend.game.android.FrameRateCapConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.DebugLogConfigEntry> DEBUG_LOGGING_CONFIG = CONFIG_REGISTRAR.register("debug_logging", legend.game.android.DebugLogConfigEntry::new);',
+  ],
+  'legend/game/saves/ConfigPresetManager.java': [
+    'Files.createDirectories(path.toAbsolutePath().getParent());':
+    'Files.createDirectories(legend.game.android.JdkCompat.absolute(path).getParent());',
+    'Files.createTempFile(path.toAbsolutePath().getParent(), "preset-", ".tmp")':
+    'Files.createTempFile(legend.game.android.JdkCompat.absolute(path).getParent(), "preset-", ".tmp")',
+    'private static final Path configPath = Path.of("config");':
+    'private static final Path configPath = legend.game.android.JdkCompat.absolute(Path.of("config"));',
+  ],
+  'legend/game/submap/SubmapLayerManifest.java': [
+    // Android's built-in org.json shadows the library, and its JSONException is
+    // checked. Report a bad manifest as the IllegalArgumentException that the
+    // callers already handle.
+    'final Object raw = root.get("foregrounds");': 'final Object raw = legend.game.android.JdkCompat.jsonGet(root, "foregrounds");',
+    'final Object raw = root.get("alternateStates");': 'final Object raw = legend.game.android.JdkCompat.jsonGet(root, "alternateStates");',
+    'final Object element = array.get(i);': 'final Object element = legend.game.android.JdkCompat.jsonGet(array, i);',
+    'final Object value = obj.get(key);': 'final Object value = legend.game.android.JdkCompat.jsonGet(obj, key);',
+    'catch(final IOException | IllegalArgumentException | JSONException e)': 'catch(final IOException | IllegalArgumentException e)',
+  ],
+  'legend/core/renderer/AsyncTextureUploader.java': [
+    // A Deque, not a List: offerFirst is the same operation and isn't caught by the List rewrites
+    'new ArrayDeque<>()).addFirst(buffer);':
+    'new ArrayDeque<>()).offerFirst(buffer);',
+  ],
+  'legend/core/renderer/opengles/GlesFrameBuffer.java': [
+    // Report the depth attachment's real bit size: GLES lets the driver pick
+    // the precision for unsized DEPTH_COMPONENT allocations, so this log
+    // proves what the device actually gave us (see Graphics caps block).
+    '      complete = true;':
+    '      complete = true;\n      legend.game.android.GlesCompat.logDepthAttachment(name);',
+  ],
+  'legend/core/renderer/opengles/GlesTexture.java': [
+    // Unsized DEPTH_COMPONENT + FLOAT isn't a legal ES combo; Adreno accepts
+    // it but silently allocates a 16-bit depth buffer, which quantizes
+    // close surfaces to the same depth (interpenetrating polys, flickering
+    // shadows). DEPTH_COMPONENT32F is the legal sized pairing for FLOAT.
+    '''      case R_32_UINT -> GL_R32UI;
+      case DEPTH_COMPONENT -> GL_DEPTH_COMPONENT;''':
+    '''      case R_32_UINT -> GL_R32UI;
+      case DEPTH_COMPONENT -> org.lwjgl.opengles.GLES32.GL_DEPTH_COMPONENT32F;''',
+  ],
+  'legend/game/modding/coremod/config/TouchControlsOpacityConfigEntry.java': [
+    // 65% by default — the touch overlay fights the 240p artwork at full
+    // opacity on phone-sized screens.
+    'super(1.0f, ConfigStorageLocation.GLOBAL, ConfigCategory.CONTROLS, TouchControlsOpacityConfigEntry::serializer, data -> deserializer(data, 1.0f));':
+    'super(0.65f, ConfigStorageLocation.GLOBAL, ConfigCategory.CONTROLS, TouchControlsOpacityConfigEntry::serializer, data -> deserializer(data, 0.65f));',
+  ],
+  'legend/core/GameEngine.java': [
+    'Files.createDirectories(Path.of("saves"));':
+    'Files.createDirectories(legend.game.android.AndroidEnv.savesPath());',
+    // patchDir stays internal (shipped scripts); filesDir/cache/backups
+    // live inside files/ and follow the selected game-data root.
+    // Issue #69: a files/ tree that lost non-sentinel files (SD ejected
+    // mid-write, partial tree) passes verifyGameFiles then crashes in
+    // ScriptPatcher.backupFile on the missing source. Route patching
+    // through AndroidEnv.patchScripts — a NoSuchFileException clears the
+    // version marker, re-unpacks the tree and retries the patch once.
+    'new ScriptPatcher(Path.of("./patches"), Path.of("./files"), Path.of("./files/patches/cache"), Path.of("./files/patches/backups")).apply()':
+    'legend.game.android.AndroidEnv.patchScripts(legend.game.android.JdkCompat.absolute(Path.of("./patches")), legend.game.android.AndroidEnv.gameFilesDir(), legend.game.android.AndroidEnv.gameFilesDir().resolve("patches/cache"), legend.game.android.AndroidEnv.gameFilesDir().resolve("patches/backups"))',
+    // ScriptManager (script-recompiler jar) absolutizes include paths
+    // internally, so relative ./patches roots resolve under /.
+    'new ScriptManager(List.of(Path.of("./patches/libs"), Path.of("./patches/scripts")), Path.of("./patches"))':
+    'new ScriptManager(List.of(legend.game.android.JdkCompat.absolute(Path.of("./patches/libs")), legend.game.android.JdkCompat.absolute(Path.of("./patches/scripts"))), legend.game.android.JdkCompat.absolute(Path.of("./patches")))',
+    // ART ignores user.dir so heap-mode unpacking OOMs during populate on
+    // ~500MB heaps; upstream handles it with an OOM->relaunch dance that
+    // crashes ScriptPatcher on the half-populated tree. Force low-memory
+    // unpacking up front — mmap reads (FileBackedFileData transform) keep it
+    // fast. In-memory only; the flag isn't persisted by this call.
+    '            try {\n              Unpacker.unpack();':
+    '            legend.core.Config.enableLowMemoryUnpacker();\n            try {\n              legend.game.android.AndroidEnv.unpackOrRepair();',
+    // Issue #59: MutableRegistry.reset() iterates a commons-collections
+    // AbstractReferenceMap — GC purging a weak referent mid-iteration bumps
+    // modCount and throws ConcurrentModificationException even
+    // single-threaded. All three resets are idempotent, so retry a few times
+    // before letting it crash.
+    '    MOD_ACCESS.reset();\n    EVENT_ACCESS.reset();\n    REGISTRY_ACCESS.reset();':
+    '''    for(int resetAttempt = 0; ; resetAttempt++) {
+      try {
+        MOD_ACCESS.reset();
+        EVENT_ACCESS.reset();
+        REGISTRY_ACCESS.reset();
+        break;
+      } catch(final java.util.ConcurrentModificationException e) {
+        if(resetAttempt >= 3) {
+          throw e;
+        }
+        legend.game.android.JdkCompat.sleepNanos(50_000_000L);
+      }
+    }''',
+  ],
+  'legend/core/platform/PlatformManager.java': [
+    // The ms-floored Thread.sleep here both truncates the nanos budget and
+    // overshoots — parkNanos wakes much closer to the tick deadline, which
+    // (with eglSwapInterval(1)) is what paces frames to vsync boundaries.
+    'DebugHelper.sleep(Math.max(0, nextAction.nanosUntilNextRun() / 1_000_000));':
+    'legend.game.android.PerfLog.loopSample(System.nanoTime() - legend.game.android.PerfLog.loopIterStart);\n      legend.game.android.JdkCompat.sleepNanos(nextAction.nanosUntilNextRun());',
+    '      this.removeWindows(toRemove);':
+    '      this.removeWindows(toRemove);\n      legend.game.android.PerfLog.loopIterStart = System.nanoTime();',
+  ],
+  'legend/game/unpacker/scripts/ScriptPatcher.java': [
+    // Issues #61-64: upstream's script patches are authored against retail
+    // US disc content — a fan-modified or non-US ISO (Rewrite+Undub,
+    // translated disc) produces DIFF hunks that don't match and the game
+    // dies at boot with PatchFailedException. Skip the failing patch and
+    // log it — the game runs on the disc's own script bytes instead of not
+    // running at all. Patch failures on genuinely corrupt trees are still
+    // surfaced in the log.
+    '''        } catch(final PatchFailedException error) {
+          LOGGER.error("Patch failed for script: %s", patch.patchFile);
+          throw error;
+        }''':
+    '''        } catch(final PatchFailedException error) {
+          LOGGER.error("Script patch %s does not match disc content — skipping (modded or non-retail ISO?)", patch.patchFile, error);
+        }''',
+  ],
+  'legend/game/unpacker/scripts/ScriptSearcher.java': [
+    'new ScriptPatcher(Path.of("./patches"), Path.of("./files"), Path.of("./files/patches/cache"), Path.of("./files/patches/backups"))':
+    'new ScriptPatcher(legend.game.android.JdkCompat.absolute(Path.of("./patches")), legend.game.android.AndroidEnv.gameFilesDir(), legend.game.android.AndroidEnv.gameFilesDir().resolve("patches/cache"), legend.game.android.AndroidEnv.gameFilesDir().resolve("patches/backups"))',
+  ],
+  'legend/game/unpacker/Finderator.java': [
+    'final Path drgnBin = Path.of("./files/SECT/DRGN2" + num + ".BIN");':
+    'final Path drgnBin = legend.game.android.AndroidEnv.gameFilesDir().resolve("SECT/DRGN2" + num + ".BIN");',
+  ],
+  'legend/core/renderer/Resolution.java': [
+    // Fill in the missing rungs of the 240p integer-scaling ladder. Internal
+    // render height snaps to a multiple of 240 regardless, so only exact
+    // multiples add real options (upstream's own 1080 already renders 1200).
+    '_720(720),': '_720(720),\n  _960(960),',
+    '_1080(1080),': '_1080(1080),\n  _1200(1200),',
+    '_1440(1440),': '_1440(1440),\n  _1680(1680),\n  _1920(1920),',
+    '_4K(2160),': '_4K(2160),\n  _2400(2400),\n  _2880(2880),',
+  ],
+  'legend/core/renderer/opengles/GlesApi.java': [
+    // ES <3.2 (e.g. Mali Midgard) has no geometry shader stage: link the same
+    // vert+frag stages without the GS. Near-plane culling is replicated by a
+    // NaN trick patched into tmd.vsh; flat per-face PS1 depth degrades to
+    // per-vertex.
+    'return new GlesShader<>(name, vert, geom, frag, options);':
+    'return legend.game.android.GlesCompat.geometryShaders ? new GlesShader<>(name, vert, geom, frag, options) : new GlesShader<>(name, vert, frag, options);',
+    // GL_TRIANGLES_ADJACENCY doesn't exist below ES 3.2; adaptOrder/
+    // adaptIndices strip the 6-index adjacency records to plain triangles.
+    'return new GlesMesh(name, vertexOrder, vertexData, indices, false, false, null, BufferUsage.STATIC);':
+    'return new GlesMesh(name, legend.game.android.GlesCompat.adaptOrder(vertexOrder), vertexData, legend.game.android.GlesCompat.adaptIndices(vertexOrder, indices), false, false, null, BufferUsage.STATIC);',
+    'return new GlesMesh(name, vertexOrder, vertexData, indices, textured, translucent, translucencyMode, bufferUsage);':
+    'return new GlesMesh(name, legend.game.android.GlesCompat.adaptOrder(vertexOrder), vertexData, legend.game.android.GlesCompat.adaptIndices(vertexOrder, indices), textured, translucent, translucencyMode, bufferUsage);',
+    'return new GlesMesh(name, vertexOrder, vertexData, vertexCount, false, false, null, BufferUsage.STATIC);':
+    'return new GlesMesh(name, legend.game.android.GlesCompat.adaptOrder(vertexOrder), vertexData, vertexCount, false, false, null, BufferUsage.STATIC);',
+    'return new GlesMesh(name, vertexOrder, vertexData, vertexCount, textured, translucent, translucencyMode, bufferUsage);':
+    'return new GlesMesh(name, legend.game.android.GlesCompat.adaptOrder(vertexOrder), vertexData, vertexCount, textured, translucent, translucencyMode, bufferUsage);',
+  ],
+  'legend/core/Sort.java': [
+    // Upstream reflectively reuses java.util.TimSort's shared-workspace sort.
+    // ART's hidden-API enforcement blocks that method on older API levels
+    // (denied on API 33, allowed on 34) -> ExceptionInInitializerError on the
+    // first rendered frame. Keep the fast path where it works, fall back to
+    // public Arrays.sort (in-place, allocates its own workspace) otherwise.
+    '    try {\n      final Class<?> timSort = Class.forName("java.util.TimSort");\n      sort = timSort.getDeclaredMethod("sort", Object[].class, int.class, int.class, Comparator.class, Object[].class, int.class, int.class);\n      sort.setAccessible(true);\n    } catch(final ClassNotFoundException | NoSuchMethodException e) {\n      throw new RuntimeException(e);\n    }':
+    '    Method method = null;\n    try {\n      final Class<?> timSort = Class.forName("java.util.TimSort");\n      method = timSort.getDeclaredMethod("sort", Object[].class, int.class, int.class, Comparator.class, Object[].class, int.class, int.class);\n      method.setAccessible(true);\n    } catch(final Throwable ignored) {\n      System.err.println("Sort: java.util.TimSort.sort hidden API unavailable; using Arrays.sort fallback");\n    }\n    sort = method;',
+    '    try {\n      sort.invoke(null, a, lo, hi, c, work, workBase, workLen);\n    } catch(final IllegalAccessException | InvocationTargetException e) {\n      throw new RuntimeException(e);\n    }':
+    '    if(sort == null) {\n      java.util.Arrays.sort(a, lo, hi, c);\n      return;\n    }\n\n    try {\n      sort.invoke(null, a, lo, hi, c, work, workBase, workLen);\n    } catch(final IllegalAccessException | InvocationTargetException e) {\n      throw new RuntimeException(e);\n    }',
+  ],
+  'legend/core/renderer/opengles/GlesShader.java': [
+    // Persist linked programs via GL_OES_get_program_binary (ShaderBinaryCache)
+    // so later boots can skip stage compile + link entirely. Key material =
+    // concatenated raw stage sources; ShaderBinaryCache adds the driver
+    // identity + ES variant, so driver updates invalidate automatically.
+    '  private int shader = -1;':
+    '  private int shader = -1;\n  private final StringBuilder shaderCacheMaterial = new StringBuilder();',
+    '    LOGGER.info("Recompiling shader %s", this.name);':
+    '''    LOGGER.info("Recompiling shader %s", this.name);
+    this.shaderCacheMaterial.setLength(0);
+    for(final Path cacheFile : this.stages.keySet()) {
+      this.shaderCacheMaterial.append(Files.readString(cacheFile));
+    }
+    final int cachedProgram = legend.game.android.ShaderBinaryCache.tryLoad(this.name, this.shaderCacheMaterial.toString());
+    if(cachedProgram != 0) {
+      if(this.shader != -1) {
+        this.delete();
+      }
+      this.shader = cachedProgram;
+      this.options = this.optionsSupplier.apply(this);
+      return;
+    }''',
+    '    glLinkProgram(shader);':
+    '    org.lwjgl.opengles.GLES30.glProgramParameteri(shader, org.lwjgl.opengles.GLES30.GL_PROGRAM_BINARY_RETRIEVABLE_HINT, 1);\n    glLinkProgram(shader);',
+    '    if(glGetProgrami(shader, GL_LINK_STATUS) == 0) {\n      LOGGER.error("Program link error: %s", glGetProgramInfoLog(shader));\n      glDeleteProgram(shader);\n      return 0;\n    }':
+    '    if(glGetProgrami(shader, GL_LINK_STATUS) == 0) {\n      LOGGER.error("Program link error: %s", glGetProgramInfoLog(shader));\n      glDeleteProgram(shader);\n      return 0;\n    } else {\n      legend.game.android.ShaderBinaryCache.store(this.name, this.shaderCacheMaterial.toString(), shader);\n    }',
+  ],
+  'legend/core/renderer/RenderEngine.java': [
+    // Deque, not List, so the List-based addLast rewrite can't take it
+    'this.tasks.addLast(task);': 'this.tasks.offerLast(task);',
+    // Driver pipeline finalization is deferred to first draw on mobile; draw
+    // every program once here so scene transitions don't hitch on first use.
+    '    this.battleTmdShaderOptions = this.battleTmdShader.makeOptions();':
+    '    this.battleTmdShaderOptions = this.battleTmdShader.makeOptions();\n    legend.game.android.ShaderWarmup.warmup();',
+    // Slow-frame + p50/p95/max logging for in-game perf hunting (PerfLog)
+    '        final long frameTime = System.nanoTime() - this.lastFrame;':
+    '        final long frameTime = System.nanoTime() - this.lastFrame;\n        legend.game.android.PerfLog.frame(frameTime);',
+    // 45fps cap: not expressible as a vsync divisor, so FrameCap drives the
+    // same frameSkip path upstream uses for gameSpeedMultiplier — the 60Hz
+    // sim tick is untouched while every 4th tick drops GL submission and
+    // re-presents the previous buffer (pacing preserved, 45fps out).
+    '    if(this.frameSkip) {\n      if(this.frameSkipIndex == Config.getGameSpeedMultiplier() - 1) {':
+    '    if(legend.game.android.FrameCap.renderSkipActive(this.window.getFpsLimit())) {\n      this.frameSkipIndex = legend.game.android.FrameCap.skipIndex();\n      if(this.frameSkipIndex == 0) {\n        this.renderBufferIndex = (this.renderBufferIndex + 1) % RENDER_BUFFER_COUNT;\n      }\n    } else if(this.frameSkip) {\n      if(this.frameSkipIndex == Config.getGameSpeedMultiplier() - 1) {',
+    // Publish the frame's captured UI text for GameInspector (a11y nodes on
+    // the surface + the loopback /screen endpoint).
+    '''  private void renderFrame() {
+    // Reset CLUT animations''':
+    '''  private void renderFrame() {
+    legend.game.android.GameInspector.beginFrame();
+    // Reset CLUT animations''',
+    // Dynamic resolution (android pref): swap the configured rung for the
+    // controller's current step — identical upstream behaviour when off.
+    '    final Resolution res = this.cachedResolution;':
+    '    final Resolution res = legend.game.android.DynamicResolution.effective(this.cachedResolution, height);',
+  ],
+  'legend/game/Text.java': [
+    // Feed every rendered string to GameInspector so the game surface can
+    // expose virtual accessibility nodes and the debug inspector endpoint can
+    // report what is on screen. renderText covers menus/HUD text...
+    '''  public static void renderText(final Font font, final String text, final float originX, final float originY, final FontOptions options, @Nullable final QueueCallback queueCallback) {
+    font.init();''':
+    '''  public static void renderText(final Font font, final String text, final float originX, final float originY, final FontOptions options, @Nullable final QueueCallback queueCallback) {
+    font.init();
+    legend.game.android.GameInspector.text(text, originX, originY);''',
+    // ...and renderTextboxText covers dialogue boxes (decoded once per box).
+    '  public static void renderTextboxText(final TextboxText84 textboxText) {':
+    '''  public static void renderTextboxText(final TextboxText84 textboxText) {
+    legend.game.android.GameInspector.textbox(textboxText);''',
+  ],
+  'legend/core/Version.java': [
+    // Display the app version instead of the CI channel tag on the title
+    // screen: "3.0.0-<versionName>" (e.g. 3.0.0-0.1.2). BUILD/CHANNEL keep
+    // their own semantics for isRelease() and the updater.
+    '''public static final String FULL_VERSION = GAME_VERSION + '-' + BUILD + '-' + CHANNEL;''':
+    'public static final String FULL_VERSION = GAME_VERSION + "-android";',
+  ],
+  // Whatever goes wrong in the HD menus, the original ones take over
+  'seraphim/hdmenus/HDMenus.java': [
+    'static boolean inMenu(){return Menus':
+    '''private static boolean broken;
+    static void fail(Throwable e) {
+        if(!broken)android.util.Log.e("Dragoon4K","HD menus: keeping original menus",e);
+        broken=true;
+        active=false;
+    }
+    static boolean inMenu(){return !broken && Menus''',
+    'active=Menus.whichMenu_800bdc38!=WhichMenu.NONE_0;': 'active=inMenu();',
+    'if(f.getClass()==Font.class': 'if(!broken && f.getClass()==Font.class',
+    '            DEFAULT_FONT=fonts.computeIfAbsent(f,Lettering::new);':
+    '''            try {
+                TypeFace.advance('H');
+                DEFAULT_FONT=fonts.computeIfAbsent(f,Lettering::new);
+            } catch(RuntimeException | LinkageError e) {fail(e);}''',
+    'catch(IllegalAccessException e) {throw new IllegalStateException(e);}':
+    'catch(IllegalAccessException | RuntimeException | LinkageError | OutOfMemoryError e) {fail(e);}',
+  ],
+  'seraphim/hdmenus/Lettering.java': [
+    'Ink ink=cache.computeIfAbsent(chr,this::typeset);':
+    '''Ink ink=null;
+        try {ink=cache.computeIfAbsent(chr,this::typeset);}
+        catch(RuntimeException | LinkageError | OutOfMemoryError e) {HDMenus.fail(e);}''',
+  ],
+  'seraphim/hdmenus/MenuPortrait.java': [
+    'catch(IOException e)': 'catch(IOException | RuntimeException | LinkageError | OutOfMemoryError e)',
+  ],
+  'seraphim/hdmenus/SavePortraits.java': [
+    'Files.readAllBytes(Path.of(file.getKey()))':
+    'Files.readAllBytes(legend.game.android.AndroidEnv.gameFilesDir().resolve(file.getKey().substring("files/".length())))',
+    // HexFormat is API 34+
+    'HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data))':
+    'String.format("%064x",new java.math.BigInteger(1,MessageDigest.getInstance("SHA-256").digest(data)))',
+  ],
+  'seraphim/party/RetailKey.java': [
+    // HexFormat is API 34+
+    'HexFormat.of().formatHex(digest().digest(bytes))': 'String.format("%064x",new java.math.BigInteger(1,digest().digest(bytes)))',
+    'HexFormat.of().formatHex(hash.digest())': 'String.format("%064x",new java.math.BigInteger(1,hash.digest()))',
+  ],
+  'legend/game/title/Ttle.java': [
+    'vsyncMode_8007a3b8 = 2;':
+    'vsyncMode_8007a3b8 = Math.max(2, legend.game.android.FrameCap.minVsync());',
+  ],
+]
+
+// A Groovy map keeps only the last entry for a repeated key, so a file listed
+// twice in sharedLiteralTransforms silently loses its first set of transforms.
+// The map can't tell, so look for repeated keys in this file's text.
+def literalTransformKeys = (buildFile.text =~ /(?m)^  '([^']+\.java)': \[/).collect { it[1] }
+def duplicateLiteralTransformKeys = literalTransformKeys.findAll { key -> literalTransformKeys.count(key) > 1 }.unique()
+
+// Typed as Sync (not a project.sync call — Task.project at execution time is
+// deprecated and will fail in Gradle 10). shared-sources is this task's
+// tracked output: it always holds fully patched sources at task boundaries,
+// so compileShared's input snapshot can never capture the raw pre-patch
+// state. Sync recopies files that differ from the unpatched source; the
+// doLast transform pass then re-applies idempotently.
+tasks.register('patchStagedSources', Sync) {
+  dependsOn 'stageSharedSources'
+  def unpatchedDir = layout.buildDirectory.dir('shared-sources-unpatched')
+  def patchedDir = layout.buildDirectory.dir('shared-sources')
+  from unpatchedDir
+  into patchedDir
+  doLast {
+    final File root = patchedDir.get().asFile
+
+    if(!duplicateLiteralTransformKeys.isEmpty()) {
+      throw new GradleException("sharedLiteralTransforms lists ${duplicateLiteralTransformKeys} more than once; merge the entries")
+    }
+    // Entries for files that are no longer staged would silently do nothing
+    final Collection<String> unstaged = sharedLiteralTransforms.keySet().findAll { !new File(root, it).isFile() }
+    if(!unstaged.isEmpty()) {
+      throw new GradleException("sharedLiteralTransforms names files that aren't staged: ${unstaged}")
+    }
+
+    final List<String> leftovers = []
+
+    root.eachFileRecurse { f ->
+      if(!f.isFile() || !f.name.endsWith('.java')) {
+        return
+      }
+
+      // Keys use forward slashes, Windows paths don't
+      final String rel = root.toPath().relativize(f.toPath()).toString().replace('\\', '/')
+      String text = f.getText('UTF-8')
+      final String original = text
+
+      sharedLiteralTransforms[rel]?.each { literal, replacement ->
+        // Idempotency first: additive transforms keep the needle inside the
+        // replacement (e.g. Resolution rungs), so check the replacement is
+        // absent before matching the needle, or re-runs double-apply.
+        // An empty replacement (a deletion) is contained in every text, so it
+        // can only be detected as done by its needle being gone.
+        if(replacement.isEmpty() ? !text.contains(literal) && !text.contains(literal.replace('\n', '\r\n')) : text.contains(replacement) || text.contains(replacement.replace('\n', '\r\n'))) {
+          return // already transformed by a previous run
+        }
+        // Upstream files mix LF and CRLF; match either newline style and
+        // preserve the file's own style in the replacement.
+        String needle = literal
+        if(!text.contains(needle)) {
+          needle = literal.replace('\n', '\r\n')
+          if(!text.contains(needle)) {
+            throw new GradleException("Staged-source transform missed ${rel}: '${literal}' (upstream changed; update sharedLiteralTransforms)")
+          }
+        }
+        text = text.replace(needle, needle.contains('\r\n') ? replacement.replace('\n', '\r\n') : replacement)
+      }
+
+      sharedRegexTransforms.each { pattern, replacement ->
+        text = text.replaceAll(pattern, replacement)
+      }
+
+      if(sequencedLeftovers.matcher(text).find()) {
+        text.readLines().eachWithIndex { line, i ->
+          if(sequencedLeftovers.matcher(line).find()) {
+            leftovers.add("${rel}:${i + 1}: ${line.trim()}".toString())
+          }
+        }
+      }
+
+      if(text != original) {
+        f.setText(text, 'UTF-8')
+      }
+    }
+
+    if(!leftovers.isEmpty()) {
+      throw new GradleException("Staged-source transform left Java 21 SequencedCollection calls; extend the receiver token in sharedRegexTransforms:\n" + leftovers.join('\n'))
+    }
+  }
+}
+
+// Native third-party sources (libogg/opus/opusfile) for the JNI opus bridge.
+// Each dep lists mirrors in preference order (xiph.org canonical, GitHub
+// release assets as fallback for xiph.org outages); the SHA-256 from the
+// official SHA256SUMS is verified against whichever mirror served the file.
+def thirdPartyDownloads = [
+  'libogg-1.3.5': [
+    ['https://downloads.xiph.org/releases/ogg/libogg-1.3.5.tar.gz',
+     'https://github.com/xiph/ogg/releases/download/v1.3.5/libogg-1.3.5.tar.gz'],
+    '0eb4b4b9420a0f51db142ba3f9c64b333f826532dc0f48c6410ae51f4799b664',
+  ],
+  'opus-1.5.2': [
+    ['https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz',
+     'https://github.com/xiph/opus/releases/download/v1.5.2/opus-1.5.2.tar.gz'],
+    '65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1',
+  ],
+  'opusfile-0.12': [
+    ['https://downloads.xiph.org/releases/opusfile/opusfile-0.12.tar.gz',
+     'https://github.com/xiph/opusfile/releases/download/v0.12/opusfile-0.12.tar.gz'],
+    '118d8601c12dd6a44f52423e68ca9083cc9f2bfe72da7a8c1acb22a80ae3550b',
+  ],
+]
+def thirdPartyDir = layout.buildDirectory.dir('third_party')
+
+tasks.register('fetchThirdParty') {
+  def downloadsDir = thirdPartyDir.map { it.dir('downloads') }
+  def srcDir = thirdPartyDir.map { it.dir('src') }
+  outputs.dir srcDir
+  doLast {
+    final File dlDir = downloadsDir.get().asFile
+    final File src = srcDir.get().asFile
+    dlDir.mkdirs()
+    src.mkdirs()
+    thirdPartyDownloads.each { name, meta ->
+      final List<String> urls = meta[0]
+      final String expected = meta[1]
+      final File tarball = new File(dlDir, "${name}.tar.gz")
+      final File outDir = new File(src, name)
+
+      if(!tarball.isFile()) {
+        for(final url in urls) {
+          try {
+            logger.lifecycle("Downloading ${url}")
+            tarball.withOutputStream { it << new URL(url).openStream() }
+            break
+          } catch(final Exception e) {
+            logger.warn("Download failed from ${url}: ${e.message}")
+            tarball.delete()
+          }
+        }
+        if(!tarball.isFile()) {
+          throw new GradleException("Failed to download ${name} from any mirror")
+        }
+      }
+
+      final String actual = java.security.MessageDigest.getInstance('SHA-256')
+        .digest(tarball.bytes).encodeHex().toString()
+      if(actual != expected) {
+        tarball.delete()
+        throw new GradleException("SHA-256 mismatch for ${name}: got ${actual}, expected ${expected} (published in downloads.xiph.org SHA256SUMS); tarball deleted")
+      }
+
+      if(!outDir.isDirectory()) {
+        final File tmp = new File(src, ".extract-${name}")
+        tmp.mkdirs()
+        ant.untar(src: tarball, dest: tmp, compression: 'gzip')
+        final File[] roots = tmp.listFiles()
+        if(roots.length != 1 || !roots[0].isDirectory()) {
+          throw new GradleException("Unexpected tarball layout for ${name}")
+        }
+        if(!roots[0].renameTo(outDir)) {
+          throw new GradleException("Failed to place extracted ${name}")
+        }
+        tmp.deleteDir()
+      }
+    }
+  }
+}
+
+tasks.matching { it.name.startsWith('externalNativeBuild') }.configureEach {
+  dependsOn 'fetchThirdParty'
+}
+
+// Compile staged upstream sources + Android glue with the real JDK platform
+// (--release 21), bypassing AGP's android.jar --system image.
+def sharedClassesDir = layout.buildDirectory.dir('classes/shared')
+
+def sdkDir = {
+  // local.properties (sdk.dir) wins; CI sets ANDROID_HOME/ANDROID_SDK_ROOT
+  // instead and has no local.properties — don't require the file to exist.
+  def propsFile = rootProject.file('local.properties')
+  if(propsFile.exists()) {
+    def props = new Properties()
+    propsFile.withInputStream { props.load(it) }
+    if(props.getProperty('sdk.dir') != null) {
+      return props.getProperty('sdk.dir')
+    }
+  }
+
+  return System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT') ?: android.sdkDirectory.absolutePath
+}
+// Platforms install under the minor-versioned name (android-37.0) while
+// compileSdkVersion reports the integer ('android-37'); resolve whichever
+// directory actually exists for the requested level.
+def androidJar = {
+  final File platformsDir = new File(sdkDir(), 'platforms')
+  final File exact = new File(platformsDir, "${android.compileSdkVersion}/android.jar")
+  if(exact.exists()) {
+    return exact.absolutePath
+  }
+  final String base = android.compileSdkVersion - 'android-'
+  final File match = platformsDir.listFiles()?.find { it.name ==~ /android-${base}\.\d+/ }
+  return match ? new File(match, 'android.jar').absolutePath : exact.absolutePath
+}()
+
+// Compile everything with a Java 25 toolchain regardless of the daemon JVM:
+// compileShared needs it for upstream language features, and it keeps AGP's
+// javac tasks off whatever JDK launched Gradle.
+tasks.withType(JavaCompile).configureEach {
+  javaCompiler = javaToolchains.compilerFor {
+    languageVersion = JavaLanguageVersion.of(25)
+  }
+}
+
+tasks.register('compileShared', JavaCompile) {
+  dependsOn 'patchStagedSources', 'patchDependencyJars'
+  source = fileTree('src/main/java') + fileTree(layout.buildDirectory.dir('shared-sources'))
+  classpath = files(androidJar) + configurations.sharedDeps
+  destinationDirectory = sharedClassesDir
+  // -source/-target rather than --release: classpath mode lets our java.awt/
+  // javax.imageio runtime stubs coexist with the JDK's java.desktop module.
+  // Java 25: upstream uses flexible constructor bodies (JEP 513) and unnamed
+  // lambda params; javac emits pre-super field stores, which ART accepts.
+  sourceCompatibility = '25'
+  targetCompatibility = '25'
+  options.encoding = 'UTF-8'
+  // patchStagedSources mutates sources in place after staging; incremental
+  // analysis has missed those changes, shipping stale classes to dex.
+  options.incremental = false
+  // android.jar/java.* duplicates on the classpath are expected and harmless
+  options.compilerArgs += ['-proc:none', '-Xmaxerrs', '1000']
+}
+
+// Runtime classpath scanning (org.reflections) cannot work on Android dex.
+// Index every staged class that uses a modloader annotation so the
+// same-FQN org.reflections replacement can serve getTypesAnnotatedWith.
+// FQN = file path relative to the staged root (modloader annotations are
+// only used on top-level classes and their members upstream).
+def annotationIndexDir = layout.buildDirectory.dir('generated/annotation-index')
+
+tasks.register('generateAnnotationIndex') {
+  dependsOn 'patchStagedSources'
+  def sharedSources = layout.buildDirectory.dir('shared-sources')
+  inputs.dir sharedSources
+  def indexFile = annotationIndexDir.map { it.file('META-INF/sc/annotation-index.txt') }
+  outputs.file indexFile
+  doLast {
+    final File root = sharedSources.get().asFile
+    final Set<String> lines = new TreeSet<>()
+    root.eachFileRecurse { f ->
+      if(!f.name.endsWith('.java')) {
+        return
+      }
+      final String text = f.getText('UTF-8')
+      text.eachMatch(/import (org\.legendofdragoon\.modloader(?:\.[\w]+)*\.(\w+));/) { match ->
+        final String annotationFqn = match[1]
+        final String simpleName = match[2]
+        if(text =~ /@\Q${simpleName}\E\b/) {
+          final String classFqn = root.toPath().relativize(f.toPath()).toString().replace(File.separatorChar, '.' as char) - '.java'
+          lines.add("${annotationFqn}:${classFqn}".toString())
+        }
+      }
+    }
+    final File out = indexFile.get().asFile
+    out.parentFile.mkdirs()
+    out.setText(lines.join('\n') + '\n', 'UTF-8')
+    logger.lifecycle("Annotation index: {} entries", lines.size())
+  }
+}
+
+// Upstream log4j2.xml, rewritten for Android: debug.log goes to the app's
+// files dir (relative paths resolve against '/'), and the console appender
+// (System.out -> logcat) only passes warnings and errors. At INFO the engine
+// logs thousands of lines a minute, which pushes crash traces out of the
+// logcat ring buffer before a bug report can be taken; the full log stays in
+// debug.log, whose tail GameLog appends to crash logs.
+def log4jConsoleFilter = '<ThresholdFilter level="warn" onMatch="NEUTRAL" onMismatch="DENY"/>'
+def rewriteLog4jLine = { String line ->
+  line
+    .replace('fileName="debug.log"', 'fileName="${sys:legend.baseDir}/debug.log"')
+    .replace('<Console name="console" target="SYSTEM_OUT">', '<Console name="console" target="SYSTEM_OUT">' + log4jConsoleFilter)
+}
+def checkLog4jConfig = { File config ->
+  if(!config.text.contains('${sys:legend.baseDir}/debug.log')) {
+    throw new GradleException('log4j2.xml no longer contains fileName="debug.log"; update the Android rewrite')
+  }
+  if(!config.text.contains(log4jConsoleFilter)) {
+    throw new GradleException('log4j2.xml no longer contains the "console" appender; update the Android rewrite')
+  }
+}
+
+// The parchment is 3840 pixels wide, about twice what a phone shows
+def menuSheetDir = layout.buildDirectory.dir('generated/menu-sheet')
+tasks.register('shrinkMenuSheet') {
+  def jar = file('../bundled-mods/HDMenus-v09.jar')
+  def name = 'seraphim/hdmenus/sheet.png'
+  def out = menuSheetDir.map { it.file(name) }
+  inputs.file jar
+  outputs.file out
+  doLast {
+    def sheet = new java.util.zip.ZipFile(jar).withCloseable { zip ->
+      javax.imageio.ImageIO.read(zip.getInputStream(zip.getEntry(name)))
+    }
+    def small = new java.awt.image.BufferedImage(2560, Math.round(sheet.height * 2560 / sheet.width) as int, java.awt.image.BufferedImage.TYPE_INT_RGB)
+    def g = small.createGraphics()
+    g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+    g.drawImage(sheet, 0, 0, small.width, small.height, null)
+    g.dispose()
+    out.get().asFile.parentFile.mkdirs()
+    javax.imageio.ImageIO.write(small, 'png', out.get().asFile)
+  }
+}
+
+tasks.register('packageSharedClasses', Jar) {
+  dependsOn 'compileShared', 'generateAnnotationIndex', 'shrinkMenuSheet'
+  from sharedClassesDir
+  // Upstream classpath resources (mod lang files, etc.) must ride along:
+  // mergeDebugJavaResource puts them at APK root where getResource finds them
+  from 'src/hdpack/resources'
+  from menuSheetDir
+  ['HDParty-v02', 'WaterFX-v05', 'WorldFX-v06', 'HDMenus-v09'].each { mod ->
+    from(zipTree("../bundled-mods/${mod}.jar")) {
+      exclude '**/*.class', 'META-INF/**', 'seraphim/hdmenus/sheet.png'
+    }
+  }
+  from('../src/main/resources') {
+    filesMatching('lod_core/lang/en.lang') {
+      // Labels for the Resolution enum rungs added by the staged-source
+      // transform (960/1200/1680/1920/2400/2880). Filter is per line.
+      filter { line ->
+        if(line == 'lod_core.config.resolution._720=720p') {
+          return line + '\nlod_core.config.resolution._960=960p'
+        }
+        if(line == 'lod_core.config.resolution._1080=1080p') {
+          return line + '\nlod_core.config.resolution._1200=1200p'
+        }
+        if(line == 'lod_core.config.resolution._1440=1440p') {
+          return line + '\nlod_core.config.resolution._1680=1680p\nlod_core.config.resolution._1920=1920p'
+        }
+        if(line == 'lod_core.config.resolution._4K=4K') {
+          return line + '\nlod_core.config.resolution._2400=2400p\nlod_core.config.resolution._2880=2880p'
+        }
+        // Android-only Save location option (Other category) — registered
+        // by the staged CoreMod transform, labels staged here like the
+        // resolution rungs.
+        if(line == 'lod_core.config.monitor.label=Monitor') {
+          return line + '\n' + '''lod_core.config.save_location.label=Save location
+lod_core.config.save_location.help=Where save files are stored. Applies on next launch; existing saves are not moved.
+lod_core.config.save_location.AUTO=Automatic
+lod_core.config.save_location.INTERNAL=Internal app storage
+lod_core.config.save_location.SHARED=Shared storage (Documents)
+lod_core.config.save_location.SD_CARD=SD card
+lod_core.config.game_data_location.label=Game data location
+lod_core.config.game_data_location.help=Where the unpacked game files (~3 GB) are stored. Applies on next launch; existing files are moved to the new location automatically.
+lod_core.config.game_data_location.AUTO=Automatic
+lod_core.config.game_data_location.INTERNAL=Internal app storage
+lod_core.config.game_data_location.SD_CARD=SD card
+lod_core.config.dynamic_resolution.label=Dynamic resolution
+lod_core.config.dynamic_resolution.help=Automatically lowers the internal render resolution when the GPU can't keep up, and raises it again when there's headroom. The Resolution setting is the maximum.
+lod_core.config.renderer_backend.label=Renderer backend
+lod_core.config.renderer_backend.help=Graphics backend. The system OpenGL ES driver is used by default; Vulkan routes GLES through ANGLE and may fix rendering glitches on some GPUs, but adds translation overhead. Applies on next launch.
+lod_core.config.renderer_backend.AUTO=Automatic
+lod_core.config.renderer_backend.GLES=OpenGL ES (system driver)
+lod_core.config.renderer_backend.VULKAN=Vulkan (experimental)
+lod_core.config.fps_cap.label=Frame rate cap
+lod_core.config.fps_cap.help=Caps the frame rate to save battery while keeping game speed correct. 45 keeps the 60Hz simulation and presents 45fps; 30 runs the engine's native 30fps mode (lowest power). Applies immediately.
+lod_core.config.fps_cap.NATIVE=Native (per-scene)
+lod_core.config.fps_cap.FPS_45=45 fps
+lod_core.config.fps_cap.FPS_30=30 fps
+lod_core.config.debug_logging.label=Debug logging
+lod_core.config.debug_logging.help=Writes a verbose engine log (debug-<ts>.log) to Documents/Limitless Dragoon/logs/ for bug reporting. Turning it off applies on next launch.'''
+        }
+        return line
+      }
+    }
+  }
+  // Main.main points log4j2.configurationFile at the relative "log4j2.xml";
+  // it does not exist on device, so log4j falls back to a classpath lookup
+  from('../log4j2.xml') {
+    filter(rewriteLog4jLine)
+  }
+  doLast {
+    checkLog4jConfig(zipTree(layout.buildDirectory.file('libs/shared-classes.jar').get().asFile)
+      .matching { include 'log4j2.xml' }.singleFile)
+
+    final File lang = zipTree(layout.buildDirectory.file('libs/shared-classes.jar').get().asFile)
+      .matching { include 'lod_core/lang/en.lang' }.singleFile
+    if(!lang.text.contains('lod_core.config.resolution._2880=')) {
+      throw new GradleException('Resolution lang labels missing: upstream en.lang changed; update packageSharedClasses')
+    }
+    if(!lang.text.contains('lod_core.config.save_location.SD_CARD=')) {
+      throw new GradleException('Save location lang labels missing: upstream en.lang changed; update packageSharedClasses')
+    }
+    if(!lang.text.contains('lod_core.config.game_data_location.SD_CARD=')) {
+      throw new GradleException('Game data location lang labels missing: upstream en.lang changed; update packageSharedClasses')
+    }
+    if(!lang.text.contains('lod_core.config.renderer_backend.VULKAN=')) {
+      throw new GradleException('Renderer backend lang labels missing: upstream en.lang changed; update packageSharedClasses')
+    }
+    if(!lang.text.contains('lod_core.config.fps_cap.FPS_45=')) {
+      throw new GradleException('Frame rate cap lang labels missing: upstream en.lang changed; update packageSharedClasses')
+    }
+  }
+  from annotationIndexDir
+  destinationDirectory = layout.buildDirectory.dir('libs')
+  archiveFileName = 'shared-classes.jar'
+}
+
+configurations {
+  // Shared between compileShared (javac classpath) and AGP (implementation),
+  // so both see exactly the same third-party jars.
+  sharedDeps {
+    // LWJGL native bindings are unusable on Android; org.lwjgl.* shims in
+    // android/src/main/java replace them (also avoids natives META-INF dupes)
+    exclude group: 'org.lwjgl'
+    // Runtime bytecode scanning cannot work on dex; same-FQN org.reflections.*
+    // replacements serve a build-time annotation index instead (see
+    // generateAnnotationIndex). Only mod-loader uses this library.
+    exclude group: 'org.reflections'
+    // log4j-core comes via files() after bytecode patching; other deps pull
+    // it transitively at older versions, which would ship duplicate classes
+    exclude group: 'org.apache.logging.log4j', module: 'log4j-core'
+  }
+  implementation.extendsFrom sharedDeps
+  transpile
+  jarPatch
+  apiCheck
+}
+
+// Stock dep jars are resolved only to feed JarPatcher; sharedDeps consumes
+// the patched outputs plus their transitives declared explicitly.
+def unpatchedDeps = [
+  'mod-loader.jar': configurations.detachedConfiguration(
+      dependencies.create('org.legendofdragoon:mod-loader:4.3.5')),
+  'script-recompiler.jar': configurations.detachedConfiguration(
+      dependencies.create('org.legendofdragoon:script-recompiler:0.7.11')),
+  'log4j-core.jar': configurations.detachedConfiguration(
+      dependencies.create('org.apache.logging.log4j:log4j-core:2.26.1')),
+]
+unpatchedDeps.each { _, conf -> conf.transitive = false }
+
+def patchedDepsDir = layout.buildDirectory.dir('patched-deps')
+def patchedModLoaderJar = patchedDepsDir.map { it.file('mod-loader.jar') }
+def patchedScriptRecompilerJar = patchedDepsDir.map { it.file('script-recompiler.jar') }
+def patchedLog4jCoreJar = patchedDepsDir.map { it.file('log4j-core.jar') }
+
+tasks.register('compileJarPatcher', JavaCompile) {
+  source = fileTree('tools') { include 'JarPatcher.java' }
+  classpath = configurations.jarPatch
+  destinationDirectory = layout.buildDirectory.dir('jar-patcher/classes')
+  sourceCompatibility = '17'
+  targetCompatibility = '17'
+}
+
+def patchTasks = unpatchedDeps.collect { name, conf ->
+  tasks.register("patchDep_${name - '.jar'}", JavaExec) {
+    dependsOn 'compileJarPatcher'
+    inputs.files conf
+    outputs.file patchedDepsDir.map { it.file(name) }
+    classpath = files(layout.buildDirectory.dir('jar-patcher/classes')) + configurations.jarPatch
+    mainClass = 'JarPatcher'
+    args conf.singleFile.absolutePath, patchedDepsDir.get().file(name).asFile.absolutePath
+  }
+}
+
+tasks.register('patchDependencyJars') {
+  dependsOn patchTasks
+}
+
+// Shared staged sources get the same treatment: upstream and the vendored
+// mods call String.formatted (missing on Android < 14) in ~140 places.
+tasks.register('patchSharedClasses', JavaExec) {
+  dependsOn 'compileJarPatcher', 'packageSharedClasses'
+  def unpatched = layout.buildDirectory.file('libs/shared-classes.jar')
+  def patched = layout.buildDirectory.file('libs/shared-classes-patched.jar')
+  inputs.file unpatched
+  outputs.file patched
+  classpath = files(layout.buildDirectory.dir('jar-patcher/classes')) + configurations.jarPatch
+  mainClass = 'JarPatcher'
+  args unpatched.get().asFile.absolutePath, patched.get().asFile.absolutePath
+}
+
+dependencies {
+  // Patched at build time by JarPatcher (see patchDependencyJars) to redirect
+  // Method.canAccess / Class.getProtectionDomain onto JdkReflect helpers.
+  sharedDeps files(patchedModLoaderJar)
+  // mod-loader transitives (declared explicitly since the jar comes via files())
+  sharedDeps 'org.apache.commons:commons-collections4:4.4'
+  sharedDeps 'com.vdurmont:semver4j:3.1.0'
+  sharedDeps 'org.fusesource.jansi:jansi:2.4.3'
+  sharedDeps 'org.slf4j:slf4j-nop:2.0.7'
+  sharedDeps files(patchedScriptRecompilerJar)
+  // script-recompiler transitives (declared explicitly since the jar comes via files())
+  sharedDeps 'org.antlr:antlr4:4.13.2'
+  sharedDeps 'org.legendofdragoon:mogul-dabas:0.0.1'
+  // Additional-Additions mod parses addition .json files with Gson
+  sharedDeps 'com.google.code.gson:gson:2.13.2'
+
+  sharedDeps 'org.apache.logging.log4j:log4j-api:2.26.1'
+  // Patched like the other dep jars (MementoMessage calls String.formatted)
+  sharedDeps files(patchedLog4jCoreJar)
+
+  sharedDeps "org.joml:joml:1.10.8"
+
+  sharedDeps 'org.json:json:20250107'
+  sharedDeps 'com.google.code.gson:gson:2.13.2'
+
+  sharedDeps 'com.opencsv:opencsv:5.9'
+  sharedDeps 'io.github.java-diff-utils:java-diff-utils:4.15'
+  sharedDeps 'commons-io:commons-io:2.18.0'
+
+  sharedDeps 'com.github.slugify:slugify:3.0.7'
+  sharedDeps 'it.unimi.dsi:fastutil:8.5.15'
+  sharedDeps 'com.google.code.findbugs:jsr305:3.0.2'
+  sharedDeps 'org.jspecify:jspecify:1.0.0'
+
+  // Discord SDK data classes only (Activity type in updateDiscordRichPresence
+  // signatures); natives are never loaded - DiscordRichPresence is stubbed.
+  sharedDeps 'com.github.JnCrMx:discord-game-sdk4j:v1.0.0'
+
+  implementation files(layout.buildDirectory.dir('libs').map { it.file('shared-classes-patched.jar') })
+
+  coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
+
+  // Host-side shader transpiler (runs on the build JVM, not the device)
+  transpile "org.lwjgl:lwjgl:$lwjglVersion"
+  transpile "org.lwjgl:lwjgl:$lwjglVersion:$lwjglNatives"
+  transpile "org.lwjgl:lwjgl-shaderc:$lwjglVersion"
+  transpile "org.lwjgl:lwjgl-spvc:$lwjglVersion"
+  transpile "org.lwjgl:lwjgl-shaderc:$lwjglVersion:$lwjglNatives"
+  transpile "org.lwjgl:lwjgl-spvc:$lwjglVersion:$lwjglNatives"
+
+  // Host-side bytecode patcher for dependency jars (JarPatcher.java)
+  jarPatch 'org.ow2.asm:asm:9.8'
+
+  // Host-side dex API-surface check (ApiSurfaceCheck.java)
+  apiCheck 'com.android.tools.smali:smali-dexlib2:3.0.10'
+}
+
+// Patch gfx/shaders for Android before staging/transpiling. Upstream files
+// stay pristine; the staged copies feed both the asset extraction path and
+// ShaderTranspiler, so the runtime content-hash lookup stays consistent.
+def patchedShaders = layout.buildDirectory.dir('patched-gfx/shaders')
+
+tasks.register('patchGfxShaders', Copy) {
+  from('../gfx/shaders')
+  into patchedShaders
+  filesMatching('screen.fsh') {
+    // Copy.filter is invoked per line, so match single lines only.
+    filter { line ->
+      // FSR1-RCAS-style sharpened upscale for the internal-resolution option.
+      // Upstream presents the render buffer with a plain bilinear stretch;
+      // this sharpens the result when (and only when) it is upscaling.
+      if(line == 'void main() {') {
+        return '''// Android: contrast-adaptive sharpened upscale. Neighbours are sampled one
+// output texel away on the bilinear reconstruction, then the centre is
+// unsharp-masked and clamped to the neighbourhood min/max (ringing guard).
+vec3 casUpscale(sampler2D tex, vec2 uv) {
+  vec2 srcTexel = 1.0 / vec2(textureSize(tex, 0));
+  vec2 outTexel = fwidth(uv);
+
+  // Native res or downsampling: the bilinear tap is already correct.
+  if(outTexel.x >= srcTexel.x && outTexel.y >= srcTexel.y) {
+    return texture(tex, uv).rgb;
+  }
+
+  vec3 c = texture(tex, uv).rgb;
+  vec3 n = texture(tex, uv + vec2(0.0, outTexel.y)).rgb;
+  vec3 s = texture(tex, uv - vec2(0.0, outTexel.y)).rgb;
+  vec3 e = texture(tex, uv + vec2(outTexel.x, 0.0)).rgb;
+  vec3 w = texture(tex, uv - vec2(outTexel.x, 0.0)).rgb;
+
+  vec3 lo = min(c, min(min(n, s), min(e, w)));
+  vec3 hi = max(c, max(max(n, s), max(e, w)));
+
+  return clamp(c + (c - (n + s + e + w) * 0.25) * 0.5, lo, hi);
+}
+
+void main() {'''
+      }
+      if(line == '  frag = vec4(texture(screen, vertUv).rgb, 1.0f);') {
+        return '  frag = vec4(casUpscale(screen, vertUv), 1.0f);'
+      }
+      return line
+    }
+  }
+  filesMatching(['tmd.vsh', 'battle_tmd.vsh']) {
+    // Copy.filter is invoked per line, so match single lines only.
+    filter { line ->
+      // ES 3.1 devices (Mali Midgard) have no geometry shader, so the
+      // GS-linked program is skipped and tmd.gsh's near-plane face cull is
+      // replicated here per vertex: the GS culls the whole face when any
+      // vertex fails zfar >= viewspaceZ * 2.0, and a NaN clip position
+      // discards the whole primitive — same all-or-nothing result. On the
+      // ES 3.2 path this is a harmless duplicate of the GS's own test (the
+      // quad fourth-vertex test still only exists in the GS).
+      if(line == '  vs_out.depth = gl_Position.z;') {
+        return '''  vs_out.depth = gl_Position.z;
+
+  // Android: replicate tmd.gsh's near-plane face cull for the GS-less
+  // ES 3.1 path — a NaN clip position kills the whole primitive.
+  if(zfar >= vs_out.viewspaceZ * 2.0) {
+    gl_Position = vec4(0.0 / 0.0);
+  }'''
+      }
+      return line
+    }
+  }
+  doLast {
+    if(!new File(destinationDir, 'screen.fsh').text.contains('casUpscale')) {
+      throw new GradleException('screen.fsh transform missed: upstream changed; update patchGfxShaders')
+    }
+    ['tmd.vsh', 'battle_tmd.vsh'].each {
+      if(!new File(destinationDir, it).text.contains('0.0 / 0.0')) {
+        throw new GradleException("${it} transform missed: upstream changed; update patchGfxShaders")
+      }
+    }
+  }
+}
+
+// Stage upstream gfx/ as assets/gfx/ so MainActivity can extract it to the
+// app's working directory, preserving upstream's Path.of("gfx/...") reads.
+// Shaders come from the patched copies made by patchGfxShaders.
+tasks.register('stageAssets', Copy) {
+  dependsOn 'patchGfxShaders'
+  from('../gfx') {
+    into 'gfx'
+    exclude 'shaders/**'
+  }
+  from(patchedShaders) {
+    into 'gfx/shaders'
+  }
+  from('../lang') {
+    into 'lang'
+  }
+  // Unpacker patch data (replacements, scripts, libs) read via Path.of
+  from('../patches') {
+    into 'patches'
+  }
+  from('../credits.txt')
+  // Extracted to the working dir alongside gfx/ for the log4j config path
+  from('../log4j2.xml') {
+    filter(rewriteLog4jLine)
+  }
+  into layout.buildDirectory.dir('generated/assets')
+  doLast {
+    checkLog4jConfig(new File(destinationDir, 'log4j2.xml'))
+  }
+}
+
+// Transpile gfx/shaders/*.vsh/.gsh/.fsh to GLSL ES on the host JVM
+// (mirrors upstream ShaderManager's shaderc->SPIRV-Cross pipeline).
+def transpilerClasses = layout.buildDirectory.dir('transpiler/classes')
+
+tasks.register('compileShaderTranspiler', JavaCompile) {
+  source = files('tools/ShaderTranspiler.java')
+  classpath = configurations.transpile
+  destinationDirectory = transpilerClasses
+  options.release = 17
+}
+
+// The water and arena mods build their shaders at runtime by editing the game's.
+// Run that code here against a recording ModGl to get the sources to convert.
+def modShaders = layout.buildDirectory.dir('mod-shaders')
+def captureClasses = layout.buildDirectory.dir('classes/capture')
+
+tasks.register('compileShaderCapture', JavaCompile) {
+  source = fileTree('tools/capture')
+  classpath = files()
+  destinationDirectory = captureClasses
+  options.release = 25
+}
+
+tasks.register('captureModShaders', JavaExec) {
+  dependsOn 'compileShaderCapture', 'packageSharedClasses', 'patchGfxShaders'
+  layout.buildDirectory.dir('mod-shader-input').get().asFile.mkdirs()
+  // First on the classpath, so its ModGl replaces the app's
+  classpath = files(captureClasses, layout.buildDirectory.file('libs/shared-classes.jar')) + configurations.sharedDeps + files(androidJar)
+  mainClass = 'CaptureShaders'
+  systemProperty 'log4j2.loggerContextFactory', 'org.apache.logging.log4j.simple.SimpleLoggerContextFactory'
+  workingDir = layout.buildDirectory.dir('mod-shader-input')
+  inputs.dir patchedShaders
+  outputs.dir modShaders
+  javaLauncher = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(25)
+  }
+  doFirst {
+    delete modShaders
+    copy {
+      from patchedShaders
+      into layout.buildDirectory.dir('mod-shader-input/gfx/shaders')
+    }
+  }
+  args modShaders.get().asFile.absolutePath
+}
+
+tasks.register('transpileShaders', JavaExec) {
+  dependsOn tasks.named('compileShaderTranspiler'), 'patchGfxShaders', 'captureModShaders'
+  inputs.dir patchedShaders
+  inputs.dir modShaders
+  outputs.dir layout.buildDirectory.dir('generated/assets/shaders')
+  classpath = files(transpilerClasses) + configurations.transpile
+  mainClass = 'ShaderTranspiler'
+  // Toolchain-pinned: the flags below are JDK 24+ only
+  javaLauncher = javaToolchains.launcherFor {
+    languageVersion = JavaLanguageVersion.of(25)
+  }
+  // JDK 25 warns on LWJGL's System::load native access and sun.misc.Unsafe
+  // usage; both become hard errors in a later JDK.
+  jvmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+  doFirst {
+    // Hash-named outputs; clear leftovers from older sources so the APK
+    // never ships stale shader assets.
+    delete layout.buildDirectory.dir('generated/assets/shaders')
+  }
+  args patchedShaders.get().asFile.absolutePath, layout.buildDirectory.dir('generated/assets/shaders').get().asFile.absolutePath, modShaders.get().asFile.absolutePath
+}
+
+tasks.named('preBuild').configure {
+  dependsOn 'patchSharedClasses', 'fetchThirdParty', 'stageAssets', 'transpileShaders'
+}
+
+// Post-dex check that every java.* member the app references resolves on ART
+// at minSdk. Upstream is compiled against the JDK bootclasspath, so missing
+// members (StackWalker, StringBuilder.repeat, Future.resultNow) compile fine
+// and only surface as on-device NoSuchMethodErrors. Scanning the dex catches
+// them post-desugar: covered calls already point at j$ types.
+def apiSurfaceClasses = layout.buildDirectory.dir('classes/api-surface')
+def apiVersionsXml = layout.buildDirectory.file('api-db/data/api-versions.xml')
+def apiBaseline = file('api-surface-baseline.txt')
+def minSdkLevel = android.defaultConfig.minSdk
+
+tasks.register('copyApiVersions', Copy) {
+  from new File(androidJar).parentFile
+  include 'data/api-versions.xml'
+  into layout.buildDirectory.dir('api-db')
+}
+
+tasks.register('compileApiSurfaceCheck', JavaCompile) {
+  source = files('tools/ApiSurfaceCheck.java')
+  classpath = configurations.apiCheck
+  destinationDirectory = apiSurfaceClasses
+  options.release = 17
+}
+
+tasks.register('checkApiSurface', JavaExec) {
+  dependsOn 'compileApiSurfaceCheck', 'copyApiVersions', 'assembleDebug'
+  def dexDirs = [
+    layout.buildDirectory.dir('intermediates/dex/debug/mergeExtDexDebug'),
+    layout.buildDirectory.dir('intermediates/dex/debug/mergeProjectDexDebug'),
+    layout.buildDirectory.dir('intermediates/dex/debug/mergeLibDexDebug'),
+  ]
+  inputs.dir apiVersionsXml.get().asFile.parentFile
+  dexDirs.each { inputs.dir it }
+  inputs.file apiBaseline
+  classpath = files(apiSurfaceClasses) + configurations.apiCheck
+  mainClass = 'ApiSurfaceCheck'
+  if(project.hasProperty('updateApiBaseline')) {
+    args apiVersionsXml.get().asFile.absolutePath, minSdkLevel.toString(), '-',
+      '--write-baseline', apiBaseline.absolutePath
+  } else {
+    args apiVersionsXml.get().asFile.absolutePath, minSdkLevel.toString(), apiBaseline.absolutePath
+  }
+  dexDirs.each { args it.get().asFile.absolutePath }
+}
+
+// Every method the game calls has to exist in the app or in the platform
+tasks.register('compileLinkCheck', JavaCompile) {
+  source = files('tools/LinkCheck.java')
+  classpath = configurations.jarPatch
+  destinationDirectory = layout.buildDirectory.dir('classes/link-check')
+  options.release = 17
+}
+
+tasks.register('checkLinks', JavaExec) {
+  dependsOn 'compileLinkCheck', 'patchSharedClasses', 'patchDependencyJars'
+  classpath = files(layout.buildDirectory.dir('classes/link-check')) + configurations.jarPatch
+  mainClass = 'LinkCheck'
+  def checked = files(layout.buildDirectory.file('libs/shared-classes-patched.jar'), patchedModLoaderJar, patchedScriptRecompilerJar)
+  def libraries = files(configurations.sharedDeps, androidJar)
+  inputs.files checked, libraries
+  argumentProviders.add({ checked*.absolutePath + ['--'] + libraries*.absolutePath } as CommandLineArgumentProvider)
+}
+
+tasks.named('check').configure {
+  dependsOn 'checkApiSurface', 'checkLinks'
+}

@@ -164,7 +164,7 @@ public class LoadGameScreen extends MenuScreen {
           this.saveCard = this.addControl(resolved.createSaveCard());
           this.saveCard.alwaysReceiveInput();
         } else {
-          this.saveCard = this.addControl(new InvalidSaveCard());
+          this.saveCard = this.addControl(new InvalidSaveCard(save.exceptionNow()));
         }
       } else if(save != null && save.state() == Future.State.FAILED) {
         LOGGER.error("Failed to load save", save.exceptionNow());

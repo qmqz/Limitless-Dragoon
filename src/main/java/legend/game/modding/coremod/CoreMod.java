@@ -59,6 +59,8 @@ import legend.game.modding.coremod.config.FmvVolumeConfigEntry;
 import legend.game.modding.coremod.config.FieldFrameRateConfigEntry;
 import legend.game.modding.coremod.config.FrameSkipConfigEntry;
 import legend.game.modding.coremod.config.FullscreenConfigEntry;
+import legend.game.modding.coremod.config.GamepadButtonLabelsConfigEntry;
+import legend.game.modding.coremod.config.HiddenFloatConfigEntry;
 import legend.game.modding.coremod.config.IgnoreSteamInputModeConfigEntry;
 import legend.game.modding.coremod.config.IndicatorModeConfigEntry;
 import legend.game.modding.coremod.config.InventorySizeConfigEntry;
@@ -71,6 +73,7 @@ import legend.game.modding.coremod.config.MusicEffectsOverTimeGranularityConfigE
 import legend.game.modding.coremod.config.MusicInterpolationPrecisionConfigEntry;
 import legend.game.modding.coremod.config.MusicPitchResolutionConfigEntry;
 import legend.game.modding.coremod.config.MusicVolumeConfigEntry;
+import legend.game.modding.coremod.config.PerfOverlayConfigEntry;
 import legend.game.modding.coremod.config.PixelateModeConfigEntry;
 import legend.game.modding.coremod.config.PreferredBattleCameraAngleConfigEntry;
 import legend.game.modding.coremod.config.QuickTextModeConfigEntry;
@@ -87,6 +90,12 @@ import legend.game.modding.coremod.config.ShowAdvancedOptionsConfigEntry;
 import legend.game.modding.coremod.config.ShowStatusMissConfigEntry;
 import legend.game.modding.coremod.config.SubmapDebugOverlayConfigEntry;
 import legend.game.modding.coremod.config.SwapConfirmCancelConfigEntry;
+import legend.game.modding.coremod.config.TouchControlsOpacityConfigEntry;
+
+import legend.game.modding.coremod.config.OrientationConfigEntry;
+import legend.game.modding.coremod.config.TouchLayoutConfigEntry;
+import legend.game.modding.coremod.config.TouchMoveControlConfigEntry;
+import legend.game.modding.coremod.config.TouchShoulderLayoutConfigEntry;
 import legend.game.modding.coremod.config.TransformationModeConfigEntry;
 import legend.game.modding.coremod.config.UnlockPartyConfig;
 import legend.game.modding.coremod.config.VsyncModeConfigEntry;
@@ -115,6 +124,9 @@ import org.legendofdragoon.modloader.registries.Registrar;
 import org.legendofdragoon.modloader.registries.RegistryDelegate;
 import org.legendofdragoon.modloader.registries.RegistryId;
 
+import java.util.List;
+import java.util.stream.Stream;
+
 import static legend.core.GameEngine.REGISTRIES;
 import static legend.core.GameEngine.RENDERER;
 
@@ -141,6 +153,21 @@ public class CoreMod {
   public static final RegistryDelegate<BoolConfigEntry> DISABLE_MOUSE_INPUT_CONFIG = CONFIG_REGISTRAR.register("disable_mouse_input", DisableMouseInputConfigEntry::new);
   public static final RegistryDelegate<BoolConfigEntry> RUMBLE_CONFIG = registerBoolConfig("rumble", true, ConfigStorageLocation.GLOBAL, ConfigCategory.CONTROLS);
   public static final RegistryDelegate<RumbleIntensityConfigEntry> RUMBLE_INTENSITY_CONFIG = CONFIG_REGISTRAR.register("rumble_intensity", RumbleIntensityConfigEntry::new);
+  public static final RegistryDelegate<GamepadButtonLabelsConfigEntry> GAMEPAD_BUTTON_LABELS_CONFIG = CONFIG_REGISTRAR.register("gamepad_button_labels", GamepadButtonLabelsConfigEntry::new);
+
+  public static final RegistryDelegate<TouchMoveControlConfigEntry> TOUCH_MOVE_CONTROL_CONFIG = CONFIG_REGISTRAR.register("touch_move_control", TouchMoveControlConfigEntry::new);
+  public static final RegistryDelegate<OrientationConfigEntry> ORIENTATION_CONFIG = CONFIG_REGISTRAR.register("orientation", OrientationConfigEntry::new);
+  public static final RegistryDelegate<TouchControlsOpacityConfigEntry> TOUCH_CONTROLS_OPACITY_CONFIG = CONFIG_REGISTRAR.register("touch_controls_opacity", TouchControlsOpacityConfigEntry::new);
+  public static final RegistryDelegate<TouchShoulderLayoutConfigEntry> TOUCH_SHOULDER_LAYOUT_CONFIG = CONFIG_REGISTRAR.register("touch_shoulder_layout", TouchShoulderLayoutConfigEntry::new);
+  public static final RegistryDelegate<TouchLayoutConfigEntry> TOUCH_LAYOUT_CONFIG = CONFIG_REGISTRAR.register("touch_layout", TouchLayoutConfigEntry::new);
+  /** X, y, and scale of each group of touch controls, written back by the touch layout editor; no menu control. Positions above 1 mean the default place. */
+  public static final List<RegistryDelegate<HiddenFloatConfigEntry>> TOUCH_LAYOUT_CONFIGS = Stream.of("face", "dpad", "stick", "left_shoulder", "right_shoulder", "menu")
+    .flatMap(group -> Stream.of(
+      CONFIG_REGISTRAR.register("touch_" + group + "_x", () -> new HiddenFloatConfigEntry(2.0f)),
+      CONFIG_REGISTRAR.register("touch_" + group + "_y", () -> new HiddenFloatConfigEntry(2.0f)),
+      CONFIG_REGISTRAR.register("touch_" + group + "_scale", () -> new HiddenFloatConfigEntry(1.0f))
+    ))
+    .toList();
   public static final RegistryDelegate<IgnoreSteamInputModeConfigEntry> IGNORE_STEAM_INPUT_MODE_CONFIG = CONFIG_REGISTRAR.register("ignore_steam_input_mode", IgnoreSteamInputModeConfigEntry::new);
 
   // =========================================================================
@@ -279,6 +306,7 @@ public class CoreMod {
   public static final RegistryDelegate<IconSetConfigEntry> ICON_SET = CONFIG_REGISTRAR.register("icon_set", IconSetConfigEntry::new);
   public static final RegistryDelegate<ItemGroupSortModeConfigEntry> ITEM_GROUP_SORT_MODE = CONFIG_REGISTRAR.register("item_group_sort_mode", ItemGroupSortModeConfigEntry::new);
   public static final RegistryDelegate<ElementIconConfig> DISPLAY_ELEMENT_ICON_CONFIG = CONFIG_REGISTRAR.register("element_icon_config", ElementIconConfig::new);
+  public static final RegistryDelegate<PerfOverlayConfigEntry> PERF_OVERLAY_CONFIG = CONFIG_REGISTRAR.register("perf_overlay", PerfOverlayConfigEntry::new);
 
   private static RegistryDelegate<BoolConfigEntry> registerBoolConfig(final String name, final boolean defaultValue, final ConfigStorageLocation location, final ConfigCategory category) {
     return CONFIG_REGISTRAR.register(name, () -> new BoolConfigEntry(defaultValue, location, category));
