@@ -19,3 +19,11 @@ simulated Xbox 360 controller (walking, menus, battle, counters, unplugging), Dr
 no audio dropouts logged across field, map change, menu, battle and forced garbage collections.
 
 Not covered: a physical controller, rumble, and listening to the audio.
+
+Follow-ups:
+- `retrycrt`, run with e088449cc (claude/post-processing) applied on top: registries and event
+  listeners are identical after a retry, and CRT switches on and off before, after a retry and at
+  the title. A retry no longer boots the mods; leaving for the title still does.
+- `text`: dialogue crashed ("obj is null") if it was the first text drawn since launch, which
+  happened only because the driver skips the menus. `font` (changing the font in the options, then
+  dialogue) did not crash before the fix. Fonts now load on first use either way.

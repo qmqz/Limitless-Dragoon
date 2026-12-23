@@ -129,6 +129,36 @@ public final class Play {
     while(currentEngineState_8004dd04 instanceof Battle) { if(System.currentTimeMillis() > end) throw new AssertionError("stuck after battle"); key(InputKey.RETURN); sleep(400); }
   }
   static void go(final int cut, final int scene) throws Exception { gl(() -> ((SMap)currentEngineState_8004dd04).mapTransition(cut, scene)); sleep(1500); onField(); }
+  static void text() throws Exception { fontInit = false; party3(); field(13, 0); sleep(12_500); shot("text"); sleep(3000); check(true, "dialogue can be the first text drawn"); }
+  static void font() throws Exception {
+    party3(); field(CUT, 0); menuTo(InputKey.E); 
+    gl(() -> { try { final var m = MainMenuScreen.class.getDeclaredMethod("showOptionsScreen"); m.setAccessible(true); m.invoke(top()); } catch(final Exception e) { throw new RuntimeException(e); } }); sleep(1500);
+    gl(() -> CONFIG.setConfig(CoreMod.RETAIL_FONT_CONFIG.get(), "default.json")); sleep(1000); shot("font-options");
+    for(int i = 0; i < 5 && whichMenu_800bdc38 != WhichMenu.NONE_0; i++) { key(InputKey.ESCAPE); sleep(1500); }
+    onField(); log("options closed: %s, font %s", whichMenu_800bdc38, legend.core.GameEngine.DEFAULT_FONT.path); go(13, 0); for(int i = 0; i < 6; i++) { sleep(i == 0 ? 11_000 : 700); shot("fd" + i); } sleep(2000); check(true, "dialogue shown after changing the font");
+  }
+  static String state() throws Exception {
+    final var out = new java.util.TreeMap<String, Integer>();
+    for(final var f : legend.core.GameEngine.REGISTRIES.getClass().getFields()) if(f.get(legend.core.GameEngine.REGISTRIES) instanceof final org.legendofdragoon.modloader.registries.Registry<?> g) out.put(f.getName(), g.size());
+    int n = 0; for(final var l : ((Map<?, List<?>>)field(legend.core.GameEngine.EVENTS, org.legendofdragoon.modloader.events.EventManager.class, "listeners")).values()) n += l.size();
+    return out + " listeners " + n;
+  }
+  static void crt(final String n) throws Exception {
+    for(final boolean on : new boolean[] {true, false}) { gl(() -> CONFIG.setConfig(CoreMod.SHADER_ENABLE_CRT_CONFIG.get(), on)); sleep(400); shot(n + (on ? "-on" : "-off")); check((Boolean)field(RENDERER, legend.core.renderer.RenderEngine.class, "cachedEnableCrt") == on, n + ": CRT switches " + (on ? "on" : "off")); }
+  }
+  static void lose() throws Exception {
+    turn(); for(final var m : mobs()) if(m != null) { m.innerStruct_00.stats.getStat(LodMod.ATTACK_STAT.get()).setRaw(900); m.innerStruct_00.stats.getStat(LodMod.SPEED_STAT.get()).setRaw(400); }
+    for(int i = 0; i < 30 && postBattleAction_800bc974 == null; i++) { until("turn or loss", 60_000, () -> ready() || postBattleAction_800bc974 != null);
+      if(ready() && postBattleAction_800bc974 == null) { for(final var s : battleState_8006e398.playerBents_e40) if(hp(s.innerStruct_00).getCurrent() > 1) hp(s.innerStruct_00).setCurrent(1); key(InputKey.RIGHT); sleep(250); key(InputKey.RETURN); until("guard", 10_000, () -> !ready()); for(final var s : battleState_8006e398.playerBents_e40) if(hp(s.innerStruct_00).getCurrent() > 1) hp(s.innerStruct_00).setCurrent(1); } }
+    until("game over", 40_000, () -> currentEngineState_8004dd04 instanceof GameOver); sleep(3500);
+  }
+  static void retrycrt() throws Exception {
+    CONFIG.setConfig(CoreMod.BATTLE_RETRY_CONFIG.get(), true); party3(); field(CUT, 0); fight(1, 0); turn(); crt("before"); final String was = state(); log(was);
+    lose(); key(InputKey.RETURN); until("battle restarts", 30_000, () -> currentEngineState_8004dd04 instanceof Battle); battle().battleInitialCameraMovementFinished_800c66a8 = true; turn();
+    final String now = state(); if(!now.equals(was)) log(now); check(now.equals(was), "nothing is missing after a retry"); crt("retry");
+    lose(); key(InputKey.DOWN); sleep(300); key(InputKey.RETURN); until("title", 30_000, () -> currentEngineState_8004dd04 instanceof legend.game.title.Ttle); sleep(2000); log(state()); crt("title");
+  }
+  static boolean fontInit = true;
   static void menu() throws Exception {
     party3(); field(CUT, 0); menuTo(InputKey.E); for(int i = 0; i < 3; i++) { for(int j = 0; j < 8; j++) { log("which %s stage %s fade %d top %s", whichMenu_800bdc38, top() == null ? null : field(top(), MainMenuScreen.class, "loadingStage"), legend.game.FullScreenEffects.fullScreenEffect_800bb140.currentColour_28, top()); sleep(150); } if(whichMenu_800bdc38 == WhichMenu.NONE_0) break; log("ESC"); key(InputKey.ESCAPE); }
   }
@@ -139,7 +169,7 @@ public final class Play {
   static void party3() throws Exception {
     CONFIG.setConfig(CoreMod.RECEIVE_INPUT_ON_INACTIVE_WINDOW_CONFIG.get(), true);
     gl(() -> { try { final var f = legend.core.platform.SdlPlatformManager.class.getDeclaredField("lastActiveWindow"); f.setAccessible(true); if(f.get(PLATFORM) == null) f.set(PLATFORM, RENDERER.window()); } catch(final Exception e) { throw new RuntimeException(e); } });
-    gl(() -> legend.core.GameEngine.DEFAULT_FONT.init()); party(0, 1, 2); for(final int i : new int[] {3, 4}) ch(i).partyFlags_04 |= 3; for(int i = 0; i < 5; i++) level(i, 15); gl(() -> ch(0).partyFlags_04 &= ~CharacterData2c.CANT_REMOVE); }
+    if(fontInit) gl(() -> legend.core.GameEngine.DEFAULT_FONT.init()); party(0, 1, 2); for(final int i : new int[] {3, 4}) ch(i).partyFlags_04 |= 3; for(int i = 0; i < 5; i++) level(i, 15); gl(() -> ch(0).partyFlags_04 &= ~CharacterData2c.CANT_REMOVE); }
 
   static final int CUT = 19, CUT2 = 40;
   // ---- scenarios
@@ -337,7 +367,7 @@ public final class Play {
       CONFIG.setConfig(CoreMod.AUTO_TEXT_CONFIG.get(), true); CONFIG.setConfig(CoreMod.BATTLE_TRANSITION_MODE_CONFIG.get(), legend.game.combat.BattleTransitionMode.INSTANT); CONFIG.setConfig(CoreMod.TRANSFORMATION_MODE_CONFIG.get(), TransformationMode.SHORT);
       CONFIG.setConfig(CoreMod.AUTO_ADDITION_PRESET_CONFIG.get(), AdditionOverlaysEffect44.AutoAdditionPreset.AUTO_ALL_AND_COUNTERS); CONFIG.setConfig(CoreMod.AUTO_DRAGOON_ADDITION_CONFIG.get(), true);
       log("mods %s", MODS.getLoadedMods().stream().map(m -> m.modId).toList());
-      switch(a[0]) { case "menu" -> menu(); case "probe1" -> probe(5); case "probe2" -> probe(9); case "add" -> add(); case "addctl" -> addctl(); case "counter" -> counter(); case "trace" -> trace(); case "swap" -> swap(); case "retry" -> retry(); case "save" -> save(); case "pad" -> padrun(); case "dragoon" -> dragoon(); case "audio" -> audio(); }
+      switch(a[0]) { case "menu" -> menu(); case "text" -> text(); case "font", "font2" -> font(); case "retrycrt" -> retrycrt(); case "probe1" -> probe(5); case "probe2" -> probe(9); case "add" -> add(); case "addctl" -> addctl(); case "counter" -> counter(); case "trace" -> trace(); case "swap" -> swap(); case "retry" -> retry(); case "save" -> save(); case "pad" -> padrun(); case "dragoon" -> dragoon(); case "audio" -> audio(); }
       log("END ok");
     } catch(final Throwable t) { t.printStackTrace(System.out); log("END failed: %s", t); try { shot("failure"); } catch(final Throwable x) { } code = 1; }
     Runtime.getRuntime().halt(code);

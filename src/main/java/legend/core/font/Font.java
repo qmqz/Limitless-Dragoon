@@ -57,6 +57,9 @@ public class Font {
   }
 
   public QueuedModelStandard queueChar(final char chr, final MV transforms) {
+    // Menus normally load the font first, but dialogue must not depend on that
+    this.init();
+
     final Glyph glyph = this.glyphs.get(chr);
 
     if(glyph == null) {
