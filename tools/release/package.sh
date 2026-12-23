@@ -47,9 +47,9 @@ for f in build.gradle gradle/wrapper/gradle-wrapper.jar launch.conf updater.jar 
   [[ -e "$LIBS/$f" ]] || fail "$f is missing"
 done
 compgen -G "$LIBS/lod-game-*.jar" > /dev/null || fail "The game jar is missing"
-compgen -G "$LIBS/libs/lwjgl-3*-$NATIVES.jar" > /dev/null || fail "No $NATIVES libraries"
-for f in "$LIBS"/libs/lwjgl*-natives-*.jar; do
-  [[ "$f" == *"-$NATIVES.jar" ]] || fail "$(basename "$f") is for another platform"
+# mogul-dabas also brings a few small Linux libraries to every platform. They are never loaded elsewhere.
+for lib in lwjgl lwjgl-{mimalloc,sdl,opengl,opengles,openal,opus,stb,assimp,shaderc,spvc}; do
+  compgen -G "$LIBS/libs/$lib-3*-$NATIVES.jar" > /dev/null || fail "$lib has no $NATIVES library"
 done
 
 if [[ "$OS" == windows ]]; then
