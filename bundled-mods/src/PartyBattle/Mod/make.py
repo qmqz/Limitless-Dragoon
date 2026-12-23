@@ -7,18 +7,16 @@ sys.path.insert(0,str(base/'Source'))
 from convert import read,KEEP
 tools=root/'Severed Chains/jdk25/bin';cp=f"{base/'Probe/engine/lod-game-snapshot.jar'};{base/'Probe/engine/libs'}/*"
 mods=root/'Severed-Chains-Source/mods'
-PF,OD='PartyField-v01.jar','OriginalDart-v05.jar'
-old={n:((mods/PF),f'seraphim/party/{n}') for n in KEEP if n!='Dart'}|{'Dart':(mods/OD,'seraphim/dart/Dart')}   # Remi's HD field models
+kept=base/'Source/kept'   # the few parts taken from Remi's HD field models, and the list of retail models
 put={}
 import tempfile
 M=base/'Models'
 for n in 'Dart Lavitz Shana Rose Haschel Albert Meru Kongol Miranda'.split():
     model=bytearray((M/f'{n}.model').read_bytes());put[n+'.png']=(M/f'{n}.png').read_bytes()
-    if n in old:
+    if n in KEEP:
         # move the kept field parts into our file
-        jar,key=old[n];z=zipfile.ZipFile(jar)
-        with tempfile.TemporaryDirectory() as t:
-            q=Path(t)/'f';q.write_bytes(z.read(key+'.model'));f=read(q);raw=q.read_bytes()
+        src=kept/f'{n}.model'
+        f=read(src);raw=src.read_bytes()
         for i in KEEP[n]:
             assert not any(x[1] for x in f[i][2]),(n,i,'needs a texture')   # vertex colours only, so the battle atlas is enough
             # append the part's blocks, then point its table entry at them
@@ -33,7 +31,7 @@ for n in 'Dart Lavitz Shana Rose Haschel Albert Meru Kongol Miranda'.split():
             q=Path(t)/'f';q.write_bytes(model);chk=read(q)
         for i in KEEP[n]:assert len(chk[i][2])==len(f[i][2]) and np.array_equal(chk[i][0],f[i][0]),(n,i)
     put[n+'.model']=bytes(model)
-routes=zipfile.ZipFile(mods/PF).read('seraphim/party/routes.txt').decode().split('\n')
+routes=(kept/'routes.txt').read_text().split('\n')
 put['routes.txt']='\n'.join(' '.join((f[0],f[1],f[4],f[5])) for f in(l.split() for l in routes) if f).encode()+b'\n'
 work=here/'work'/'HDParty';shutil.rmtree(work,ignore_errors=True)
 subprocess.run([tools/'javac.exe','-proc:none','-cp',cp,'-d',work,*sorted((here/'src').glob('*.java'))],check=True)

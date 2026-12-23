@@ -61,7 +61,7 @@ def one(name,variant,kind,tour,chapter='0',lineup='',toggle=''):
     for p in (game/'mods').glob('*.jar'):
         if variant=='original' and p.name.startswith(REMI):continue
         if variant=='public' and not p.name.startswith(('ArenaHD-','Transitions-','HDMenus-')):continue
-        if variant!='before' and p.name.startswith(('PartyField-','OriginalDart-','HDParty-')):continue
+        if variant not in('before','installed') and p.name.startswith(('PartyField-','OriginalDart-','HDParty-')):continue   # installed = Remi's mods folder exactly as it is
         os.link(p,d/'mods'/p.name)
     if variant in('after','public'):os.link(NEW,d/'mods'/NEW.name)
     if variant=='public':os.link(game/'bundled-mods/WorldFX-v06.jar',d/'mods/WorldFX-v06.jar')
