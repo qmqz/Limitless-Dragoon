@@ -50,6 +50,8 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
   @Nullable
   Object interpolationKey;
   InterpolationMode interpolationMode = InterpolationMode.INDIVIDUAL;
+  /** True if this is part of the world no matter how close it is, see {@link RenderEngine#setWorldDepth} */
+  boolean world;
 
   public QueuedModel(final RenderBatch batch, final Shader<Options> shader, final Options shaderOptions) {
     this.batch = batch;
@@ -168,6 +170,13 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
     return (T)this;
   }
 
+  /** Marks a 2D model as part of the world rather than the interface so that effects like glow are applied to it, see {@link RenderEngine#setWorldDepth} */
+  public T world() {
+    this.world = true;
+    //noinspection unchecked
+    return (T)this;
+  }
+
   void acquire(final Obj obj, final int sequence, final MV transforms) {
     this.transforms.set(transforms).setTranslation(transforms.transfer);
     this.acquire(obj, sequence);
@@ -196,6 +205,7 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
     this.interpolationOwner = null;
     this.interpolationKey = null;
     this.interpolationMode = InterpolationMode.INDIVIDUAL;
+    this.world = false;
   }
 
   /** The model-space light direction, or null if this model isn't lit */

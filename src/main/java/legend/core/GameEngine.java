@@ -330,6 +330,9 @@ public final class GameEngine {
     // Initialize event bus and find all event handlers
     EVENT_ACCESS.initialize(MODS);
 
+    // Resetting the event bus drops every listener, not just the ones that belong to mods
+    RENDERER.onModsBooted();
+
     // Load mod registries
     EVENTS.postEvent(new AddRegistryEvent(REGISTRIES));
 

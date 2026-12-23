@@ -1508,6 +1508,7 @@ public class RetailSubmap extends Submap {
 
     RENDERER
       .queueOrthoModel(this.backgroundObj, this.backgroundTransforms, QueuedModelStandard.class)
+      .world()
       .texture(this.backgroundTexture);
 
     //LAB_800e7a60
@@ -1661,6 +1662,7 @@ public class RetailSubmap extends Submap {
         this.backgroundTransforms.transfer.set(centreScreenX_1f8003dc + this.submapOffsetX_800cb560 + this.screenOffset.x + x, centreScreenY_1f8003de + this.submapOffsetY_800cb564 + this.screenOffset.y + y, z * 4.0f);
         RENDERER
           .queueOrthoModel(metrics.obj, this.backgroundTransforms, QueuedModelStandard.class)
+          .world()
           .texture(this.foregroundTextures[i]);
       }
     }
@@ -1730,6 +1732,7 @@ public class RetailSubmap extends Submap {
         this.backgroundTransforms.transfer.set(centreScreenX_1f8003dc + this.submapOffsetX_800cb560 + this.screenOffset.x, centreScreenY_1f8003de + this.submapOffsetY_800cb564 + this.screenOffset.y, z);
         RENDERER
           .queueOrthoModel(stateObj, this.backgroundTransforms, QueuedModelStandard.class)
+          .world()
           .useTextureAlpha()
           .texture(stateTex);
       }
