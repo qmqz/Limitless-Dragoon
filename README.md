@@ -40,7 +40,17 @@ Built-in update checks point to [`qmqz/Limitless-Dragoon/releases`](https://gith
 
 ## Playing a downloaded release
 
-New release archives target Windows x64. Extract the whole archive, place your disc images in `isos/`, and double-click `!run.bat`. Allow the first launch to finish setting up Java 25.
+Pick the download for your computer, extract the whole archive, and place your disc images in `isos/`. The first launch downloads Java 25 (about 220 MB), so let it finish.
+
+| Computer | Download | Start the game |
+| --- | --- | --- |
+| Windows | `Limitless_Dragoon_Windows.zip` | Double-click `!run.bat` |
+| Linux (x64) | `Limitless_Dragoon_Linux.tar.gz` | Run `./launch.sh` in a terminal |
+| Steam Deck | `Limitless_Dragoon_Steam_Deck.tar.gz` | Add `launch.sh` to Steam as a non-Steam game |
+| Mac with an Apple chip | `Limitless_Dragoon_MacOS_M1.tar.gz` | See below |
+| Mac with an Intel chip | `Limitless_Dragoon_MacOS_Intel.tar.gz` | See below |
+
+**On a Mac**, move the extracted folder out of Downloads. Open Terminal, type `bash` and a space, drag `launch.sh` into the window and press Return. If macOS blocks something, open System Settings, Privacy & Security, click **Open Anyway** and start the game again. The Mac version has not been tested on a real Mac yet.
 
 The game is already built. Use `!build` only if you want to recompile the included source. After a successful build, `!run` uses your local build.
 

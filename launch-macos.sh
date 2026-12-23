@@ -24,7 +24,7 @@ fi
 JAVA="./jdk25/Contents/Home/bin/java"
 
 if [[ ! -f "$JAVA" ]]; then
-  /bin/bash ./download-java
+  /bin/bash ./download-java || true
 fi
 
 if [[ ! -x "$JAVA" ]]; then
