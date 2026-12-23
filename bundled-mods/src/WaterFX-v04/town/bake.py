@@ -40,7 +40,12 @@ def refine(im,rough,never,o):
     L,n=nd.label(~w); c=nd.sum(~w,L,range(1,n+1)); w|=np.isin(L,1+np.flatnonzero(c<float(o.get('hole',60))))
     return np.asarray(Image.fromarray((w*255).astype('u1')).resize(im.size,Image.BICUBIC))>127
 def mask(cut,m):
-    o=m['opt']; im=half(cut); r=draw(m['+'],im.size)
+    o=m['opt']; im=half(cut)
+    if o.get('front'): # foreground pieces repaint the scene: mark what the player sees, not the plate behind it
+        im=im.convert('RGBA')
+        for f in fgs(cut): im.alpha_composite(f.convert('RGBA').resize(im.size,Image.BOX))
+        im=im.convert('RGB')
+    r=draw(m['+'],im.size)
     if o.get('strip'): r|=np.asarray(strips(cut,im.size))>127
     nv=draw(m['-'],im.size); r&=~nv
     return im,(r if o.get('raw') else refine(im,r,nv,o))
@@ -95,6 +100,7 @@ def bake(cut,m,out):
     full.resize(wh,Image.BICUBIC,box=(bx[0]*k[0],bx[1]*k[1],bx[2]*k[0],bx[3]*k[1])).save(f'{out}/{cut}-mirror.jpg',quality=90)
     cuts=[]
     for i,f in enumerate(fgs(cut)):
+        if o.get('cutouts')=='none': break # these pieces hold no water, or slide over the plate
         al=np.asarray(f.getchannel('A').resize((W,H),Image.NEAREST))
         if ((al>8)&w).sum()>60: cuts.append(i)
     row=[cut,cut,W,H,*bx,e['h'],e['pitch'],e['w'],dark,int(night),round(float(o.get('wave',e['h']/466)),3),*(round(float(v),3) for v in t),round(min(.8,dark*2.2),3),*cuts]
