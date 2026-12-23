@@ -173,6 +173,7 @@ public class SnowEffect {
         this.transforms.scaling(inst.size_14);
         this.transforms.transfer.set(centreScreenX_1f8003dc + inst.x_16, centreScreenY_1f8003de + inst.y_18, 160.0f);
         RENDERER.queueOrthoModel(this.particle, this.transforms, QueuedModelStandard.class)
+          .world()
           .interpolationKey(inst)
           .monochrome(inst.brightness_34);
 

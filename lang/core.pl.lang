@@ -307,6 +307,18 @@ lod_core.config.language.help=Obsługa języków jest nadal rozwijana, więc wi�
 lod_core.config.show_fps.label=Pokaż FPS
 
 # Shader config
+lod_core.config.glow.label=Poświata
+lod_core.config.glow_strength.label=Poświata: siła
+lod_core.config.colours.label=Bogatsze kolory
+lod_core.config.colours_strength.label=Bogatsze kolory: siła
+lod_core.config.smooth_edges.label=Wygładzanie krawędzi
+lod_core.config.sharpen.label=Wyostrzanie
+lod_core.config.sharpen_strength.label=Wyostrzanie: siła
+lod_core.config.film_look.label=Efekt filmowy
+lod_core.config.film_look_grain.label=Efekt filmowy: ziarno
+lod_core.config.film_look_corners.label=Efekt filmowy: ciemne rogi
+lod_core.config.playstation_look.label=Efekt PlayStation
+lod_core.config.playstation_look_lines.label=Efekt PlayStation: linie
 lod_core.config.shader_enable_crt.label=Włącz CRT
 lod_core.config.shader_scanlines_opacity.label=CRT: krycie linii skanowania
 lod_core.config.shader_grille_opacity.label=CRT: krycie maskownicy

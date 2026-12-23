@@ -5622,6 +5622,7 @@ public class SMap extends EngineState<SMap> {
 
       s0.transforms.transfer.set(centreScreenX_1f8003dc + x0, centreScreenY_1f8003de + y0, s0.z_40 * 4.0f);
       RENDERER.queueOrthoModel(this.savepointObj, s0.transforms, QueuedModelStandard.class)
+        .world()
         .vertices(i * 4, 4)
         .monochrome(s0.colour_34);
     }
@@ -5671,6 +5672,7 @@ public class SMap extends EngineState<SMap> {
 
         struct.transforms.transfer.set(centreScreenX_1f8003dc + struct.vert0_00.x, centreScreenY_1f8003de + struct.vert0_00.y, 164.0f);
         final QueuedModelStandard queuedModel = RENDERER.queueOrthoModel(this.savepointObj, struct.transforms, QueuedModelStandard.class)
+          .world()
           .vertices(8, 4)
           .monochrome(struct.colour_34);
 

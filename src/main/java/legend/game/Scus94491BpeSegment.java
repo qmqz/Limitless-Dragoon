@@ -202,11 +202,27 @@ public final class Scus94491BpeSegment {
     renderTextboxes();
 
     FUN_80020ed8();
+    RENDERER.setWorldDepth(getWorldDepth());
     tickCount_800bb0fc++;
 
     GPU.endFrame();
 
     DISCORD.tick();
+  }
+
+  /** How far away 2D things have to be to count as part of the world instead of the interface, or negative if there's no world on the screen */
+  private static float getWorldDepth() {
+    if(!(currentEngineState_8004dd04 instanceof SMap || currentEngineState_8004dd04 instanceof WMap || currentEngineState_8004dd04 instanceof Battle)) {
+      return -1.0f;
+    }
+
+    // Text in menus and in battle can be as far back as 124 * 4 plus the offset between letters
+    if(whichMenu_800bdc38 != WhichMenu.NONE_0 || currentEngineState_8004dd04 instanceof Battle) {
+      return 512.0f;
+    }
+
+    // Fullscreen fades are at 120 and field textboxes are in front of that, snow is at 160
+    return 128.0f;
   }
 
   private static boolean shouldInterpolateBattle() {

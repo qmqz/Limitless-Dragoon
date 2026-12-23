@@ -188,6 +188,20 @@ public class CoreMod {
   // =========================================================================
   // Global Config — Post-Processing / Shaders
   // =========================================================================
+  // These only affect the game world, not menus or text
+  public static final RegistryDelegate<BoolConfigEntry> GLOW_CONFIG = registerBoolConfig("glow", false, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING);
+  public static final RegistryDelegate<FloatConfigEntry> GLOW_STRENGTH_CONFIG = registerShaderFloatConfig("glow_strength", 1.0f, 0.05f, 0.25f, 0.05f, 2.0f);
+  public static final RegistryDelegate<BoolConfigEntry> COLOURS_CONFIG = registerBoolConfig("colours", false, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING);
+  public static final RegistryDelegate<FloatConfigEntry> COLOURS_STRENGTH_CONFIG = registerShaderFloatConfig("colours_strength", 1.0f, 0.05f, 0.25f, 0.05f, 2.0f);
+  public static final RegistryDelegate<BoolConfigEntry> SMOOTH_EDGES_CONFIG = registerBoolConfig("smooth_edges", false, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING);
+  public static final RegistryDelegate<BoolConfigEntry> SHARPEN_CONFIG = registerBoolConfig("sharpen", false, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING);
+  public static final RegistryDelegate<FloatConfigEntry> SHARPEN_STRENGTH_CONFIG = registerShaderFloatConfig("sharpen_strength", 0.8f, 0.05f, 0.2f, 0.05f, 1.0f);
+  public static final RegistryDelegate<BoolConfigEntry> FILM_LOOK_CONFIG = registerBoolConfig("film_look", false, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING);
+  public static final RegistryDelegate<FloatConfigEntry> FILM_LOOK_GRAIN_CONFIG = registerShaderFloatConfig("film_look_grain", 1.0f, 0.05f, 0.25f, 0.0f, 3.0f);
+  public static final RegistryDelegate<FloatConfigEntry> FILM_LOOK_CORNERS_CONFIG = registerShaderFloatConfig("film_look_corners", 1.0f, 0.05f, 0.25f, 0.0f, 1.5f);
+  public static final RegistryDelegate<BoolConfigEntry> PLAYSTATION_LOOK_CONFIG = registerBoolConfig("playstation_look", false, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING);
+  public static final RegistryDelegate<FloatConfigEntry> PLAYSTATION_LOOK_LINES_CONFIG = registerShaderFloatConfig("playstation_look_lines", 240.0f, 20.0f, 60.0f, 120.0f, 720.0f);
+
   public static final RegistryDelegate<BoolConfigEntry> SHADER_ENABLE_CRT_CONFIG = registerBoolConfig("shader_enable_crt", false, ConfigStorageLocation.GLOBAL, ConfigCategory.POSTPROCESSING);
   public static final RegistryDelegate<FloatConfigEntry> SHADER_SCANLINES_OPACITY_CONFIG = registerShaderFloatConfig("shader_scanlines_opacity", 0.4f, 0.05f, 0.1f, 0.0f, 1.0f);
   public static final RegistryDelegate<FloatConfigEntry> SHADER_GRILLE_OPACITY_CONFIG = registerShaderFloatConfig("shader_grille_opacity", 0.0f, 0.05f, 0.1f, 0.0f, 1.0f);
