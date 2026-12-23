@@ -34,7 +34,7 @@ if [[ ! -x "$JAVA" ]]; then
 fi
 
 set +e
-"$JAVA" -XstartOnFirstThread -Xmx2G -ea -Djoml.fastmath -Djoml.sinLookup -Djoml.useMathFma --add-opens java.base/java.util=ALL-UNNAMED --add-exports java.base/jdk.internal.misc=ALL-UNNAMED --enable-native-access=ALL-UNNAMED -cp "@libs@:lod-game-@version@.jar" legend.game.Main "$@"
+"$JAVA" -XstartOnFirstThread -Djava.awt.headless=true -Xmx2G -ea -Djoml.fastmath -Djoml.sinLookup -Djoml.useMathFma --add-opens java.base/java.util=ALL-UNNAMED --add-exports java.base/jdk.internal.misc=ALL-UNNAMED --enable-native-access=ALL-UNNAMED -cp "@libs@:lod-game-@version@.jar" legend.game.Main "$@"
 EXIT_CODE=$?
 set -e
 

@@ -318,7 +318,7 @@ public final class Fmv {
         playHd(hdVideo);
         engineStateOnceLoaded_8004dd24 = afterFmvState;
         return;
-      } catch(final Exception e) {
+      } catch(final Exception | LinkageError e) {
         LOGGER.warn("Failed to play HD FMV %s, falling back to retail %s", hdVideo, retailFile, e);
         cleanupHdState();
       }

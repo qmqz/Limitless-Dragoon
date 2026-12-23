@@ -36,7 +36,7 @@ elif [[ -n "${JAVA_HOME:-}" && -x "${JAVA_HOME}/bin/java" ]]; then
 fi
 
 if [[ "$(uname -s)" == "Darwin" ]]; then
-  exec "$JAVA_BIN" -XstartOnFirstThread -Xmx2G -ea -Djoml.fastmath -Djoml.sinLookup -Djoml.useMathFma \
+  exec "$JAVA_BIN" -XstartOnFirstThread -Djava.awt.headless=true -Xmx2G -ea -Djoml.fastmath -Djoml.sinLookup -Djoml.useMathFma \
     --add-opens java.base/java.util=ALL-UNNAMED \
     --add-exports java.base/jdk.internal.misc=ALL-UNNAMED \
     --enable-native-access=ALL-UNNAMED \
