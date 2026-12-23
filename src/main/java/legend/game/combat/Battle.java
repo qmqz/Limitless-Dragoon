@@ -8720,19 +8720,13 @@ public class Battle extends EngineState<Battle> {
       //LAB_800eeb10
       //LAB_800eebb4
       //LAB_800eebd8
+      // Characters who were swapped out keep the condition they left in
+      for(final PlayerBattleEntity bent : this.charSwapBentCache.values()) {
+        this.updateCharacterFromBattleEntity(bent);
+      }
+
       for(int charSlot = 0; charSlot < battleState_8006e398.getPlayerCount(); charSlot++) {
-        final PlayerBattleEntity bent = battleState_8006e398.playerBents_e40.get(charSlot).innerStruct_00;
-
-        //LAB_800eec10
-        bent.character.stats.getStat(HP_STAT.get()).setCurrent(java.lang.Math.max(1, bent.stats.getStat(HP_STAT.get()).getCurrent()));
-
-        if(bent.character.canUseSpells()) {
-          bent.character.stats.getStat(MP_STAT.get()).setCurrent(bent.stats.getStat(MP_STAT.get()).getCurrent());
-        }
-
-        //LAB_800eecb8
-        bent.character.status_10 = bent.status_0e;
-        bent.character.stats.getStat(SP_STAT.get()).setCurrent(bent.stats.getStat(SP_STAT.get()).getCurrent());
+        this.updateCharacterFromBattleEntity(battleState_8006e398.playerBents_e40.get(charSlot).innerStruct_00);
       }
 
       // Clear out statuses that don't persist after battle
@@ -8752,6 +8746,19 @@ public class Battle extends EngineState<Battle> {
     this.usedRepeatItems_800c6c3c.clear();
 
     this.hud.delete();
+  }
+
+  private void updateCharacterFromBattleEntity(final PlayerBattleEntity bent) {
+    //LAB_800eec10
+    bent.character.stats.getStat(HP_STAT.get()).setCurrent(java.lang.Math.max(1, bent.stats.getStat(HP_STAT.get()).getCurrent()));
+
+    if(bent.character.canUseSpells()) {
+      bent.character.stats.getStat(MP_STAT.get()).setCurrent(bent.stats.getStat(MP_STAT.get()).getCurrent());
+    }
+
+    //LAB_800eecb8
+    bent.character.status_10 = bent.status_0e;
+    bent.character.stats.getStat(SP_STAT.get()).setCurrent(bent.stats.getStat(SP_STAT.get()).getCurrent());
   }
 
   @Method(0x800ef28cL)
