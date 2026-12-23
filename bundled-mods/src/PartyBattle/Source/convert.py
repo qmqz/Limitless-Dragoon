@@ -41,6 +41,8 @@ def merged(n,bo,ba,j):
 FIT={('Meru','hips'):(15.5,'pivot'),('Meru','head'):(13.4,'pivot'),('Shana','head'):(12.8,'pivot'),
      ('Dart','uaL'):((16.5,15.1,12.9),(1,-8.5,0)),
      ('Meru','torso'):((13.8,12.6,10),(0,-1,0)),
+     ('Dart','faR'):((14.5,17.3,14.5),'box'),   # the disc's cuffs are blocks. Filling them made these forearms far too thick
+     ('Meru','faL'):((19.4,10.5,10.5),'box'),('Meru','faR'):((19.4,10.5,10.5),'box'),
      ('Albert','torso'):((17.2,14.4,14),'pivot')}
 # Haschel's left limbs are authored back to front in battle
 TURN={('Haschel',s) for s in('ftL','shL','thL','uaL','faL','hdL')}

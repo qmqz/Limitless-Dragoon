@@ -50,3 +50,9 @@ Engine: 1.0.6 game code (identical to the 1.0.5 build apart from the version num
 - check/knees3.png: aligned, but the longer thigh pokes through the pad when walking, and the same change made Meru's knees worse. REWORK, Meru left as she was.
 - check/knees4.png, dart-knees-before-and-now.png: aligned standing, walking and from behind. KEEP
 - Knees measured on all nine: only Dart was clearly out sideways. Scenes rerun in both setups, 14 of 14 finished.
+
+## Forearms (Remi's comment, 22 Dec 2026)
+- Cause: each forearm was stretched to fill the disc model's blocky cuff. Dart's right one came out about 65% thicker than his battle proportions, Meru's about 60%.
+- check/arm2.png, forearms-before-and-now.png: both slimmed, elbow and hand still meet standing, walking and from behind. KEEP
+- party-original-top-new-bottom-v2.png: updated lineup. KEEP
+- Arm thickness measured on all nine. The rest are within about 35% of battle proportions and were left alone. Scenes rerun, 14 of 14 finished.
