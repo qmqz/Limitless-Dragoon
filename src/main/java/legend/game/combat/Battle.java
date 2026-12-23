@@ -21,6 +21,7 @@ import legend.core.renderer.QueuedModelStandard;
 import legend.core.renderer.Translucency;
 import legend.core.tags.Tag;
 import legend.game.EngineState;
+import legend.game.EngineStateType;
 import legend.game.Scus94491BpeSegment;
 import legend.game.additions.Addition;
 import legend.game.characters.CharacterAdditionInfo;
@@ -747,6 +748,8 @@ public class Battle extends EngineState<Battle> {
   private static volatile int combatTurboMultiplier = clampCombatTurbo(Integer.getInteger("sc.combatTurbo", 1));
   private static volatile boolean showStatusMissText = Boolean.getBoolean("sc.showStatusMiss");
   private static volatile BattleRetrySnapshot retrySnapshot;
+  /** Where the battle was started from. A retried battle is entered from the game over screen, but has to return here. */
+  private static EngineStateType<?> battleStartedFrom;
 
   public static final class BattleRetrySnapshot {
     public final Encounter encounter;
@@ -2169,6 +2172,10 @@ public class Battle extends EngineState<Battle> {
     LOGGER.info(BATTLE, "Battle starting");
 
     this.battleCancelled = false;
+    if(previousEngineState_8004dd28 != LodEngineStateTypes.GAME_OVER.get()) {
+      battleStartedFrom = previousEngineState_8004dd28;
+    }
+
     if(encounter != null && gameState_800babc8 != null) {
       retrySnapshot = captureRetrySnapshot(gameState_800babc8, encounter, encounterId_800bb0f8, battleStage_800bb0f4, submapCut_80052c30, submapScene_80052c34);
     }
@@ -2770,7 +2777,7 @@ public class Battle extends EngineState<Battle> {
       this.FUN_800c8748();
 
       //LAB_800c8558
-      postBattleEngineState_800bc91c = previousEngineState_8004dd28;
+      postBattleEngineState_800bc91c = battleStartedFrom;
 
       final int postCombatSubmapScene = encounter.postCombatSubmapScene;
       if(postCombatSubmapScene != 0xff) {
