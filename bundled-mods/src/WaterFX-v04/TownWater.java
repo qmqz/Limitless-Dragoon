@@ -44,6 +44,7 @@ final class TownWater {
     private record Old(int primitives,int slot,int vertices,int[] faces) {}
 
     private final Map<Integer,Area> areas=new java.util.HashMap<>();
+    private final Map<Integer,float[]> foam=new java.util.HashMap<>();
     private final Map<Integer,List<Old>> old=new java.util.HashMap<>();
     private final List<Runnable> restore=new ArrayList<>();
     private final List<Texture> loaded=new ArrayList<>();
@@ -51,7 +52,7 @@ final class TownWater {
     private final float[] floats=new float[FLOATS.length],vector=new float[3];
     private final int[] fromFloats=new int[FLOATS.length],toFloats=new int[FLOATS.length];
     private final int[] fromVectors=new int[VECTORS.length],toVectors=new int[VECTORS.length];
-    private Texture mirror,mask,slopes,plate;
+    private Texture mirror,mask,slopes,net,plate;
     private RetailSubmap map;
     private Area area;
     private int cut=-1,source,program,fromColour,toColour,time;
@@ -67,6 +68,10 @@ final class TownWater {
         for(String line:text("old.txt").lines().toList()) {
             int[] a=java.util.Arrays.stream(line.trim().split("\\s+")).mapToInt(TownWater::num).toArray();
             old.computeIfAbsent(a[0],k->new ArrayList<>()).add(new Old(a[1],a[2],a[3],java.util.Arrays.copyOfRange(a,4,a.length)));
+        }
+        for(String line:text("foam.txt").lines().toList()) {
+            var a=line.trim().split("\\s+");
+            foam.put(num(a[0]),new float[]{real(a[1]),real(a[2]),real(a[3])});
         }
         for(String line:text("areas.txt").lines().toList()) {
             var a=line.trim().split("\\s+");
@@ -148,6 +153,7 @@ final class TownWater {
                 mirror=image(area.art+"-mirror.jpg");
                 mask=image(area.art+"-mask.png");
                 slopes=image("slopes.png");
+                net=foam.containsKey(cut)?image("foam.png"):slopes;
             }
         } catch(IOException|RuntimeException ex) {
             failed=true;
@@ -190,6 +196,7 @@ final class TownWater {
             Texture t=Texture.create("Town water "+name,b->{
                 b.data(data,w,h);
                 b.minFilter(true);b.magFilter(true);
+                if(name.equals("foam.png")) {b.wrapS(true);b.wrapT(true);b.generateMipmaps(true);b.maxAnisotropy(8);}
             });
             t.persistent=true;
             loaded.add(t);
@@ -200,7 +207,7 @@ final class TownWater {
     void leave() {
         for(Texture t:loaded)t.delete();
         loaded.clear();
-        mirror=mask=slopes=plate=null;
+        mirror=mask=slopes=net=plate=null;
         map=null;
         restore.clear(); // the scene takes its model with it
         hidden=false;
@@ -241,6 +248,7 @@ final class TownWater {
             mask.use(3);
             slopes.use(4);
             plate.use(5);
+            net.use(6);
             mesh.draw(start,count);
         } finally {glUseProgram(source);}
     }
@@ -270,12 +278,14 @@ final class TownWater {
             toColour=glGetUniformLocation(made,"recolour");
             time=glGetUniformLocation(made,"townTime");
             glUseProgram(made);
-            String[] units={"tex24","tex15","townMirror","townMask","townSlopes","townPlate"};
+            String[] units={"tex24","tex15","townMirror","townMask","townSlopes","townPlate","townNet"};
             for(int i=0;i<units.length;i++)glUniform1i(glGetUniformLocation(made,units[i]),i);
             float w=area.w,h=area.h;
             glUniform4f(glGetUniformLocation(made,"townArea"),area.left/w,area.top/h,(area.right-area.left)/w,(area.bottom-area.top)/h);
             glUniform4f(glGetUniformLocation(made,"townView"),area.width,area.width*h/w,area.distance,area.pitch);
             glUniform4f(glGetUniformLocation(made,"townLight"),area.strength,area.lamps,area.waves,area.most);
+            float[] white=foam.getOrDefault(cut,new float[3]);
+            glUniform3f(glGetUniformLocation(made,"townFoam"),white[0],white[1],white[2]);
             glUniform3f(glGetUniformLocation(made,"townTint"),area.red,area.green,area.blue);
         } catch(IOException|RuntimeException ex) {
             glUseProgram(active);

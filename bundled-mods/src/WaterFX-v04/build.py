@@ -11,6 +11,7 @@ FLETZ={201:'475 23.9 384 .15 0',202:'457 25.06 384 .15 0',217:'475 23.9 384 .29 
 SAME={56:14,742:13,236:230} # cuts that show another cut's plate
 sys.path.insert(0,str(HERE/'town'))
 from waves import wave_atlas
+from foam import foam_tile
 from scene import env
 with TemporaryDirectory() as t:
     t=Path(t); (t/'town').mkdir(); (t/'cls').mkdir()
@@ -18,6 +19,7 @@ with TemporaryDirectory() as t:
           subprocess.Popen([javac,'-nowarn','-proc:none','-cp',cp,'-d',t/'cls',*HERE.glob('*.java')])]
     assert all([j.wait()==0 for j in jobs])
     Image.fromarray(wave_atlas()).save(t/'town/slopes.png')
+    Image.fromarray(foam_tile()).save(t/'town/foam.png')
     rows=[]
     for l in (t/'town/areas.txt').read_text().splitlines():
         c,rest=l.split(' ',1); c=int(c); rows.append(f"{c} {c} {rest} {FLETZ[c]} 1 .58 .84 1.08 .8"+(' 3' if c in(202,218) else ''))
@@ -34,5 +36,5 @@ with TemporaryDirectory() as t:
         for f in (t/'cls').rglob('*.class'): jar.write(f,f.relative_to(t/'cls'))
         jar.write(HERE/'reflection.glsl','seraphim/water/reflection.glsl')
         for f in (HERE/'water_fx').rglob('*.lang'): jar.write(f,f.relative_to(HERE))
-        for f in [*(t/'town').iterdir(),HERE/'town/town.glsl',HERE/'town/old.txt']: jar.write(f,'seraphim/water/town/'+f.name)
+        for f in [*(t/'town').iterdir(),HERE/'town/town.glsl',HERE/'town/old.txt',HERE/'town/foam.txt']: jar.write(f,'seraphim/water/town/'+f.name)
 print(out,Path(out).stat().st_size)

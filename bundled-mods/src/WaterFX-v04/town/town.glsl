@@ -1,6 +1,6 @@
 // Sampled in place of the town plate. Outside the painted water it returns the plate untouched.
 uniform sampler2D townMirror;  // scenery turned upside down at its own foot line
-uniform sampler2D townMask;    // r: water, g: distance from the bank
+uniform sampler2D townMask;    // r: water, g: distance from the bank, b: no foam here
 uniform sampler2D townSlopes;  // the world map's looping wave atlas
 uniform sampler2D townPlate;
 uniform vec4 townArea;         // where the two maps sit on the plate
@@ -8,6 +8,8 @@ uniform vec4 townView;         // plate size in native pixels, projection distan
 uniform vec4 townLight;        // reflection strength, lit windows, wave size, strongest reflection
 uniform vec3 townTint;         // colour the water lends the mirror image
 uniform float townTime;        // seconds
+uniform sampler2D townNet;     // white water: r light net, g foam lace, b soft patches
+uniform vec3 townFoam;         // strength of the net, strength of the foam at the bank, size
 
 vec2 townFrame(vec2 uv, float frame) {
   vec2 atlas = vec2(textureSize(townSlopes, 0));
@@ -80,6 +82,30 @@ vec4 sampleTown(vec4 plain) {
   vec3 sun = normalize(vec3(-0.48, 0.62, 0.62));
   float glint = pow(max(dot(normal, normalize(eye + sun)), 0.0), 220.0) * detail * open;
   water += 0.35 * smoothstep(0.04, 0.20, bed.b) * glint * mix(vec3(0.85, 0.82, 0.72), vec3(0.10, 0.14, 0.22), townLight.y);
+
+  if(townFoam.x > 0.0) {
+    // Whole turns over the 2310 second clock keep the drift seamless.
+    // Seen from low down, the far water would shrink to noise: flatten the view a little there.
+    float flatness = 1.0 - smoothstep(0.10, 0.35, s), low = 0.25 * flatness;
+    vec2 q = ray.xz * 600.0 / (max(ray.y, 0.0) + max(low, 0.05)) / (townLight.z * townFoam.z);
+    q.x *= 1.0 - 0.62 * flatness;
+    vec3 one = texture(townNet, q / 170.0 + slope * 0.030 + vec2(3.0, -8.0) * townTime / 231.0).rgb;
+    vec3 two = texture(townNet, turn * q / 235.0 - slope * 0.022 + vec2(-5.0, -4.0) * townTime / 231.0).rgb;
+    float shallow = townFoam.y * (1.0 - smoothstep(6.0, 60.0, shore));
+    float net = one.r * smoothstep(0.25, 0.75, two.b) + 0.6 * two.r * smoothstep(0.35, 0.8, one.b);
+    // Open sea shows short bright crests instead of a net.
+    float crest = smoothstep(0.62, 1.15, max(one.r, two.r) + 0.55 * (one.g + two.g) * (0.4 + 0.8 * two.b));
+    net = mix(net + 0.5 * crest, crest, flatness);
+    // White takes its light from the water and sky around it, so it stays dim at night and warm at sunset.
+    vec3 body = mix(bed, mirror, 0.3 * flatness);
+    float level = dot(body, vec3(0.30, 0.55, 0.15));
+    vec3 white = mix(body / max(level, 0.01), vec3(1.0), 0.65 - 0.43 * flatness) * min(0.02 + 2.2 * level, 0.95);
+    water *= 1.0 + 0.30 * townFoam.x * shallow;
+    water += white * net * townFoam.x * (0.45 + 0.55 * shallow);
+    float reach = 7.0 + 3.5 * sin(townTime * 1.142397 + 9.0 * broad.x) + 8.0 * (two.b - 0.5);
+    float lace = smoothstep(0.42, 0.75, one.g + 0.5 * (1.0 - shore / max(reach, 1.0)));
+    water = mix(water, white, lace * smoothstep(reach, 0.4 * reach, shore) * townFoam.y * (1.0 - field.b));
+  }
 
   return vec4(mix(plain.rgb, pow(clamp(water, 0.0, 1.0), vec3(1.0 / 2.2)), field.r), plain.a);
 }
