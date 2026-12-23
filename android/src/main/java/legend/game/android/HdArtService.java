@@ -62,7 +62,7 @@ public final class HdArtService extends Service {
       final boolean debuggable = (context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
       final int id = context.getResources().getIdentifier("hd_art", "raw", context.getPackageName());
       try(final InputStream in = debuggable && override.isFile() ? Files.newInputStream(override.toPath()) : context.getResources().openRawResource(id)) {
-        source = HdArtDownload.Source.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        source = HdArtDownload.Source.parse(new String(JdkCompat.readAllBytes(in), StandardCharsets.UTF_8));
       } catch(final IOException e) {
         throw new RuntimeException("Failed to read the HD art list", e);
       }

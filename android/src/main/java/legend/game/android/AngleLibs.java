@@ -88,7 +88,8 @@ public final class AngleLibs {
 
   private static long versionCode(final Context context) {
     try {
-      return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).getLongVersionCode();
+      final android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+      return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
     } catch(final PackageManager.NameNotFoundException e) {
       return 0;
     }
