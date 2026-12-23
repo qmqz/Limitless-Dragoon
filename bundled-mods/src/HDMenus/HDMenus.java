@@ -46,10 +46,15 @@ public final class HDMenus {
             page=readField(QueuedModel.class,"tpageOverride");
             drawList=readField(Menus.class,"renderables");
             icons=readField(TextureAtlas.class,"icons");
+            SavePortraits.bind();
             EVENTS.register(this);
         } catch(ReflectiveOperationException e) {
             System.err.println("HD menus: incompatible renderer, keeping retail UI. "+e);
         }
+    }
+
+    @EventListener public void registerConfig(legend.game.saves.ConfigRegistryEvent event) {
+        HDMenusConfigs.register(event);
     }
 
     // Give the two unmatched registry names independent slots instead of index zero.
@@ -101,6 +106,7 @@ public final class HDMenus {
 
     // GameEngine loads a fresh atlas whenever a campaign's registries boot.
     @EventListener public void tick(RenderEvent event) {
+        SavePortraits.hook();
         if(Menus.uiFile_800bdc3c==null)return;
         if(quad==null) {
             quad=new QuadBuilder("HD menu sprite").bpp(Bpp.BITS_24).posSize(1,1).uv(0,0).uvSize(1,1).build();
@@ -120,6 +126,9 @@ public final class HDMenus {
         // the next game callback. This also catches freshly resized nine-slices.
         if(active)RENDERER.addTask(HDMenus::prepare);
     }
+
+    /** Null if there's no HD art for this character */
+    static Texture portrait(String name){return portraits.computeIfAbsent(name,MenuPortrait::load);}
 
     static boolean inMenu(){return Menus.whichMenu_800bdc38!=WhichMenu.NONE_0;}
 
@@ -265,7 +274,7 @@ public final class HDMenus {
                 if(!REGISTRIES.characterTemplates.hasEntry(id))continue;
                 e.setValue(new TextureAtlasIcon(atlas,source.rect,0) {
                     @Override public QueuedModelStandard render(MV mv) {
-                        if(!inMenu())return source.render(mv);
+                        if(!inMenu() || !HDMenusConfigs.hdPortraits())return source.render(mv);
                         var hd=portraits.computeIfAbsent(name,key->{
                             var portrait=MenuPortrait.load(name);
                             if(portrait!=null)return portrait;
