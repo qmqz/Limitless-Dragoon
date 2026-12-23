@@ -44,3 +44,9 @@ Engine: 1.0.6 game code (identical to the 1.0.5 build apart from the version num
 - check/toggle.png, toggleworld.png: option on, off, on in Seles and on the world map. KEEP
 - Runs: cuts 10, 12, 30, 264, 276, 466 and the world map in both setups, all finished. First Seles run with Remi's mods crashed; fixed with the released-model guard, then passed twice.
 - Cut 276 logs an exception from the test tool's own position printout, not from the game.
+
+## Dart's knees (Remi's comment, 22 Dec 2026)
+- Cause: shins were centred on their full outline, which includes the boot cuff and knee pad, so they sat about 10% of a thigh's length too far out.
+- check/knees3.png: aligned, but the longer thigh pokes through the pad when walking, and the same change made Meru's knees worse. REWORK, Meru left as she was.
+- check/knees4.png, dart-knees-before-and-now.png: aligned standing, walking and from behind. KEEP
+- Knees measured on all nine: only Dart was clearly out sideways. Scenes rerun in both setups, 14 of 14 finished.

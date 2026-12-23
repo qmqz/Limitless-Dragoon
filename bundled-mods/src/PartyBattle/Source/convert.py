@@ -53,6 +53,17 @@ def swordhand(bo,ba,d=14.4):
     fist=read(files/'SECT/DRGN21.BIN/35/231')[6][0][:12]   # the disc's fist, without its blade
     v=v+(fist.min(0)+fist.max(0)-v[:a].min(0)-v[:a].max(0))/2
     return v,nn,list(f)+[([k+a for k in ids],uv,c,[k+b for k in ni],h) for ids,uv,c,ni,h in cf]
+# thigh and shin meet at the knee as they do in battle: wanted (fore-aft offset, overlap) as a share of the thigh's length
+KNEE=dict(Dart=(-.07,.12))   # a little forward and less overlap than in battle, or the thigh pokes through the knee pad when he walks
+def knee(parts,pose,i,j,ahead,lap):
+    # bend both parts toward each other at the knee. Hip and ankle ends stay where they are
+    Ra,Rb=euler(pose[i][:3]),euler(pose[j][:3]);(v,vn,vf),(w,wn,wf)=parts[i],parts[j]
+    A=v@Ra.T+pose[i][3:];B=w@Rb.T+pose[j][3:]
+    ax=B.mean(0)-A.mean(0);ax/=np.linalg.norm(ax);ta,tb=A@ax,B@ax;L,M=np.ptp(ta),np.ptp(tb)
+    d=B[tb<tb.min()+.25*M].mean(0)-A[ta>ta.max()-.25*L].mean(0)-[0,0,ahead*L];d-=ax*(d@ax)
+    up=ax*max(0,lap*L-(ta.max()-tb.min()))   # only the shin gets longer
+    A=A+np.outer((ta-ta.min())/L,d/2);B=B-np.outer((tb.max()-tb)/M,d/2+up)
+    parts[i]=((A-pose[i][3:])@Ra,vn,vf);parts[j]=((B-pose[j][3:])@Rb,wn,wf)
 def build(n,free=.18):
     fo,fa,bo,ba=load(n);xf,xb=n in XF,n in XB
     pairs=[(s,i,j) for s,i,j in zip(SEM,FIELD[n],BATTLE[n])]
@@ -90,6 +101,8 @@ def build(n,free=.18):
             d,anchor=FIT[n,s];k=np.ones(3)/np.array(d);off=np.zeros(3) if anchor=='pivot' else np.array(anchor,float) if anchor!='box' else (flo+fhi)/2-k*(blo+bhi)/2
         nn2=nn@Q.T/k;nn2/=np.maximum(np.linalg.norm(nn2,axis=1,keepdims=True),1e-9)
         parts[i]=(g*k+off,nn2,f);info.append((s,i,j,np.round(1/k,1)))
+    if n in KNEE:
+        for l in'LR':knee(parts,fa[0],FIELD[n][SEM.index('th'+l)],FIELD[n][SEM.index('sh'+l)],*KNEE[n])
     for i in TAPER.get(n,[]):
         g,nn,f=parts[i];tgt=fo[i][0]
         def half(v,q):
