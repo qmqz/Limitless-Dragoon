@@ -151,6 +151,11 @@ public final class AudioThread implements Runnable {
         }
       }
 
+      if(this.musicOverride != null && this.audioDevice == 0) {
+        // Nothing ticks without a device, don't leave scripts waiting for the volume
+        this.musicOverride.finishSequenceVolumeChange();
+      }
+
       if(this.musicOverride != null && this.audioDevice != 0) {
         if(this.musicOverride.open()) {
           this.musicOverride.setPlayerVolume(this.lastMusicPlayerVolume);
@@ -488,6 +493,10 @@ public final class AudioThread implements Runnable {
 
   public int getSequenceVolume() {
     synchronized(this) {
+      if(this.musicOverride != null) {
+        return this.musicOverride.getSequenceVolume();
+      }
+
       return this.sequencer.getSequenceVolume();
     }
   }
@@ -496,6 +505,10 @@ public final class AudioThread implements Runnable {
     LOGGER.info(AUDIO_THREAD_MARKER, "Setting sequence volume to %.2f", volume / 128.0f);
 
     synchronized(this) {
+      if(this.musicOverride != null) {
+        return this.musicOverride.setSequenceVolume(volume);
+      }
+
       return this.sequencer.setSequenceVolume(volume);
     }
   }
@@ -504,6 +517,11 @@ public final class AudioThread implements Runnable {
     LOGGER.info(AUDIO_THREAD_MARKER, "Setting sequence volume to %.2f over %.2fs", volume / 128.0f, time / 60.0f);
 
     synchronized(this) {
+      if(this.musicOverride != null) {
+        // Nothing ticks without a device, so the change has to happen right away
+        return this.musicOverride.changeSequenceVolumeOverTime(volume, this.audioDevice != 0 ? time : 0);
+      }
+
       return this.sequencer.changeSequenceVolumeOverTime(volume, time);
     }
   }
@@ -612,6 +630,10 @@ public final class AudioThread implements Runnable {
 
   public int getSequenceVolumeOverTimeFlags() {
     synchronized(this) {
+      if(this.musicOverride != null) {
+        return this.musicOverride.getSequenceVolumeOverTimeFlags();
+      }
+
       return this.sequencer.getVolumeOverTimeFlags();
     }
   }

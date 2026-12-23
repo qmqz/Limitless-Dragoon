@@ -168,6 +168,33 @@ class ConfigStorageTest {
   }
 
   @Test
+  void oneUnreadableSettingGoesBackToItsDefaultAndTheOthersStillLoad() {
+    final ConfigRegistry registry = new TestConfigRegistry();
+    final StringConfigEntry before = new StringConfigEntry("default", 2, ConfigStorageLocation.GLOBAL, ConfigCategory.GAMEPLAY);
+    registry.register(new RegistryId("test_mod", "before"), before);
+    final ConfigEntry<Integer> broken = new ConfigEntry<>(7, ConfigStorageLocation.GLOBAL, ConfigCategory.GAMEPLAY, v -> new byte[] {v.byteValue()}, b -> {
+      throw new ArrayIndexOutOfBoundsException("unreadable");
+    });
+    registry.register(new RegistryId("test_mod", "broken"), broken);
+    final BoolConfigEntry after = new BoolConfigEntry(false, ConfigStorageLocation.GLOBAL, ConfigCategory.GAMEPLAY);
+    registry.register(new RegistryId("test_mod", "after"), after);
+
+    final ConfigCollection saved = new ConfigCollection(false);
+    saved.setConfig(before, "kept");
+    saved.setConfig(broken, 3);
+    saved.setConfig(after, true);
+    final FileData encoded = serializeConfigs(saved, ConfigStorageLocation.GLOBAL, registry);
+
+    final ConfigCollection loaded = new ConfigCollection(false);
+    loaded.setConfig(broken, 5);
+    ConfigStorage.loadConfig(loaded, ConfigStorageLocation.GLOBAL, encoded, registry, false);
+
+    assertEquals("kept", loaded.getConfig(before));
+    assertTrue(loaded.getConfig(after));
+    assertEquals(7, loaded.getConfig(broken));
+  }
+
+  @Test
   void preservesUnknownModConfigsAcrossOtherLocationClearsCopyAndSaveReload() {
     final ConfigRegistry fullRegistry = new TestConfigRegistry();
     final StringConfigEntry knownGlobal = new StringConfigEntry("def", 1, ConfigStorageLocation.GLOBAL, ConfigCategory.GAMEPLAY);

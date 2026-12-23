@@ -501,6 +501,8 @@ public final class AndroidEnv {
   private static final String PREF_GAME_DATA_LOCATION = "game_data_location";
   /** Location the files/ tree lived at before the last change — pending move. */
   private static final String PREF_DATA_MIGRATE_FROM = "game_data_migrate_from";
+  /** The pending move whose copy was verified: from then on the old tree is only leftovers. */
+  private static final String PREF_DATA_MIGRATE_VERIFIED = "game_data_migrate_verified";
 
   /** "auto" (default), "internal" or "sd". Auto never leaves internal. */
   public static String gameDataLocation() {
@@ -516,6 +518,7 @@ public final class AndroidEnv {
       // Only flag a move when the effective root actually changes —
       // auto↔internal flips share a root and must never "migrate".
       .putString(PREF_DATA_MIGRATE_FROM, from.equals(to) ? null : from)
+      .remove(PREF_DATA_MIGRATE_VERIFIED)
       .apply();
   }
 
@@ -733,8 +736,29 @@ public final class AndroidEnv {
 
   public static void clearDataMigration() {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-      .remove(PREF_DATA_MIGRATE_FROM).apply();
+      .remove(PREF_DATA_MIGRATE_FROM)
+      .remove(PREF_DATA_MIGRATE_VERIFIED)
+      .apply();
   }
+
+  /** Which move already has a verified copy, see {@link DataMigration} */
+  public static final DataMigration.VerifiedMarker DATA_MIGRATION_VERIFIED = new DataMigration.VerifiedMarker() {
+    @Override
+    @Nullable
+    public String get() {
+      return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getString(PREF_DATA_MIGRATE_VERIFIED, null);
+    }
+
+    @Override
+    public void set(final String value) throws IOException {
+      // Has to be on disk before the old tree is touched, so not apply()
+      if(!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        .putString(PREF_DATA_MIGRATE_VERIFIED, value).commit()) {
+        throw new IOException("Couldn't remember that the copy was verified");
+      }
+    }
+  };
 
   /** Abort a pending move whose destination vanished (card pulled): put the
    *  location pref back to the source and drop the flag. */
@@ -742,6 +766,7 @@ public final class AndroidEnv {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
       .putString(PREF_GAME_DATA_LOCATION, from)
       .remove(PREF_DATA_MIGRATE_FROM)
+      .remove(PREF_DATA_MIGRATE_VERIFIED)
       .apply();
   }
 

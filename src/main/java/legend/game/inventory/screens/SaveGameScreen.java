@@ -3,13 +3,18 @@ package legend.game.inventory.screens;
 import legend.core.IoHelper;
 import legend.core.lang.I18nText;
 import legend.core.lang.RawText;
+import legend.core.lang.TextComponent;
 import legend.game.i18n.I18n;
 import legend.game.inventory.screens.controls.Background;
 import legend.game.inventory.screens.controls.BigList;
 import legend.game.inventory.screens.controls.BlankSaveCard;
 import legend.game.inventory.screens.controls.Glyph;
 import legend.game.inventory.screens.controls.InvalidSaveCard;
+import legend.game.saves.Campaign;
+import legend.game.saves.InvalidSaveException;
+import legend.game.saves.InvalidSavedGame;
 import legend.game.saves.SaveFailedException;
+import legend.game.saves.SaveRenamer;
 import legend.game.saves.SavedGame;
 import legend.game.types.MessageBoxResult;
 import legend.game.types.MessageBoxType;
@@ -18,11 +23,9 @@ import org.apache.logging.log4j.Logger;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
@@ -81,7 +84,7 @@ public class SaveGameScreen extends MenuScreen {
         case RUNNING -> new I18nText("lod_core.ui.save_game.loading");
         case SUCCESS -> {
           final SavedGame resolved = savedGame.resultNow();
-          yield resolved != null ? new RawText(resolved.saveName) : new I18nText("lod_core.ui.load_game.invalid_save");
+          yield resolved != null ? saveNameText(savedGame) : new I18nText("lod_core.ui.load_game.invalid_save");
         }
         case FAILED, CANCELLED -> new I18nText("lod_core.ui.load_game.invalid_save");
       };
@@ -170,8 +173,8 @@ public class SaveGameScreen extends MenuScreen {
   }
 
   /**
-   * Atomically renames {@code <oldFileName>.dsav} inside {@code campaignDir} to {@code <slug>.dsav},
-   * refusing path traversal and collisions with another existing save (Upstream #2053).
+   * Renames {@code <oldFileName>.dsav} inside {@code campaignDir}, and the name stored in it, refusing path
+   * traversal and collisions with another existing save (Upstream #2053).
    */
   public static Path renameSaveFile(final Path campaignDir, final String oldFileName, final String newDisplayName) throws IOException {
     if(campaignDir == null) {
@@ -179,10 +182,14 @@ public class SaveGameScreen extends MenuScreen {
     }
 
     validateSaveFileStem(oldFileName);
-    final String newSlug = slugifySaveName(newDisplayName);
+    slugifySaveName(newDisplayName); // Rejects names that can't be used
+    final String newName = newDisplayName.strip();
+    // Has to be the same filename that a new save with this name would get
+    final String newFileName = IoHelper.slugName(newName);
+    validateSaveFileStem(newFileName);
     final Path normalizedDir = campaignDir.toAbsolutePath().normalize();
     final Path source = normalizedDir.resolve(oldFileName + ".dsav").normalize();
-    final Path target = normalizedDir.resolve(newSlug + ".dsav").normalize();
+    final Path target = normalizedDir.resolve(newFileName + ".dsav").normalize();
 
     if(!normalizedDir.equals(source.getParent()) || !normalizedDir.equals(target.getParent())) {
       throw new IllegalArgumentException("Save rename escapes campaign directory");
@@ -192,21 +199,28 @@ public class SaveGameScreen extends MenuScreen {
       throw new IOException("Save file does not exist: " + source.getFileName());
     }
 
-    if(!source.equals(target) && Files.exists(target)) {
-      throw new FileAlreadyExistsException(target.toString());
-    }
-
-    if(source.equals(target)) {
-      return target;
-    }
-
-    try {
-      Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-    } catch(final AtomicMoveNotSupportedException ignored) {
-      Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
-    }
-
+    SaveRenamer.rename(source, target, newName);
     return target;
+  }
+
+  /** Renames a save and updates {@code save}, so that everything using it sees the new name and filename */
+  static void renameSave(final Campaign campaign, final CompletableFuture<SavedGame> save, final String newName) throws IOException {
+    final String fileName = renameSaveFile(campaign.path, save.resultNow().fileName, newName).getFileName().toString();
+    final String stem = fileName.substring(0, fileName.lastIndexOf('.'));
+
+    SavedGame renamed;
+    try {
+      renamed = campaign.loadGame(stem);
+    } catch(final InvalidSaveException e) {
+      renamed = new InvalidSavedGame(campaign, stem, e);
+    }
+
+    save.obtrudeValue(renamed);
+  }
+
+  /** Reads the name each time it's drawn, because saves can be renamed */
+  static TextComponent saveNameText(final CompletableFuture<SavedGame> save) {
+    return () -> save.resultNow().saveName;
   }
 
   private void menuRename() {
@@ -233,8 +247,9 @@ public class SaveGameScreen extends MenuScreen {
       }
 
       try {
-        renameSaveFile(savedGame.campaign.path, savedGame.fileName, newName);
-        this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen("Save renamed", MessageBoxType.ALERT, r -> this.close())));
+        renameSave(savedGame.campaign, selectedSave, newName);
+        this.updateSave = true;
+        this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen("Save renamed", MessageBoxType.ALERT, r -> { })));
       } catch(final FileAlreadyExistsException e) {
         this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.save_game.save_name_in_use"), MessageBoxType.ALERT, r -> { })));
       } catch(final IllegalArgumentException | IOException e) {

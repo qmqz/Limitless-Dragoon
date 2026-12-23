@@ -1,49 +1,41 @@
-# Limitless Dragoon 2.0
+# Limitless Dragoon 2.0.1
 
-## Play on your Android phone
+A small update that fixes the updater and five other bugs.
 
-Limitless Dragoon now runs on Android phones. It uses the disc files you make from your own US copy of the game, and the [README](https://github.com/qmqz/Limitless-Dragoon#play-on-your-android-phone) explains every step from an empty phone to the title screen.
+## Fixed
 
-- **HD art** made for phones, at 2K, with remade backgrounds and HD battle arenas. It's an optional 6.9 GB download inside the app.
-- **HD menus, HD party models and HD reflective water**, as on PC.
-- **Battles fill the whole screen**, without bars at the sides.
-- **Touch controls that adapt.** You get a stick for walking, and arrows in fights and menus. You can move and resize the controls under **Touch Control Layout** in the options.
-- **Smoother fights.** Fights are drawn at a lower resolution than the rest of the game on sharp screens, and lower again when an arena is still too slow.
-- **Mods you added yourself on PC don't work on phones.** A save that needs one, such as Dragoon Modifier, says so in the save list and can't be opened there.
-
-**The Android version has only been tested on one phone, a Pixel 11 Pro XL.** We don't know yet how well it runs on other phones. Not every part of the game has been checked on that phone either. If something goes wrong, please report it with the name of your phone and where you were in the game.
-
-## Now for Linux, Steam Deck and Mac too
-
-There is a download for each. The [README](https://github.com/qmqz/Limitless-Dragoon#play-on-a-computer) explains how to start them.
-
-- **Linux** has been tested in a Linux system running on a Windows PC, not on a separate Linux computer.
-- **Steam Deck** has not been tested on a real Deck. Please treat it as experimental.
-- **Mac** has never been started on a real Mac. Please treat it as experimental.
-
-If you try one of these, please tell us how it went, even if everything worked.
-
-## Fixed since 1.0.8
-
-- The game's old water no longer shows on top of the HD water in towns, dungeons and story scenes.
-- The HD water now has white foam and waves in almost every water scene.
-- Characters and objects no longer appear doubled in some scenes, such as the forest.
-- HD Menus now has the same lettering on computers that lack the Windows fonts, such as Linux and Mac.
-- With a widescreen picture, scrolling scenes now stop at the edge of the background.
-- The game no longer crashes when you open a campaign that has HD Menus turned off.
-- A save that needs a missing mod now names the mod. It used to say only "Invalid save".
-- Arena HD and HD Party no longer contain any of the original textures or model data they were based on. They read them from your own game files.
+- **The update notice** no longer offers the version you already have. Version 2.0 kept offering 2.0 again. The game now compares version numbers, so an older release can't be offered either.
+- **Renaming a save** now changes the name you see in the list. Before, only the file was renamed.
+- **Replacement music from mods** now gets quieter and louder when a scene asks for it, like the original music does.
+- **Settings:** if one setting can't be read, only that one goes back to its default. Before, it could cost you all of them.
+- **Android:** if the app closes while it moves the game data between phone storage and SD card, the finished copy is kept. Before, you could have to prepare the game from the discs again.
+- **For mod makers:** script command 82 ends its script again, as in the original game. The game's own scripts don't use it.
 
 ## Updating on PC
 
-The built-in updater doesn't change your `mods` folder. After updating:
+**From 2.0:** click the update notice on the title screen, or press the button shown next to it. When the updater says it's done, close it and start the game again. Version 2.0.1 has the same mods as 2.0, so you don't need to copy anything into your `mods` folder. Your saves, settings and discs stay.
 
-1. In your `mods` folder, delete `ArenaHD-v13.jar`, `HDParty-v01.jar`, `HDMenus-v09.jar` and `WaterFX-v04.jar`.
-2. Copy `ArenaHD-v14.jar`, `HDParty-v02.jar`, `HDMenus-v09.jar` and `WaterFX-v05.jar` there from the `mods` folder of the 2.0 ZIP. HD Menus is fixed too, but kept its file name.
+**From 1.0.8 or older:** the updater leaves your `mods` folder alone, so swap the bundled mods yourself after updating:
+
+1. In your `mods` folder, delete the older `ArenaHD`, `HDParty`, `HDMenus`, `WaterFX`, `Transitions` and `WorldFX` files.
+2. Copy `ArenaHD-v14.jar`, `HDParty-v02.jar`, `HDMenus-v09.jar`, `WaterFX-v05.jar`, `Transitions-v02.jar` and `WorldFX-v06.jar` there from the `mods` folder of the 2.0.1 download.
+
+For a new install, the [README](https://github.com/qmqz/Limitless-Dragoon#play-on-a-computer) explains every step.
+
+## Updating on Android
+
+The Android app doesn't show a notice when there is a new version. Download `Limitless_Dragoon_Android.apk` below and install it over the app you have. Don't uninstall the old one first. Your saves, game data and HD art stay, so you don't need to download the HD art again.
+
+## What hasn't been tested
+
+- This Android version hasn't been run on a phone. Earlier test versions ran on one phone, a Pixel 11 Pro XL.
+- **Steam Deck and Mac** are still experimental. Nobody has told us yet how they run on a real Deck or Mac.
+
+If something goes wrong, [please tell us](https://github.com/qmqz/Limitless-Dragoon/issues) which device you have and where you were in the game.
+
+## Included mods
 
 The PC downloads include ArenaHD v14, Transitions v02, HD World Map Water v06, HD Menus v09, HD Party v02 and HD Water v05. Don't use HD Party together with `PartyField` or `OriginalDart`. The engine/mod API version remains 3.0.0.
-
-For a new install on Windows, extract `Limitless_Dragoon_Windows.zip`, place your disc images in `isos/`, and launch with `!run.bat`.
 
 ## Credits
 
@@ -51,4 +43,4 @@ The Android version is built on [Severed Chains for Android](https://github.com/
 
 Limitless Dragoon is built on [Severed Chains](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains) by the Legend of Dragoon Modding community.
 
-[Limitless Dragoon 1.0.8 release notes](https://github.com/qmqz/Limitless-Dragoon/releases/tag/release-1.0.8)
+[Limitless Dragoon 2.0 release notes](https://github.com/qmqz/Limitless-Dragoon/releases/tag/release-2.0)

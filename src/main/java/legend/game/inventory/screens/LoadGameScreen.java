@@ -69,7 +69,7 @@ public class LoadGameScreen extends MenuScreen {
         case RUNNING -> new I18nText("lod_core.ui.load_game.loading");
         case SUCCESS -> {
           final SavedGame resolved = savedGame.resultNow();
-          yield resolved != null ? new RawText(resolved.saveName) : new I18nText("lod_core.ui.load_game.invalid_save");
+          yield resolved != null ? SaveGameScreen.saveNameText(savedGame) : new I18nText("lod_core.ui.load_game.invalid_save");
         }
         case FAILED, CANCELLED -> new I18nText("lod_core.ui.load_game.invalid_save");
       };
@@ -141,7 +141,8 @@ public class LoadGameScreen extends MenuScreen {
       }
 
       try {
-        SaveGameScreen.renameSaveFile(this.campaign.path, savedGame.fileName, newName);
+        SaveGameScreen.renameSave(this.campaign, selectedSave, newName);
+        this.updateSave = true;
         this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen("Save renamed", MessageBoxType.ALERT, r -> { })));
       } catch(final FileAlreadyExistsException e) {
         this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.save_game.save_name_in_use"), MessageBoxType.ALERT, r -> { })));

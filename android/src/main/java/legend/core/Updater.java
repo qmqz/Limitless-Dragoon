@@ -12,6 +12,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -78,12 +79,7 @@ public class Updater {
           }
         }
 
-        release = this.parseReleases(new JSONArray(body.toString()))
-          .stream()
-          .filter(r -> r.tag.startsWith("release-") && r.timestamp.isAfter(Version.TIMESTAMP))
-          .sorted()
-          .findFirst()
-          .orElse(null);
+        release = findUpdate(this.parseReleases(new JSONArray(body.toString())), Version.GAME_VERSION);
       }
 
       conn.disconnect();
@@ -103,6 +99,15 @@ public class Updater {
     }
 
     onComplete.accept(result);
+  }
+
+  /** The highest version that is newer than the installed one, or null. Release dates are ignored, see {@link ReleaseVersion#isNewer}. */
+  static Release findUpdate(final List<Release> releases, final String installedVersion) {
+    return releases
+      .stream()
+      .filter(r -> ReleaseVersion.isNewer(r.tag, installedVersion))
+      .max(Comparator.comparing(r -> ReleaseVersion.parse(r.tag)))
+      .orElse(null);
   }
 
   private List<Release> parseReleases(final JSONArray releasesJson) throws org.json.JSONException {
@@ -127,7 +132,7 @@ public class Updater {
     return releases;
   }
 
-  public static class Release implements Comparable<Release> {
+  public static class Release {
     public final String tag;
     public final String uri;
     public final ZonedDateTime timestamp;
@@ -148,11 +153,6 @@ public class Updater {
      */
     public String getPlatformDownloadUrl() {
       return null;
-    }
-
-    @Override
-    public int compareTo(final Updater.Release o) {
-      return -this.timestamp.compareTo(o.timestamp);
     }
 
     @Override

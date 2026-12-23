@@ -48,6 +48,10 @@ public final class MusicOverrideSource extends AudioSource {
   public static final Path DEFAULT_MODS_ROOT = Path.of("mods");
   public static final List<String> SUPPORTED_EXTENSIONS = List.of("opus", "ogg", "flac");
 
+  /** The sequence volume every song is set to when it's loaded. Overrides play at their own volume at this level. */
+  static final int DEFAULT_SEQUENCE_VOLUME = 40;
+  private static final long NANOS_PER_VOLUME_TICK = 1_000_000_000L / 60;
+
   private static final int BUFFER_COUNT = 4;
   private static final int MAX_OGG_HEADER_PAGES = 64;
   private static final int MAX_COMMENT_ENTRIES = 4096;
@@ -83,6 +87,15 @@ public final class MusicOverrideSource extends AudioSource {
   private int fadeTimeTicks;
   private int fadeCounter;
   private boolean paused = true;
+
+  private float sequenceVolume = DEFAULT_SEQUENCE_VOLUME;
+  private boolean sequenceVolumeChanging;
+  private float newSequenceVolume;
+  private float oldSequenceVolume;
+  private int sequenceVolumeTimeTotal;
+  private int sequenceVolumeTimeRemaining;
+  /** Nothing is buffered while paused, so ticks aren't paced by playback and volume changes have to be timed */
+  private long lastPausedVolumeTick;
 
   public MusicOverrideSource(final int songId, final Path sourcePath, final LoopPoints loopPoints) {
     super(BUFFER_COUNT);
@@ -360,6 +373,10 @@ public final class MusicOverrideSource extends AudioSource {
 
   public void pause() {
     synchronized(this.playbackLock) {
+      if(!this.paused) {
+        this.lastPausedVolumeTick = System.nanoTime();
+      }
+
       this.paused = true;
     }
   }
@@ -392,15 +409,23 @@ public final class MusicOverrideSource extends AudioSource {
   @Override
   public void tick() {
     synchronized(this.playbackLock) {
-      if(this.paused || this.decoder == null) {
+      if(this.decoder == null) {
+        this.finishSequenceVolumeChange();
+        return;
+      }
+
+      if(this.paused) {
+        this.updateSequenceVolumeWhilePaused(System.nanoTime());
         return;
       }
 
       this.updateFade();
+      this.updateSequenceVolume();
 
       final int framesToFill = this.pcm.length / this.channelCount;
       final int framesRead = this.readFramesWithLoop(framesToFill);
       if(framesRead <= 0) {
+        this.finishSequenceVolumeChange();
         this.setActive(false);
         this.closeDecoder();
         return;
@@ -507,12 +532,117 @@ public final class MusicOverrideSource extends AudioSource {
     this.fadeCounter++;
   }
 
+  public int getSequenceVolume() {
+    synchronized(this.playbackLock) {
+      return Math.round(this.sequenceVolume);
+    }
+  }
+
+  /**
+   * Matches {@code Sequencer#setSequenceVolume(int)}, including cancelling any change over time. The exception is a change
+   * that was requested while paused: starting a song that way sets its volume to 0 first, and has to fade in from there.
+   *
+   * @return the previous volume
+   */
+  public int setSequenceVolume(final int volume) {
+    synchronized(this.playbackLock) {
+      final int previous = Math.round(this.sequenceVolume);
+      this.sequenceVolume = Math.max(0, volume);
+
+      if(this.paused && this.sequenceVolumeChanging) {
+        this.oldSequenceVolume = this.sequenceVolume;
+        this.sequenceVolumeTimeRemaining = this.sequenceVolumeTimeTotal;
+      } else {
+        this.sequenceVolumeChanging = false;
+      }
+
+      return previous;
+    }
+  }
+
+  /**
+   * Matches {@code Sequencer#changeSequenceVolumeOverTime(int, int)} timing (60 Hz ticks).
+   *
+   * @return the volume at the start of the change
+   */
+  public int changeSequenceVolumeOverTime(final int volume, final int timeTicks) {
+    synchronized(this.playbackLock) {
+      final int previous = Math.round(this.sequenceVolume);
+
+      this.newSequenceVolume = Math.max(0, volume);
+      this.oldSequenceVolume = this.sequenceVolume;
+      this.sequenceVolumeTimeTotal = Math.max(0, timeTicks);
+      this.sequenceVolumeTimeRemaining = this.sequenceVolumeTimeTotal;
+      this.sequenceVolumeChanging = true;
+      this.lastPausedVolumeTick = System.nanoTime();
+
+      if(timeTicks <= 0) {
+        this.finishSequenceVolumeChange();
+      }
+
+      return previous;
+    }
+  }
+
+  /** Matches {@code Sequencer#getVolumeOverTimeFlags()} */
+  public int getSequenceVolumeOverTimeFlags() {
+    synchronized(this.playbackLock) {
+      if(!this.sequenceVolumeChanging) {
+        return 0;
+      }
+
+      return this.newSequenceVolume < this.oldSequenceVolume ? 0x4 : 0x8;
+    }
+  }
+
+  /** Jumps to the end of any sequence volume change, for when nothing is going to tick it anymore */
+  void finishSequenceVolumeChange() {
+    synchronized(this.playbackLock) {
+      if(this.sequenceVolumeChanging) {
+        this.sequenceVolume = this.newSequenceVolume;
+        this.sequenceVolumeTimeRemaining = 0;
+        this.sequenceVolumeChanging = false;
+      }
+    }
+  }
+
+  /** Advances any active sequence volume change by one 60 Hz tick */
+  void updateSequenceVolume() {
+    synchronized(this.playbackLock) {
+      if(!this.sequenceVolumeChanging) {
+        return;
+      }
+
+      if(this.sequenceVolumeTimeRemaining <= 0) {
+        this.finishSequenceVolumeChange();
+        return;
+      }
+
+      this.sequenceVolume = this.newSequenceVolume + (this.oldSequenceVolume - this.newSequenceVolume) * this.sequenceVolumeTimeRemaining / this.sequenceVolumeTimeTotal;
+      this.sequenceVolumeTimeRemaining--;
+    }
+  }
+
+  void updateSequenceVolumeWhilePaused(final long time) {
+    synchronized(this.playbackLock) {
+      while(this.sequenceVolumeChanging && time - this.lastPausedVolumeTick >= NANOS_PER_VOLUME_TICK) {
+        this.lastPausedVolumeTick += NANOS_PER_VOLUME_TICK;
+        this.updateSequenceVolume();
+      }
+    }
+  }
+
+  /** Never above 1, tracks are usually mastered close to full volume and would clip */
+  private float getSequenceGain() {
+    return Math.min(1.0f, this.sequenceVolume / DEFAULT_SEQUENCE_VOLUME);
+  }
+
   public float getEffectiveVolumeLeft() {
-    return this.mainVolumeLeft * this.playerVolume;
+    return this.mainVolumeLeft * this.playerVolume * this.getSequenceGain();
   }
 
   public float getEffectiveVolumeRight() {
-    return this.mainVolumeRight * this.playerVolume;
+    return this.mainVolumeRight * this.playerVolume * this.getSequenceGain();
   }
 
   public int getSongId() {

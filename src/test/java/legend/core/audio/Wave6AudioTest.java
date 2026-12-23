@@ -443,6 +443,102 @@ class Wave6AudioTest {
     assertEquals(Short.MIN_VALUE, pcm[1]);
   }
 
+  private MusicOverrideSource override() {
+    return new MusicOverrideSource(1, this.tempDir.resolve("1.ogg"), LoopPoints.NONE);
+  }
+
+  private static void setPlaying(final MusicOverrideSource source) throws ReflectiveOperationException {
+    final Field paused = MusicOverrideSource.class.getDeclaredField("paused");
+    paused.setAccessible(true);
+    paused.setBoolean(source, false);
+  }
+
+  @Test
+  void musicOverrideFollowsSequenceVolume() throws Exception {
+    final MusicOverrideSource source = this.override();
+    setPlaying(source);
+
+    // Songs are set to 40 when they're loaded, that has to be the track's own volume
+    assertEquals(1.0f, source.getEffectiveVolumeLeft(), 1e-6f);
+    assertEquals(40, source.setSequenceVolume(40));
+    assertEquals(1.0f, source.getEffectiveVolumeLeft(), 1e-6f);
+
+    // Louder doesn't clip, but is still reported to scripts
+    source.setSequenceVolume(127);
+    assertEquals(127, source.getSequenceVolume());
+    assertEquals(1.0f, source.getEffectiveVolumeRight(), 1e-6f);
+
+    // Independent of the other volumes
+    source.setSequenceVolume(20);
+    source.setPlayerVolume(0.5f);
+    source.fadeIn(0, 0x80);
+    assertEquals(0.125f, source.getEffectiveVolumeLeft(), 1e-6f);
+    source.setMainVolume(0x80, 0x80);
+    assertEquals(0.25f, source.getEffectiveVolumeLeft(), 1e-6f);
+    assertEquals(20, source.getSequenceVolume());
+
+    assertEquals(20, source.setSequenceVolume(0));
+    assertEquals(0.0f, source.getEffectiveVolumeLeft(), 1e-6f);
+  }
+
+  @Test
+  void musicOverrideChangesSequenceVolumeOverTime() throws Exception {
+    final MusicOverrideSource source = this.override();
+    setPlaying(source);
+
+    // Same steps as the sequencer: one tick at the old volume, done one tick after the time has passed
+    assertEquals(40, source.changeSequenceVolumeOverTime(0, 4));
+    assertEquals(0x4, source.getSequenceVolumeOverTimeFlags());
+    for(final int expected : new int[] {40, 30, 20, 10}) {
+      source.updateSequenceVolume();
+      assertEquals(expected, source.getSequenceVolume());
+      assertEquals(0x4, source.getSequenceVolumeOverTimeFlags());
+    }
+    source.updateSequenceVolume();
+    assertEquals(0, source.getSequenceVolume());
+    assertEquals(0, source.getSequenceVolumeOverTimeFlags());
+
+    source.changeSequenceVolumeOverTime(40, 4);
+    assertEquals(0x8, source.getSequenceVolumeOverTimeFlags());
+
+    // Setting the volume while playing cancels the change
+    source.setSequenceVolume(10);
+    assertEquals(0, source.getSequenceVolumeOverTimeFlags());
+    source.updateSequenceVolume();
+    assertEquals(10, source.getSequenceVolume());
+
+    // No time applies immediately, and an unfinished change can be completed
+    assertEquals(10, source.changeSequenceVolumeOverTime(30, 0));
+    assertEquals(30, source.getSequenceVolume());
+    assertEquals(0, source.getSequenceVolumeOverTimeFlags());
+    source.changeSequenceVolumeOverTime(5, 100);
+    source.finishSequenceVolumeChange();
+    assertEquals(5, source.getSequenceVolume());
+    assertEquals(0, source.getSequenceVolumeOverTimeFlags());
+  }
+
+  @Test
+  void pausedMusicOverrideFadesInFromZeroAndKeepsTime() {
+    final MusicOverrideSource source = this.override();
+
+    // Audio#startSequenceAndChangeVolumeOverTime starts the change, then sets the volume to 0
+    source.changeSequenceVolumeOverTime(40, 4);
+    source.setSequenceVolume(0);
+    assertEquals(0x8, source.getSequenceVolumeOverTimeFlags());
+    source.updateSequenceVolume();
+    assertEquals(0, source.getSequenceVolume());
+    source.updateSequenceVolume();
+    assertEquals(10, source.getSequenceVolume());
+
+    // The change finishes on time even if the song is never started
+    final long now = System.nanoTime();
+    source.updateSequenceVolumeWhilePaused(now - 1_000_000_000L);
+    assertEquals(0x8, source.getSequenceVolumeOverTimeFlags());
+    source.updateSequenceVolumeWhilePaused(now + 1_000_000_000L);
+    assertEquals(40, source.getSequenceVolume());
+    assertEquals(0, source.getSequenceVolumeOverTimeFlags());
+  }
+
   private static Object enumConstant(final Class<?> enumClass, final String name) {
     for(final Object constant : enumClass.getEnumConstants()) {
       if(((Enum<?>)constant).name().equals(name)) {

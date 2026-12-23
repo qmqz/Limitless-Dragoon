@@ -12,6 +12,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -112,12 +113,7 @@ public class Updater {
     boolean parseFailed = false;
     if(response != null && response.statusCode() >= 200 && response.statusCode() < 300) {
       try {
-        release = this.parseReleases(new JSONArray(response.body()))
-          .stream()
-          .filter(r -> (r.tag.startsWith(Version.CHANNEL) || r.tag.startsWith("release")) && r.timestamp.isAfter(Version.TIMESTAMP))
-          .sorted()
-          .findFirst()
-          .orElse(null);
+        release = findUpdate(parseReleases(new JSONArray(response.body())), Version.GAME_VERSION);
       } catch(final RuntimeException e) {
         parseFailed = true;
         LOGGER.warn("Failed to parse update response", e);
@@ -138,7 +134,16 @@ public class Updater {
     }
   }
 
-  private List<Release> parseReleases(final JSONArray releasesJson) {
+  /** The highest version that is newer than the installed one, or null. Release dates are ignored, see {@link ReleaseVersion#isNewer}. */
+  static Release findUpdate(final List<Release> releases, final String installedVersion) {
+    return releases
+      .stream()
+      .filter(r -> ReleaseVersion.isNewer(r.tag, installedVersion))
+      .max(Comparator.comparing(r -> ReleaseVersion.parse(r.tag)))
+      .orElse(null);
+  }
+
+  static List<Release> parseReleases(final JSONArray releasesJson) {
     final List<Release> releases = new ArrayList<>();
 
     for(int releaseIndex = 0; releaseIndex < releasesJson.length(); releaseIndex++) {
@@ -186,7 +191,7 @@ public class Updater {
       });
   }
 
-  public static class Release implements Comparable<Release> {
+  public static class Release {
     public final String tag;
     public final String uri;
     public final ZonedDateTime timestamp;
@@ -227,11 +232,6 @@ public class Updater {
       }
 
       return null;
-    }
-
-    @Override
-    public int compareTo(final Updater.Release o) {
-      return -this.timestamp.compareTo(o.timestamp);
     }
 
     @Override

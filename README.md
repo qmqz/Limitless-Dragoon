@@ -1,6 +1,6 @@
 # Limitless Dragoon
 
-**Version 2.0** · [Download](https://github.com/qmqz/Limitless-Dragoon/releases/latest) · [What's new](RELEASE_NOTES.md)
+**Version 2.0.1** · [Download](https://github.com/qmqz/Limitless-Dragoon/releases/latest) · [What's new](RELEASE_NOTES.md)
 
 **Limitless Dragoon** runs *The Legend of Dragoon* natively on Windows, Linux, Steam Deck, Mac and Android, without an emulator. It plays like the original, with HD visuals on top. Extras that change how the game plays are there if you want them, and they start turned off. It's made by **qmqz** and based on [Severed Chains](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains).
 
@@ -99,7 +99,7 @@ The 4K art for the computer version is a separate 17.4 GB download. It adds rema
 - [Google Drive, mirror 1](https://drive.google.com/file/d/155Kqd_8Zz4Wp4F78euRrTeIS7TuZz8JN)
 - [Google Drive, mirror 2](https://drive.google.com/file/d/1rzS8Kf7EfO6FklUL64g046wryIdS2gvq)
 
-To add it to Limitless Dragoon 2.0:
+To add it to Limitless Dragoon:
 
 1. Close the game and extract the whole pack into your Limitless Dragoon folder, the one that contains `mods` and `isos`. Let the folders merge. If you're asked to replace `HDMenus-v09.jar`, choose **Skip**, because Limitless Dragoon includes a newer version.
 2. In the `mods` folder, delete these older files from the pack. Limitless Dragoon already includes their replacements: `ArenaHD-v11.jar`, `OriginalDart-v05.jar`, `PartyField-v01.jar`, `Transitions-v01.jar`, `WaterFX-v03.jar` and `WorldFX-v01.jar`.
@@ -118,7 +118,7 @@ You can start with nothing on your phone. There is no need for a second app or a
 
 **What you need**
 
-- A phone with Android 8 or newer and a 64-bit processor. Version 2.0 has only been tested on one phone, a Pixel 11 Pro XL, so other phones may have problems.
+- A phone with Android 8 or newer and a 64-bit processor. The app has only been tested on one phone, a Pixel 11 Pro XL, so other phones may have problems.
 - Disc files made from your own US copy of *The Legend of Dragoon*, one for each of the four discs. **The game isn't included**, and the app can't start without all four.
 - Free space: about 10 GB without the HD art, or about 18 GB with it. You get about 5 GB of that back when you delete the disc files after setup.
 

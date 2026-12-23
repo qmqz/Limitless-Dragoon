@@ -1438,7 +1438,8 @@ public class ScriptState<T extends ScriptedObject> {
 
   @Method(0x80017138L)
   public FlowControl scriptDeallocateChildren() {
-    this.context.scriptState_04.deallocateChildren();
+    // Despite the name, retail also ends the script itself here
+    this.context.scriptState_04.deallocateWithChildren();
     return FlowControl.PAUSE_AND_REWIND;
   }
 

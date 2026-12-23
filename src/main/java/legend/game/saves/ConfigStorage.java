@@ -132,8 +132,13 @@ public final class ConfigStorage {
 
         if(configEntry != null) {
           if(configEntry.storageLocation == storageLocation) {
-            //noinspection unchecked
-            parsedKnown.put(configEntry, configEntry.deserializer.apply(configValueRaw));
+            try {
+              //noinspection unchecked
+              parsedKnown.put(configEntry, configEntry.deserializer.apply(configValueRaw));
+            } catch(final RuntimeException e) {
+              // This one goes back to its default, the other settings are still fine
+              LOGGER.warn("Skipping unreadable config %s", configId, e);
+            }
           }
         } else {
           LOGGER.warn("Unknown config ID %s", configId);

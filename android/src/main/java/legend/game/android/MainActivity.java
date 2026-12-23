@@ -242,7 +242,8 @@ public final class MainActivity extends Activity {
   /**
    * Move files/ to the newly selected storage root with a progress screen.
    * Destination unavailable (card pulled) → revert the pref and boot from
-   * the old root. Any copy failure → partial destination is cleaned up by
+   * the old root, unless that one is already being deleted: then the move
+   * waits for the card. Any copy failure → partial destination is cleaned up by
    * DataMigration, the pref reverts, and the old install keeps working.
    */
   private void showDataMigration() {
@@ -252,6 +253,13 @@ public final class MainActivity extends Activity {
     final File dstRoot = AndroidEnv.dataRootFor(to);
 
     if(srcRoot == null || dstRoot == null) {
+      if(AndroidEnv.DATA_MIGRATION_VERIFIED.get() != null
+        && (srcRoot == null || !DataMigration.isComplete(new java.io.File(srcRoot, "files").toPath()))) {
+        Log.w(TAG, "Data was already copied, finishing the move when the card is back (from=" + from + " to=" + to + ")");
+        this.proceedToGameOrSetup();
+        return;
+      }
+
       Log.w(TAG, "Data migration aborted: root unavailable (from=" + from + " to=" + to + ")");
       AndroidEnv.revertDataMigration(from);
       this.proceedToGameOrSetup();
@@ -303,12 +311,15 @@ public final class MainActivity extends Activity {
 
     new Thread(() -> {
       try {
-        DataMigration.moveTree(src.toPath(), new java.io.File(dstRoot, "files").toPath(), (done, total) -> this.runOnUiThread(() -> {
+        final DataMigration.Result result = DataMigration.moveTree(src.toPath(), new java.io.File(dstRoot, "files").toPath(), AndroidEnv.DATA_MIGRATION_VERIFIED, (done, total) -> this.runOnUiThread(() -> {
           final int p = total > 0 ? (int)(done * 1000 / total) : 0;
           bar.setProgress(p);
           pct.setText(String.format(java.util.Locale.US, "%.1f / %.1f GB", done / 1e9, total / 1e9));
         }));
-        AndroidEnv.clearDataMigration();
+        // Anything else is tried again on the next start
+        if(result == DataMigration.Result.DONE) {
+          AndroidEnv.clearDataMigration();
+        }
       } catch(final java.io.IOException e) {
         Log.e(TAG, "Game data migration failed", e);
         this.runOnUiThread(() -> android.widget.Toast.makeText(this,

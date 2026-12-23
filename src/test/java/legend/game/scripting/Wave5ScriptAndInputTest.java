@@ -6,7 +6,10 @@ import legend.game.Scus94491BpeSegment;
 import legend.game.types.Flags;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -212,6 +215,50 @@ class Wave5ScriptAndInputTest {
 
     assertNull(manager.getObject(-1, Object.class));
     assertNull(manager.getObject(manager.count(), Object.class));
+  }
+
+  /** Records which parts are deallocated. Creating or deallocating a real state needs the whole engine for its events. */
+  private static final class RecordingState extends ScriptState<ScriptedObject> {
+    private List<String> deallocated;
+
+    private RecordingState() {
+      super(null, null, 0, "", null);
+    }
+
+    static RecordingState create() throws ReflectiveOperationException {
+      // Skips the constructor, which would start the engine
+      final RecordingState state = (RecordingState)sun.reflect.ReflectionFactory.getReflectionFactory()
+        .newConstructorForSerialization(RecordingState.class, Object.class.getDeclaredConstructor())
+        .newInstance();
+      state.deallocated = new ArrayList<>();
+
+      final Field context = ScriptState.class.getDeclaredField("context");
+      context.setAccessible(true);
+      context.set(state, new RunningScript<>(state));
+      return state;
+    }
+
+    @Override
+    public void deallocateChildren() {
+      this.deallocated.add("children");
+    }
+
+    @Override
+    public void deallocate() {
+      this.deallocated.add("self");
+    }
+  }
+
+  @Test
+  void bothDeallocateOpsEndTheScriptAndItsChildren() throws ReflectiveOperationException {
+    final Method runOp = ScriptState.class.getDeclaredMethod("runOp", OpType.class, RunningScript.class);
+    runOp.setAccessible(true);
+
+    for(final OpType op : List.of(OpType.DEALLOCATE, OpType.DEALLOCATE82)) {
+      final RecordingState state = RecordingState.create();
+      assertSame(FlowControl.PAUSE_AND_REWIND, runOp.invoke(state, op, new RunningScript<>(state)));
+      assertEquals(List.of("children", "self"), state.deallocated, op.name());
+    }
   }
 
   @Test
