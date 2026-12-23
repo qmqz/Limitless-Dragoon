@@ -76,3 +76,6 @@ local.properties
 /android/build/
 /android/.cxx/
 !/android/src/**/*.bin
+
+# Compiled Arena HD classes, needed by the release build
+!/bundled-mods/src/ArenaHD-v14/classes/**/*.class
