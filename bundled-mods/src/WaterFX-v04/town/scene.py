@@ -3,7 +3,7 @@ import struct,functools,zipfile,os
 import numpy as np
 from PIL import Image,ImageDraw,ImageFont
 from plates import *
-files=G/'files'; Z=M/'WaterFX-v03.jar'
+files=G/'files'; Z=G/'bundled-mods/WaterFX-v04.jar'
 FILE={}
 for l in zipfile.ZipFile(Z).read('seraphim/water/routes.txt').decode().splitlines():
     a=l.split(); FILE[int(a[0])]=int(a[1])

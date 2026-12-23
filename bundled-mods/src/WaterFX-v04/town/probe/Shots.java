@@ -191,7 +191,37 @@ public final class Shots {
         org.lwjgl.opengl.GL33.glBeginQuery(org.lwjgl.opengl.GL33.GL_TIME_ELAPSED, id); timing = true;
         queries.add(new int[] {id, in < 8 ? -1 : part % 2 == 0 ? 1 : 0});
     }
+    // Old overlay on for the first picture, off for the second; its faces are written out once.
+    private void overlay() throws Exception {
+        if(!Boolean.getBoolean("shots.overlay") || !(currentEngineState_8004dd04 instanceof SMap)) return;
+        var s = SMap.class.getDeclaredField("submap"); s.setAccessible(true);
+        var map = s.get(currentEngineState_8004dd04);
+        var h = RetailSubmap.class.getDeclaredField("hasRenderer_800c6968"); h.setAccessible(true);
+        if(ticks == 0) {
+            set(true);
+            System.out.println("WaterProbe cut " + target.cut + " renderer " + h.getBoolean(map));
+            var f = RetailSubmap.class.getDeclaredField("submapModel_800d4bf8"); f.setAccessible(true);
+            var model = (legend.game.types.Model124)f.get(map);
+            if(h.getBoolean(map)) try(var out = new java.io.PrintWriter(new File(output, "faces" + target.cut + ".txt"))) {
+                for(int i = 0; i < model.animationMetrics_d0.length; i++) out.println("A " + i + " " + model.animateTextures_ec[i] + " " + java.util.Arrays.toString(model.animationMetrics_d0[i]));
+                var clut = model.clutAnimations_a4;
+                if(clut != null) out.println("C " + java.util.Arrays.toString(clut.used_04) + " " + java.util.Arrays.toString(clut.clutIndex_18));
+                int part = 0;
+                for(var p : model.modelParts_00) {
+                    var obj = (legend.game.tmd.TmdMeshObj)p.tmd_08.getObj();
+                    for(int slot = 0; slot < obj.meshes.length; slot++) {
+                        var v = obj.meshes[slot].vertices();
+                        out.println("M " + part + " " + slot + " " + p.tmd_08.name.replace(' ', '_') + " " + p.tmd_08.n_primitive_14 + " " + obj.meshes[slot].translucencyMode() + " " + obj.meshes[slot].getClass().getSimpleName() + " " + v.length / 16);
+                        for(int i = 0; i < v.length; i += 16) { var b = new StringBuilder("V"); for(int k = 0; k < 16; k++) b.append(' ').append(v[i + k]); out.println(b); }
+                    }
+                    part++;
+                }
+            }
+        }
+        if(ticks == target.at[0] + 2 && !Boolean.getBoolean("shots.new")) h.setBoolean(map, false); if(ticks == target.at[0] + 2 && Boolean.getBoolean("shots.new")) set(false);
+    }
     private void shoot(String kind) throws Exception {
+        overlay();
         if(Boolean.getBoolean("shots.perf")) measure();
         if(Boolean.getBoolean("shots.toggle")) { if(ticks == 0) set(true); if(ticks == target.at[0] + 2) set(false); }
         if(Boolean.getBoolean("shots.off")) for(var id : REGISTRIES.config) if(id.toString().equals("water_fx:hd_town_water"))

@@ -16,12 +16,16 @@ import legend.core.renderer.opengl.GlShader;
 import legend.game.submap.EnvironmentRenderingMetrics24;
 import legend.game.submap.RetailSubmap;
 import legend.game.submap.SMap;
+import legend.game.tmd.TmdMeshObj;
+import legend.game.types.Model124;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.lwjgl.system.MemoryUtil;
 
 import static legend.core.GameEngine.CONFIG;
 import static legend.game.EngineStates.currentEngineState_8004dd04;
+import static legend.game.tmd.TmdObjLoader.QUAD_FLAG;
+import static legend.game.tmd.TmdObjLoader.VERTEX_SIZE;
 import static org.lwjgl.opengl.GL11C.glGetInteger;
 import static org.lwjgl.opengl.GL20C.*;
 import static org.lwjgl.opengl.GL31C.*;
@@ -36,9 +40,14 @@ final class TownWater {
     private record Area(int art,int w,int h,int left,int top,int right,int bottom,float distance,float pitch,
         float width,float strength,float lamps,float waves,float red,float green,float blue,float most,Set<Integer> cutouts) {}
 
+    /** Faces of the game's own water that lie on the new water: first vertex of each, per mesh of the scene's effect model */
+    private record Old(int primitives,int slot,int vertices,int[] faces) {}
+
     private final Map<Integer,Area> areas=new java.util.HashMap<>();
+    private final Map<Integer,List<Old>> old=new java.util.HashMap<>();
+    private final List<Runnable> restore=new ArrayList<>();
     private final List<Texture> loaded=new ArrayList<>();
-    private final VarHandle background,plateObj,metrics;
+    private final VarHandle background,plateObj,metrics,effects;
     private final float[] floats=new float[FLOATS.length],vector=new float[3];
     private final int[] fromFloats=new int[FLOATS.length],toFloats=new int[FLOATS.length];
     private final int[] fromVectors=new int[VECTORS.length],toVectors=new int[VECTORS.length];
@@ -48,12 +57,17 @@ final class TownWater {
     private int cut=-1,source,program,fromColour,toColour,time;
     private long last;
     private double seconds;
-    private boolean failed,reported;
+    private boolean failed,reported,hidden;
 
     TownWater() throws ReflectiveOperationException, IOException {
         background=field(RetailSubmap.class,"backgroundTexture",Texture.class);
         plateObj=field(RetailSubmap.class,"backgroundObj",Obj.class);
         metrics=field(RetailSubmap.class,"envRenderMetrics_800cb710",EnvironmentRenderingMetrics24[].class);
+        effects=field(RetailSubmap.class,"submapModel_800d4bf8",Model124.class);
+        for(String line:text("old.txt").lines().toList()) {
+            int[] a=java.util.Arrays.stream(line.trim().split("\\s+")).mapToInt(TownWater::num).toArray();
+            old.computeIfAbsent(a[0],k->new ArrayList<>()).add(new Old(a[1],a[2],a[3],java.util.Arrays.copyOfRange(a,4,a.length)));
+        }
         for(String line:text("areas.txt").lines().toList()) {
             var a=line.trim().split("\\s+");
             Set<Integer> cutouts=new java.util.HashSet<>();
@@ -92,6 +106,39 @@ final class TownWater {
     }
 
     void tick() {
+        refresh();
+        if(map!=null&&hidden!=covers(cut))hide(!hidden);
+    }
+
+    /** The game's own water would run on top of the new one. Fog, light and spray in the same model stay. */
+    private void hide(boolean on) {
+        hidden=on;
+        if(!on) {
+            restore.forEach(Runnable::run);
+            restore.clear();
+            return;
+        }
+        var parts=((Model124)effects.get(map)).modelParts_00;
+        if(parts==null||parts.length!=1||!(parts[0].tmd_08.getObj() instanceof TmdMeshObj obj))return;
+        for(var o:old.getOrDefault(cut,List.of())) {
+            if(parts[0].tmd_08.n_primitive_14!=o.primitives||o.slot>=obj.meshes.length)continue;
+            Mesh mesh=obj.meshes[o.slot];
+            float[] v=mesh.vertices();
+            if(v.length!=o.vertices*VERTEX_SIZE)continue;
+            float[] before=v.clone();
+            for(int face:o.faces) {
+                int corners=((int)v[face*VERTEX_SIZE+VERTEX_SIZE-1]&QUAD_FLAG)!=0?4:3;
+                for(int i=face;i<face+corners;i++)v[i*VERTEX_SIZE]=v[i*VERTEX_SIZE+1]=v[i*VERTEX_SIZE+2]=0;
+            }
+            mesh.update();
+            restore.add(()->{
+                System.arraycopy(before,0,v,0,v.length);
+                mesh.update();
+            });
+        }
+    }
+
+    private void refresh() {
         if(area==null||failed)return;
         if(!(currentEngineState_8004dd04 instanceof SMap)) {leave();return;}
         if(!CONFIG.getConfig(WaterFXConfigs.HD_TOWN_WATER.get()))return;
@@ -155,6 +202,8 @@ final class TownWater {
         loaded.clear();
         mirror=mask=slopes=plate=null;
         map=null;
+        restore.clear(); // the scene takes its model with it
+        hidden=false;
         area=null;
         cut=-1;
         last=0;

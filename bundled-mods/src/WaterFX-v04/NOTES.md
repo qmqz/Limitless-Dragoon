@@ -19,5 +19,9 @@ With screen effects: glow, colours, smooth edges, sharpen and film look together
 ## Original backgrounds
 The public download has the original backgrounds, not the HD ones. Their plates hide flat filler colours behind the foreground pieces, which showed up as yellow and cyan edges. On plates narrower than 1000 pixels the shader now refuses those colours and foreground pieces keep their own picture. All 110 scenes were loaded with exactly the mods of the public download, on against off (`probe/allpub.py`); no stray colours were left. 44 was marked over the grass and is redrawn.
 
-## Hard-edged patches
-Pale or green patches with straight edges: 58 (under the arch), 228 (over the posts), 297 304 310 315. The straight-edged green water in 297 is also there in the plain download with no water mod, so it comes from the game's own effect. In the plain download the new water adds nothing visible to any of the six. The shards seen in 58 and 228 with the HD backgrounds are not traced.
+## The game's own water
+The game draws its own moving water over the plate as one effect model per scene, which also holds fog, light rays, glows and foam. `WaterFX.java` only takes over that water in the scenes of routes.txt, so elsewhere (and for part of 13 and 742) the old ripples showed on top of the new water. These were the hard-edged patches in 58 228 297 304 310 315.
+- `town/old.txt` lists the faces to switch off in 53 scenes: scene, primitives, slot, vertices, then the first vertex of each face. `town/old.py` writes it from the face dumps of `probe/Shots.java` (overlay mode) and the masks. Only ripple and net textures that touch the mask are listed.
+- `TownWater.java` folds those faces up while the new water is on and puts them back when the option is off. If the model does not match the listed counts it leaves it alone.
+- 698's mask now covers the whole sea and the openings in the railing. It used to stop in straight lines on open water.
+- Checked 2026-12-23: all 110 scenes with the public mods and with the full HD set, then 58 344 698 again after their last change. 107 and 108 are still black in the test. 58, 199 and 568 are darker than before, because the old water was brightening them.

@@ -1,5 +1,5 @@
-"""Build WaterFX-v04.jar: python build.py <WaterFX-v03.jar> <classpath> <javac> <plate dir with bg201/202/217/218.png> <folder written by bake.py> <out jar>
-The retail overlay data comes from v03 unchanged; only the classes, options and town maps are new."""
+"""Build WaterFX-v04.jar: python build.py <any earlier WaterFX jar> <classpath> <javac> <plate dir with bg201/202/217/218.png> <folder written by bake.py> <out jar>
+The retail overlay data comes from the earlier jar unchanged; only the classes, options and town maps are new."""
 import shutil,subprocess,sys,zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -30,9 +30,9 @@ with TemporaryDirectory() as t:
     (t/'town/areas.txt').write_text('\n'.join(rows)+'\n')
     with zipfile.ZipFile(prev) as old,zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as jar:
         for n in old.namelist():
-            if not n.endswith(('.class','.glsl','.lang')): jar.writestr(n,old.read(n))
+            if not n.endswith(('.class','.glsl','.lang')) and '/town/' not in n: jar.writestr(n,old.read(n))
         for f in (t/'cls').rglob('*.class'): jar.write(f,f.relative_to(t/'cls'))
         jar.write(HERE/'reflection.glsl','seraphim/water/reflection.glsl')
         for f in (HERE/'water_fx').rglob('*.lang'): jar.write(f,f.relative_to(HERE))
-        for f in [*(t/'town').iterdir(),HERE/'town/town.glsl']: jar.write(f,'seraphim/water/town/'+f.name)
+        for f in [*(t/'town').iterdir(),HERE/'town/town.glsl',HERE/'town/old.txt']: jar.write(f,'seraphim/water/town/'+f.name)
 print(out,Path(out).stat().st_size)

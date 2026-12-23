@@ -4,7 +4,7 @@ from pathlib import Path
 from PIL import Image
 Image.MAX_IMAGE_PIXELS=None
 F=Path(r'C:/Users/Seraphim/Desktop/legend of dragoon modding'); G=F/'Severed-Chains-Source'; M=G/'mods'
-ROUTES={int(l.split()[0]):list(map(int,l.split()[1:])) for l in zipfile.ZipFile(M/'WaterFX-v03.jar').read('seraphim/water/routes.txt').decode().splitlines()}
+ROUTES={int(l.split()[0]):list(map(int,l.split()[1:])) for l in zipfile.ZipFile(G/'bundled-mods/WaterFX-v04.jar').read('seraphim/water/routes.txt').decode().splitlines()}
 LATER={}
 for l in zipfile.ZipFile(M/'Discs2-4Scenery-v03.jar').read('later_scenery/index.txt').decode().splitlines():
     a=l.split(); LATER.setdefault(int(a[1]),G/'Discs2-4-4K'/(a[2]+'.zip'))
