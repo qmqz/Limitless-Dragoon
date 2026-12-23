@@ -16,7 +16,7 @@ public final class Version {
   /** Name shown to players */
   public static final String GAME_NAME = "Limitless Dragoon";
   /** Version shown to players. Independent of {@link #VERSION}, which is what mods declare compatibility with. */
-  public static final String GAME_VERSION = "1.0.5";
+  public static final String GAME_VERSION = "1.0.6";
 
   public static final String MAJOR = getProperty("major", "3");
   public static final String MINOR = getProperty("minor", "0");

@@ -1,6 +1,14 @@
-# Limitless Dragoon 1.0.5
+# Limitless Dragoon 1.0.6
 
-Cleaner menus, optional button prompts during additions, and changes to reduce audio stuttering.
+The HD Menus mod is now included in the download.
+
+- Menu text is smooth, with evenly shaped letters and numbers.
+- Menu backgrounds, frames, item icons and the character portraits in the main menu are in HD.
+- The frame around the save details is drawn cleanly, without gaps or stray corners.
+
+It's in the `mods` folder as `HDMenus-v09.jar`. Remove that file if you prefer the original menu look.
+
+Everything below was new in 1.0.5 and is included here too.
 
 ## Menus
 
@@ -18,8 +26,8 @@ Music and sound effects now keep more audio ready, so short hitches are less lik
 
 ## Good to know
 
-This release is for Windows x64. The ZIP includes ArenaHD v13, Transitions v02 and HD World Map Water v06. If you copy your old `mods` folder over, remove any older `WorldFX` file so only one version is there. The engine/mod API version remains 3.0.0.
+This release is for Windows x64. The ZIP includes ArenaHD v13, Transitions v02, HD World Map Water v06 and HD Menus v09. If you copy your old `mods` folder over, remove any older `WorldFX` or `HDMenus` file so only one version of each is there. The engine/mod API version remains 3.0.0.
 
 Extract `Limitless_Dragoon_Windows.zip`, place your disc images in `isos/`, and launch with `!run.bat`.
 
-[Limitless Dragoon 1.0.4 release notes](https://github.com/qmqz/Limitless-Dragoon/releases/tag/release-1.0.4)
+[Limitless Dragoon 1.0.5 release notes](https://github.com/qmqz/Limitless-Dragoon/releases/tag/release-1.0.5)
