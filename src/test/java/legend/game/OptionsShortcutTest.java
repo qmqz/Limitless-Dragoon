@@ -1,8 +1,11 @@
 package legend.game;
 
 import legend.core.GameEngine;
+import legend.core.platform.input.ButtonInputActivation;
+import legend.core.platform.input.InputActivation;
 import legend.core.platform.input.InputButton;
 import legend.core.platform.input.InputKey;
+import legend.core.platform.input.ScancodeInputActivation;
 import legend.game.inventory.WhichMenu;
 import legend.game.inventory.screens.MainMenuScreen;
 import legend.game.inventory.screens.MenuScreen;
@@ -13,6 +16,7 @@ import legend.game.submap.SMap;
 import legend.game.title.Ttle;
 import legend.game.wmap.WMap;
 import legend.lodmod.LodEngineStateTypes;
+import legend.lodmod.LodMod;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
@@ -23,7 +27,10 @@ import org.junit.jupiter.api.Timeout;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Deque;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import static legend.core.GameEngine.CONFIG;
@@ -71,6 +78,30 @@ class OptionsShortcutTest {
       }
     });
     ready.join();
+  }
+
+  /** Bindings saved before Select was a default gain it, unless the player already uses Select or has saved since */
+  @Test
+  void test0_savedControls() {
+    final var entry = CoreMod.CONTROLLER_KEYBINDS_CONFIG.get();
+    final InputActivation esc = new ScancodeInputActivation(InputKey.ESCAPE);
+    final InputActivation select = new ButtonInputActivation(InputButton.SELECT);
+
+    final byte[] escOnly = entry.serializer.apply(Map.of(LodMod.INPUT_ACTION_GENERAL_OPEN_OPTIONS, List.of(esc)));
+    assertEquals(2, savedOptions(Arrays.copyOf(escOnly, escOnly.length - 1)).size());
+    assertEquals(1, savedOptions(escOnly).size());
+
+    final byte[] selectInUse = entry.serializer.apply(Map.of(LodMod.INPUT_ACTION_GENERAL_OPEN_OPTIONS, List.of(esc), LodMod.INPUT_ACTION_GENERAL_RUN, List.of(select)));
+    assertEquals(1, savedOptions(Arrays.copyOf(selectInUse, selectInUse.length - 1)).size());
+
+    final byte[] selectInBattle = entry.serializer.apply(Map.of(LodMod.INPUT_ACTION_GENERAL_OPEN_OPTIONS, List.of(esc), LodMod.INPUT_ACTION_BTTL_CHARACTERS, List.of(select)));
+    assertEquals(2, savedOptions(Arrays.copyOf(selectInBattle, selectInBattle.length - 1)).size());
+  }
+
+  private static List<InputActivation> savedOptions(final byte[] data) {
+    return CoreMod.CONTROLLER_KEYBINDS_CONFIG.get().deserializer.apply(data).entrySet().stream()
+      .filter(e -> e.getKey().getId().equals(LodMod.INPUT_ACTION_GENERAL_OPEN_OPTIONS.getId()))
+      .findFirst().orElseThrow().getValue();
   }
 
   @Test
