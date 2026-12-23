@@ -66,7 +66,8 @@ public final class HDParty {
 
     private final VarHandle drawObject, textures, worldData;
     private final Map<RetailKey, Asset> routes = new HashMap<>();
-    private Asset dart;
+    private volatile Asset dart;
+    private boolean loaded, unsupported;
     private volatile Scene scene;
     private TmdObjTable1c worldChecked;
 
@@ -77,11 +78,9 @@ public final class HDParty {
             draw = access(TmdObjTable1c.class, "obj", Obj.class);
             tims = access(RetailSubmap.class, "pxls", List.class);
             world = access(WMap.class, "modelAndAnimData_800c66a8", WMapModelAndAnimData258.class);
-            load();
-        } catch(ReflectiveOperationException | IOException | RuntimeException ex) {
+        } catch(ReflectiveOperationException | RuntimeException ex) {
             LOG.error("HD party models are off, the original models stay", ex);
-            routes.clear();
-            dart = null;
+            unsupported = true;
         }
         drawObject = draw;
         textures = tims;
@@ -139,6 +138,24 @@ public final class HDParty {
         return new Asset(name, parts(name + ".model"), read(name + ".png"));
     }
 
+    /**
+     * The models need the player's own game files. Mods start before a new player's discs have been unpacked,
+     * so the models are loaded when a scene first asks for them.
+     */
+    private synchronized boolean ready() {
+        if(!loaded && !unsupported) {
+            loaded = true;
+            try {
+                load();
+            } catch(IOException | RuntimeException ex) {
+                LOG.error("HD party models are off, the original models stay", ex);
+                routes.clear();
+                dart = null;
+            }
+        }
+        return dart != null;
+    }
+
     private void load() throws IOException {
         dart = asset("Dart");
         if(dart.parts.length != 16) throw new IOException("Wrong part count for Dart");
@@ -163,7 +180,7 @@ public final class HDParty {
     @EventListener @SuppressWarnings("unchecked")
     public void field(SubmapObjectTextureEvent event) {
         scene = null;
-        if(dart == null || !(event.getSubmap() instanceof RetailSubmap map)) return;
+        if(!(event.getSubmap() instanceof RetailSubmap map) || !ready()) return;
         var tims = (List<Tim>)textures.get(map);
         var actors = new IdentityHashMap<TmdObjTable1c, Target>();
         var unsafe = Collections.newSetFromMap(new IdentityHashMap<TmdObjTable1c, Boolean>());
@@ -197,14 +214,15 @@ public final class HDParty {
     }
 
     @EventListener public void render(RenderEvent event) {
-        if(dart == null) return;
         if(currentEngineState_8004dd04 instanceof SMap map) {
+            if(!ready()) return;
             enabled = HDPartyConfigs.hdParty();
             worldChecked = null;
             var active = scene;
             if(active != null && map.submap == active.map)
                 for(var target : active.byFirstPart.values()) attach(target);
         } else if(currentEngineState_8004dd04 instanceof WMap world) {
+            if(!ready()) return;
             enabled = HDPartyConfigs.hdParty();
             scene = null;
             world(world);
