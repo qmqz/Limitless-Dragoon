@@ -1,6 +1,6 @@
 # WaterFX v04: HD reflective water
 
-Status: PAUSED by Remi to save quota (2026-12-22). Look approved by Remi on Fletz; rollout to every water scene is built (110 scenes) but only partly checked. Not merged, not published, not in Remi's game.
+Status: PAUSED by Remi (2026-12-22): 1.0.7 ships without this water, it waits for the next version. Look approved by Remi on Fletz; rollout to every water scene is built (110 scenes) but only partly checked. Not merged, not published, not in Remi's game.
 
 - `town/marks.txt` holds the hand marks, `town/bake.py` bakes masks and mirrors, `town/town.glsl` draws them, `build.py` packs the jar from WaterFX-v03.jar.
 - `town/probe` holds private test scripts. Their paths point at a temporary folder and need adjusting. Never ship them. Capture ticks 68 (water on) and 88 (off). Scenes that leave at once (53, 87) are held in place by Shots.java. Third number of a stop scrolls the view: negative shows the lower part.
@@ -36,3 +36,10 @@ Not checked: 286 671 381 (still fading in, capture around tick 200), 661 and 309
 Only the lower part was viewed: 304 305 330 331 333 334 336 382 673 710.
 Also present with the new water off: hard-edged green areas in 297, similar patches in 304 and 310, faint rectangles in 315. Probably the game's own water overlay, not confirmed.
 Good on/off pairs to show Remi: 329, 330, 332.
+
+## Findings from the last session, nothing changed yet
+- 94 cause: the shader paints the plate's water over a foreground cutout wherever the mask reaches it, and the plate has water behind the balcony. Fix: keep the mask off the balcony cutout. `town/probe/hid.py` lists how much of each mask lies under a cutout that differs from the plate: 94 99%, 710 53%, 242 50%, 764 49%, 779 30%, 563 3%, the rest under 1%. Do not cut those areas out blindly: 242 looks right in the game and 94 also draws its real water through a cutout. Look at 710, 764 and 779 for the same fault.
+- 334 confirmed on close crops: cream patches near the left bank and a brown one at bottom right are mirrored stone floor. Mark the stone with `~`.
+- 673: the view at scroll 0 shows only sky and the tree, so no water is in it. The -120 capture (b/out/fulltogglez0) was not looked at.
+- The helper's captures came from an older Shots.java that could leave the water off when the next scene loaded, which can make "no effect" results false (seen on 94). The version in town/probe is fixed.
+- Plan for resuming: fix 94, 45, 304, 334, 308, rebuild, then split the unchecked scenes between about three helpers, one game each.
