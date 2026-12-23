@@ -39,7 +39,8 @@ public final class Sequencer extends AudioSource {
   private static final Logger LOGGER = LogManager.getFormatterLogger(Sequencer.class);
   private static final Marker SEQUENCER_MARKER = MarkerManager.getMarker("SEQUENCER");
 
-  private static final int BUFFER_COUNT = 5;
+  /** 8 buffers of 1/60s, i.e. 133ms */
+  private static final int BUFFER_COUNT = 8;
   private static final int MAX_ZERO_DELTA_COMMANDS_PER_TICK = 1024;
   private static final float SOFT_CLIP_THRESHOLD = 0.9f;
   // TODO switch between mono and stereo
@@ -112,6 +113,11 @@ public final class Sequencer extends AudioSource {
     if(!this.useFloat32) {
       LOGGER.info(SEQUENCER_MARKER, "AL_EXT_FLOAT32 not supported; falling back to AL_FORMAT_STEREO16");
     }
+  }
+
+  @Override
+  protected String getUnderrunName() {
+    return "music";
   }
 
   public void setPlayerVolume(final float volume) {

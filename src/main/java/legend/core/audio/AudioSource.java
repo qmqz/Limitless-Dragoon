@@ -1,5 +1,7 @@
 package legend.core.audio;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
@@ -7,8 +9,10 @@ import java.nio.IntBuffer;
 import java.util.Arrays;
 
 import static org.lwjgl.openal.AL10.AL_BUFFERS_PROCESSED;
+import static org.lwjgl.openal.AL10.AL_BUFFERS_QUEUED;
 import static org.lwjgl.openal.AL10.AL_PLAYING;
 import static org.lwjgl.openal.AL10.AL_SOURCE_STATE;
+import static org.lwjgl.openal.AL10.AL_STOPPED;
 import static org.lwjgl.openal.AL10.alBufferData;
 import static org.lwjgl.openal.AL10.alDeleteBuffers;
 import static org.lwjgl.openal.AL10.alDeleteSources;
@@ -18,12 +22,16 @@ import static org.lwjgl.openal.AL10.alGetSourcef;
 import static org.lwjgl.openal.AL10.alGetSourcei;
 import static org.lwjgl.openal.AL10.alSourcePlay;
 import static org.lwjgl.openal.AL10.alSourceQueueBuffers;
+import static org.lwjgl.openal.AL10.alSourceRewind;
 import static org.lwjgl.openal.AL10.alSourceStop;
 import static org.lwjgl.openal.AL10.alSourceUnqueueBuffers;
 import static org.lwjgl.openal.AL11.AL_SEC_OFFSET;
 import static org.lwjgl.system.MemoryUtil.memFree;
 
 public abstract class AudioSource {
+  private static final Logger LOGGER = LogManager.getFormatterLogger(AudioSource.class);
+  private static final long UNDERRUN_LOG_INTERVAL = 10_000_000_000L;
+
   private final int[] buffers;
   private final int[] freeBuffers;
   private int bufferIndex;
@@ -34,6 +42,9 @@ public abstract class AudioSource {
   private IntBuffer tmp;
 
   private float playTime;
+
+  private int underruns;
+  private long lastUnderrunLog = System.nanoTime() - UNDERRUN_LOG_INTERVAL;
 
   public AudioSource(final int bufferCount) {
     this.buffers = new int[bufferCount];
@@ -102,6 +113,46 @@ public abstract class AudioSource {
     return this.bufferIndex >= 0;
   }
 
+  /** True if {@link #tick()} generates audio, i.e. the audio thread should keep ticking this source until its buffers are full */
+  protected boolean generatesAudio() {
+    return true;
+  }
+
+  /** How many buffers have to be queued before playback (re)starts. More buffers absorb longer hitches, but add latency. */
+  protected int getPrebufferCount() {
+    return 1;
+  }
+
+  /** Name to use when logging dropouts, or null if it's normal for this source to run out of audio */
+  protected String getUnderrunName() {
+    return null;
+  }
+
+  /**
+   * Everything queued on a stopped source has already been played. It has to be removed before queueing anything new,
+   * otherwise restarting the source would replay it.
+   */
+  private void reclaimStoppedBuffers() {
+    alGetSourcei(this.sourceId, AL_SOURCE_STATE, this.tmp);
+    if(this.tmp.get(0) != AL_STOPPED) {
+      return;
+    }
+
+    this.handleProcessedBuffers();
+    alSourceRewind(this.sourceId);
+
+    if(this.active && this.getUnderrunName() != null) {
+      this.underruns++;
+
+      final long time = System.nanoTime();
+      if(time - this.lastUnderrunLog >= UNDERRUN_LOG_INTERVAL) {
+        LOGGER.warn("Audio dropout: %s ran out of audio %d time(s) since the last report", this.getUnderrunName(), this.underruns);
+        this.lastUnderrunLog = time;
+        this.underruns = 0;
+      }
+    }
+  }
+
   protected void handleProcessedBuffers() {
     if(this.isInitialized() && this.bufferIndex < this.buffers.length - 1) {
       alGetSourcei(this.sourceId, AL_BUFFERS_PROCESSED, this.tmp);
@@ -128,6 +179,10 @@ public abstract class AudioSource {
 
   protected void bufferOutput(final int format, final ByteBuffer buffer, final int sampleRate) {
     synchronized(this) {
+      if(this.isInitialized()) {
+        this.reclaimStoppedBuffers();
+      }
+
       if(this.isInitialized() && this.bufferIndex >= 0) {
         final int bufferId = this.freeBuffers[this.bufferIndex--];
         alBufferData(bufferId, format, buffer, sampleRate);
@@ -138,6 +193,10 @@ public abstract class AudioSource {
 
   protected void bufferOutput(final int format, final short[] buffer, final int sampleRate) {
     synchronized(this) {
+      if(this.isInitialized()) {
+        this.reclaimStoppedBuffers();
+      }
+
       if(this.isInitialized() && this.bufferIndex >= 0) {
         final int bufferId = this.freeBuffers[this.bufferIndex--];
         alBufferData(bufferId, format, buffer, sampleRate);
@@ -148,6 +207,10 @@ public abstract class AudioSource {
 
   protected void bufferOutput(final int format, final float[] buffer, final int sampleRate) {
     synchronized(this) {
+      if(this.isInitialized()) {
+        this.reclaimStoppedBuffers();
+      }
+
       if(this.isInitialized() && this.bufferIndex >= 0) {
         final int bufferId = this.freeBuffers[this.bufferIndex--];
         alBufferData(bufferId, format, buffer, sampleRate);
@@ -159,6 +222,13 @@ public abstract class AudioSource {
   protected void play() {
     alGetSourcei(this.sourceId, AL_SOURCE_STATE, this.tmp);
     if(this.tmp.get(0) != AL_PLAYING) {
+      if(this.getPrebufferCount() > 1) {
+        alGetSourcei(this.sourceId, AL_BUFFERS_QUEUED, this.tmp);
+        if(this.tmp.get(0) < this.getPrebufferCount()) {
+          return;
+        }
+      }
+
       alSourcePlay(this.sourceId);
     }
   }

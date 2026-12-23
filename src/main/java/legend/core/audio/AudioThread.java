@@ -44,7 +44,9 @@ public final class AudioThread implements Runnable {
   private static final Logger LOGGER = LogManager.getFormatterLogger(AudioThread.class);
   private static final Marker AUDIO_THREAD_MARKER = MarkerManager.getMarker("AUDIO_THREAD");
 
-  private final int nanosPerTick;
+  /** How long to rest when every source is full. Kept well below the length of a single buffer. */
+  private static final int IDLE_SLEEP_MS = 2;
+
   private long audioContext;
   private volatile long audioDevice;
   private final boolean stereo;
@@ -84,7 +86,6 @@ public final class AudioThread implements Runnable {
   }
 
   public AudioThread(final boolean stereo, final int voiceCount, final InterpolationPrecision bitDepth, final PitchResolution pitchResolution, final EffectsOverTimeGranularity granularity) {
-    this.nanosPerTick = 1_000_000_000 / 120;
     this.stereo = stereo;
     this.voiceCount = voiceCount;
     this.interpolationPrecision = bitDepth;
@@ -319,9 +320,7 @@ public final class AudioThread implements Runnable {
     }
 
     while(this.running) {
-      final long time = System.nanoTime();
-
-      boolean canBuffer = false;
+      boolean moreToBuffer = false;
 
       synchronized(this) {
         while(this.paused && !this.deviceChanged && this.running) {
@@ -373,7 +372,7 @@ public final class AudioThread implements Runnable {
 
           synchronized(source) {
             final boolean sourceCanBuffer = source.canBuffer();
-            canBuffer = canBuffer || sourceCanBuffer;
+            moreToBuffer = moreToBuffer || sourceCanBuffer && source.generatesAudio();
 
             if(sourceCanBuffer) {
               source.tick();
@@ -384,10 +383,8 @@ public final class AudioThread implements Runnable {
         }
       }
 
-      if(!canBuffer) {
-        final long interval = System.nanoTime() - time;
-        final int toSleep = (int)(Math.max(0, this.nanosPerTick - interval) / 1_000_000);
-        DebugHelper.sleep(toSleep);
+      if(!moreToBuffer) {
+        DebugHelper.sleep(IDLE_SLEEP_MS);
       }
     }
 

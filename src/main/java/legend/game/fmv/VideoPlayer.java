@@ -807,6 +807,12 @@ public final class VideoPlayer {
       this.queuedSampleCounts = new int[bufferCount];
     }
 
+    /** Audio is pushed in by the video decoder */
+    @Override
+    protected boolean generatesAudio() {
+      return false;
+    }
+
     @Override
     protected boolean isInitialized() {
       return this.sourceId != 0;

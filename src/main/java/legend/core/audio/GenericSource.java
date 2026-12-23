@@ -5,11 +5,36 @@ import java.nio.ByteBuffer;
 public class GenericSource extends AudioSource {
   private final int format;
   private final int sampleRate;
+  private final int prebufferCount;
+  private final String underrunName;
 
   public GenericSource(final int format, final int sampleRate) {
+    this(format, sampleRate, 1, null);
+  }
+
+  /** For continuous streams: waits for prebufferCount buffers before (re)starting, and logs dropouts under the given name */
+  public GenericSource(final int format, final int sampleRate, final int prebufferCount, final String underrunName) {
     super(16);
     this.format = format;
     this.sampleRate = sampleRate;
+    this.prebufferCount = prebufferCount;
+    this.underrunName = underrunName;
+  }
+
+  /** Audio is pushed in by another thread */
+  @Override
+  protected boolean generatesAudio() {
+    return false;
+  }
+
+  @Override
+  protected int getPrebufferCount() {
+    return this.prebufferCount;
+  }
+
+  @Override
+  protected String getUnderrunName() {
+    return this.underrunName;
   }
 
   @Override

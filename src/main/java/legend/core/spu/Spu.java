@@ -22,6 +22,9 @@ public class Spu {
   private static final int SOUND_TPS = 60;
   private static final int SAMPLES_PER_TICK = BASE_SAMPLE_RATE / SOUND_TPS;
 
+  /** 50ms cushion so that short hitches (e.g. garbage collection) don't make sound effects crackle */
+  private static final int PREBUFFER_COUNT = 3;
+
   private GenericSource source;
 
   private final short[] spuOutput = new short[SAMPLES_PER_TICK * 2];
@@ -70,7 +73,7 @@ public class Spu {
 
   public void init() {
     synchronized(this) {
-      this.source = AUDIO_THREAD.addSource(new GenericSource(AL_FORMAT_STEREO16, BASE_SAMPLE_RATE));
+      this.source = AUDIO_THREAD.addSource(new GenericSource(AL_FORMAT_STEREO16, BASE_SAMPLE_RATE, PREBUFFER_COUNT, "sound effects"));
       this.playerVolume = CONFIG.getConfig(CoreMod.SFX_VOLUME_CONFIG.get()) * CONFIG.getConfig(CoreMod.MASTER_VOLUME_CONFIG.get());
     }
   }

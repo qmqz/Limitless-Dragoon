@@ -1538,12 +1538,15 @@ public final class Audio {
   }
   private static final int SOUND_TPS = 60;
   private static final int NANOS_PER_TICK = 1_000_000_000 / SOUND_TPS;
+  /** Hitches up to this long are caught up on, so that sound effects keep their buffered cushion */
+  private static final int MAX_CATCH_UP_TICKS = 8;
   private static boolean soundRunning;
 
   public static void startSound() {
     soundRunning = true;
     final Thread sfx = new Thread(Audio::soundLoop);
     sfx.setName("SFX");
+    sfx.setPriority(Thread.MAX_PRIORITY);
     sfx.start();
   }
 
@@ -1566,7 +1569,7 @@ public final class Audio {
       long interval = System.nanoTime() - time;
 
       // Failsafe if we run too far behind (also applies to pausing in IDE)
-      if(interval >= NANOS_PER_TICK * 3) {
+      if(interval >= NANOS_PER_TICK * MAX_CATCH_UP_TICKS) {
         LOGGER.debug("Sequencer running behind, skipping ticks to catch up");
         interval = NANOS_PER_TICK;
         time = System.nanoTime() - interval;

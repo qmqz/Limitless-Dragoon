@@ -143,6 +143,7 @@ public final class GameEngine {
     hardwareThread.setName("Hardware");
     openalThread = new Thread(AUDIO_THREAD);
     openalThread.setName("OPEN_AL");
+    openalThread.setPriority(Thread.MAX_PRIORITY);
   }
 
   private static final Object INIT_LOCK = new Object();
