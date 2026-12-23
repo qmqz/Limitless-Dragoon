@@ -13,9 +13,11 @@ import java.util.stream.IntStream;
 import java.util.zip.GZIPOutputStream;
 
 /**
- * Draws the letters and labels of the HD menus for legend.game.android.Awt.
+ * Draws the letters and labels of the HD menus for legend.game.android.Awt, and for Letters on computers without the fonts.
  * Run on Windows, which has both fonts, and commit the result:
- * java android/tools/MenuLettering.java android/src/hdpack/resources/seraphim/hdmenus/lettering.mask
+ * java android/tools/MenuLettering.java bundled-mods/src/HDMenus/lettering.mask
+ * Then add it to HDMenus-v09.jar as seraphim/hdmenus/lettering.mask with tools/hdpack/rebuild_jar.py.
+ * Android takes it from that jar
  */
 public final class MenuLettering {
   /** Half again as large as TypeFace and Lettering draw them */

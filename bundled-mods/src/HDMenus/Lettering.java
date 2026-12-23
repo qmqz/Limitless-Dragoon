@@ -89,6 +89,8 @@ final class Lettering extends Font {
     // These labels are baked into the PSX menu TIM as tiny serif stamps.
     // Only exact known UVs are typeset. Other stamps retain original artwork.
     private static final java.awt.Font SERIF=new java.awt.Font("Times New Roman",java.awt.Font.PLAIN,120);
+    /** null if the computer has the font */
+    private static final Letters DRAWN=Letters.unless(SERIF,"Times New Roman");
     static BufferedImage print(int u,int v,int w,int h,int ink) {
         if(v<120 || v>184 || h<8)return null;
         String s=switch(v){
@@ -138,11 +140,18 @@ final class Lettering extends Font {
                 case "Total","Dragoon"->1.5;default->0;
             };
             double height=text.equals(":")?5.2:s.contains("\n")?7.05:7.55;
-            draw(g,text,x,8*line+(8-height)/2,width,height,header);
+            if(DRAWN!=null)stamp(image,text,x,8*line+(8-height)/2,width,height,header,scale,ink);
+            else draw(g,text,x,8*line+(8-height)/2,width,height,header);
             line++;
         }
         g.dispose();
         return image;
+    }
+    /** The same as draw, from the pictures of the letters */
+    private static void stamp(BufferedImage image,String text,double x,double y,double w,double h,boolean header,int scale,int ink) {
+        var letter=DRAWN.get(text);
+        double sx=w/letter.wide(),sy=header?7.35/79:h/letter.high();
+        Letters.draw(image,letter,(x-letter.left()*sx)*scale,(header?7.68:y-letter.top()*sy)*scale,sx*scale,sy*scale,ink);
     }
     private static void draw(Graphics2D g,String text,double x,double y,double w,double h,boolean header) {
         var shape=SERIF.createGlyphVector(g.getFontRenderContext(),text).getOutline();
