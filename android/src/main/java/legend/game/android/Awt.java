@@ -305,14 +305,19 @@ public final class Awt {
     public static final int PLAIN = 0;
     private static final Map<String, Map<String, GlyphVector>> FACES = new HashMap<>();
 
+    private final String name;
     private final Map<String, GlyphVector> glyphs;
 
     public Font(final String name, final int style, final int size) {
       if(FACES.isEmpty()) {
         load();
       }
+      this.name = name;
       this.glyphs = FACES.get(name);
     }
+
+    /** Every font asked for is in the mask */
+    public String getFamily() { return this.name; }
 
     private static void load() {
       try(final DataInputStream in = new DataInputStream(new GZIPInputStream(Font.class.getResourceAsStream("/seraphim/hdmenus/lettering.mask")))) {

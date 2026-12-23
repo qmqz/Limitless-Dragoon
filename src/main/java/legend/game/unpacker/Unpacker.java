@@ -59,7 +59,6 @@ public final class Unpacker {
   private static final int VERSION = 5;
 
   public static Path ROOT = Path.of(".", "files");
-  public static Path REPLACEMENTS = Path.of(".", "patches", "replacements");
 
   private static final FileData EMPTY_DIRECTORY_SENTINEL = new FileData(new byte[0]);
 
@@ -909,25 +908,34 @@ public final class Unpacker {
   }
 
   /**
-   * Man in the Bale library with face/chest swapped
+   * Man in the Bale library with face/chest swapped. Disc 4 has the correct texture.
    */
   private static void drgn21_260_textures_4_chesterTextureReplacementPatcher(final PathNode root, final Transformations transformations, final Set<String> flags) {
-    final PathNode sect = root.children.get("SECT");
+    final PathNode correct = findNode(root, "SECT", "DRGN24.BIN", "875", "textures", "2");
 
-    if(sect != null) {
-      final PathNode drgn21 = sect.children.get("DRGN21.BIN");
-      final PathNode drgn22 = sect.children.get("DRGN22.BIN");
-
-      if(drgn21 != null) {
-        transformations.replaceWithFile(drgn21.children.get("260").children.get("textures").children.get("4"), REPLACEMENTS.resolve("chester.tim"));
-      }
-
-      if(drgn22 != null) {
-        transformations.replaceWithFile(drgn22.children.get("260").children.get("textures").children.get("4"), REPLACEMENTS.resolve("chester.tim"));
-      }
-
-
+    if(correct == null || correct.data == null) {
+      LOGGER.warn("Chester's correct texture was not found on disc 4");
+      return;
     }
+
+    for(final String archive : new String[] {"DRGN21.BIN", "DRGN22.BIN"}) {
+      final PathNode texture = findNode(root, "SECT", archive, "260", "textures", "4");
+
+      if(texture != null) {
+        transformations.replaceNode(texture, correct.data);
+      }
+    }
+  }
+
+  private static PathNode findNode(final PathNode root, final String... path) {
+    PathNode node = root;
+    for(final String segment : path) {
+      node = node.children.get(segment);
+      if(node == null) {
+        return null;
+      }
+    }
+    return node;
   }
 
   /**

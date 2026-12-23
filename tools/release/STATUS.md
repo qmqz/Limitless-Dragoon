@@ -1,12 +1,9 @@
-# Linux, Steam Deck and macOS builds: status on 2026-12-23
+# Building and testing the PC downloads
 
-Nothing is pushed or published.
+`release.yml` builds Windows, Linux, Steam Deck and both macOS downloads on GitHub and publishes only when all five succeeded. A `release-*` tag publishes. A manual run only builds, unless `publish` is ticked.
 
-- **Linux:** played in Debian under WSL (Mesa d3d12): first launch, title, menus, three water scenes and a fight. Not tried on native AMD, Intel or NVIDIA drivers, with sound or with a controller.
-- **Steam Deck:** started on Debian with a stand-in for `konsole`, up to the intro. Never run on a Deck.
-- **macOS:** never run. See `MACOS.md` for what was checked and what needs a Mac.
-- `release.yml` has not run on GitHub yet. It builds all five downloads and publishes only for a tag or when `publish` is ticked.
+To build one here, on Linux or in WSL with JDK 25, zip and unzip:
 
-Left for 2.0: merge the Android branch and the doubled character fix, build again with `package.sh`, update the release notes and version, and check that `release.yml` fits the Android download. `LEGACY_MODS` can point at the main checkout's `mods` folder.
+    ARENA_HD=/path/to/ArenaHD-v14.jar bash tools/release/package.sh linux
 
-**Blocker for the final downloads:** ArenaHD-v13.jar holds original game textures (found by the Android work). It is fine for local tests, but must not ship. When the cleaned mod is ready, update `legacy-mods.sha256` and the "Fetch the large bundled mods" step in `release.yml`, which still takes v13 from release 1.0, then check the other bundled mods for original game files too.
+`package.sh` checks the contents and refuses unexpected mods, disc images and other game files. Nobody has played on a real Steam Deck or Mac yet. See `MACOS.md` for what was checked and what needs a Mac.

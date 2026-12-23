@@ -13,16 +13,6 @@ Limitless Dragoon now runs on Android phones. It uses the disc files you make fr
 
 **The Android version has only been tested on one phone, a Pixel 11 Pro XL.** We don't know yet how well it runs on other phones. Not every part of the game has been checked on that phone either. If something goes wrong, please report it with the name of your phone and where you were in the game.
 
-## Now for Linux, Steam Deck and Mac too
-
-There is a download for each. The [README](https://github.com/qmqz/Limitless-Dragoon#playing-a-downloaded-release) explains how to start them.
-
-- **Linux** has been tested in a Linux system running on a Windows PC, not on a separate Linux computer.
-- **Steam Deck** has not been tested on a real Deck.
-- **Mac** has never been started on a real Mac. Please treat it as experimental.
-
-If you try one of these, please tell us how it went, even if everything worked.
-
 ## Also fixed on PC
 
 - The game's old water no longer shows on top of the HD water in towns, dungeons and story scenes.
@@ -40,9 +30,9 @@ The built-in updater doesn't change your `mods` folder. After updating:
 1. In your `mods` folder, delete `ArenaHD-v13.jar`, `HDParty-v01.jar`, `HDMenus-v09.jar` and `WaterFX-v04.jar`.
 2. Copy `ArenaHD-v14.jar`, `HDParty-v02.jar`, `HDMenus-v09.jar` and `WaterFX-v05.jar` there from the `mods` folder of the 2.0 ZIP. HD Menus is fixed too, but kept its file name.
 
-The PC downloads include ArenaHD v14, Transitions v02, HD World Map Water v06, HD Menus v09, HD Party v02 and HD Water v05. Don't use HD Party together with `PartyField` or `OriginalDart`. The engine/mod API version remains 3.0.0.
+The Windows ZIP includes ArenaHD v14, Transitions v02, HD World Map Water v06, HD Menus v09, HD Party v02 and HD Water v05. Don't use HD Party together with `PartyField` or `OriginalDart`. The engine/mod API version remains 3.0.0.
 
-For a new install on Windows, extract `Limitless_Dragoon_Windows.zip`, place your disc images in `isos/`, and launch with `!run.bat`.
+For a new install, extract `Limitless_Dragoon_Windows.zip`, place your disc images in `isos/`, and launch with `!run.bat`.
 
 ## Credits
 
