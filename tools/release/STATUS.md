@@ -15,3 +15,5 @@ Left:
 5. Merge the final 2.0 code (Android branch and doubled character fix) and build again. Check that `release.yml` still fits the Android download.
 
 `LEGACY_MODS` can point at the main checkout's `mods` folder; both jars there match the checksums.
+
+**Blocker for the final downloads:** ArenaHD-v13.jar holds original game textures (found by the Android work). It is fine for local tests, but must not ship. When the cleaned mod is ready, update `legacy-mods.sha256` and the "Fetch the large bundled mods" step in `release.yml`, which still takes v13 from release 1.0, then check the other bundled mods for original game files too.
