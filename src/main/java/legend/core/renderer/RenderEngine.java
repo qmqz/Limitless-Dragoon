@@ -619,6 +619,15 @@ public class RenderEngine {
     this.crtExclusionBoundsProvider = provider;
   }
 
+  /** Booting mods clears the event bus. Without this, changed settings (CRT, widescreen, resolution, ...) are ignored from then on. */
+  public void onModsBooted() {
+    // The first boot happens before init, which does the initial registration
+    if(this.api != null) {
+      EVENTS.register(this);
+      this.configCacheValid = false;
+    }
+  }
+
   @EventListener
   public void onConfigUpdated(final ConfigUpdatedEvent event) {
     this.configCacheValid = false;
