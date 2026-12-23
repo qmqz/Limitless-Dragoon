@@ -1,0 +1,3 @@
+party_field.name=HD Party
+party_field.config.hd_party.label=HD party models
+party_field.config.hd_party.help=Shows your party with their detailed battle models in towns, story scenes and on the world map.\nTurn it off to see the original models.
