@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (must start with release- for auto-updater)'
         required: true
-        default: 'release-1.0.7'
+        default: 'release-1.0.8'
 
 permissions:
   contents: write
@@ -47,7 +47,7 @@ jobs:
           ./gradlew test -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
 
       - name: Carry forward the bundled mods from 1.0
-        if: steps.meta.outputs.tag == 'release-1.0' || steps.meta.outputs.tag == 'release-1.0.1' || steps.meta.outputs.tag == 'release-1.0.2' || steps.meta.outputs.tag == 'release-1.0.3' || steps.meta.outputs.tag == 'release-1.0.4' || steps.meta.outputs.tag == 'release-1.0.5' || steps.meta.outputs.tag == 'release-1.0.6' || steps.meta.outputs.tag == 'release-1.0.7'
+        if: steps.meta.outputs.tag == 'release-1.0' || steps.meta.outputs.tag == 'release-1.0.1' || steps.meta.outputs.tag == 'release-1.0.2' || steps.meta.outputs.tag == 'release-1.0.3' || steps.meta.outputs.tag == 'release-1.0.4' || steps.meta.outputs.tag == 'release-1.0.5' || steps.meta.outputs.tag == 'release-1.0.6' || steps.meta.outputs.tag == 'release-1.0.7' || steps.meta.outputs.tag == 'release-1.0.8'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -63,7 +63,7 @@ jobs:
           ./gradlew build -x test -Pos=windows -Parch=x86_64 -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
           mkdir -p build/libs/isos build/libs/mods build/dist
           if [ -d "$RUNNER_TEMP/bundled-mods" ]; then cp "$RUNNER_TEMP"/bundled-mods/*.jar build/libs/mods/; fi
-          cp bundled-mods/WorldFX-v06.jar bundled-mods/HDMenus-v09.jar bundled-mods/HDParty-v01.jar build/libs/mods/
+          cp bundled-mods/WorldFX-v06.jar bundled-mods/HDMenus-v09.jar bundled-mods/HDParty-v01.jar bundled-mods/WaterFX-v04.jar build/libs/mods/
           test -s build/libs/gradle/wrapper/gradle-wrapper.jar && test -s build/libs/build.gradle
           echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
           echo "Place your mods in this folder" > build/libs/mods/help.txt

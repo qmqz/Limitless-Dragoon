@@ -1,6 +1,6 @@
 # WaterFX v04: HD reflective water
 
-Status (2026-12-22): built for 110 scenes on top of 1.0.7, checked in the running game, waiting for Remi's review. Meant for the version after 1.0.7. Not merged, not published, not in Remi's game.
+Status (2026-12-22): built for 110 scenes, bundled with 1.0.8 as `bundled-mods/WaterFX-v04.jar`.
 
 - `town/marks.txt` holds the hand marks, `town/bake.py` bakes masks and mirrors, `town/town.glsl` draws them, `build.py` packs the jar from WaterFX-v03.jar.
 - `town/probe` holds private test scripts. Their paths point at a temporary folder and need adjusting. Never ship them. Shots.java shows the water on at the first tick and off at the second. `where.py` turns screen positions into plate positions for the marks.
@@ -13,9 +13,11 @@ Rebuilt but not looked at again up close: 154 199 305 361 365 672, and 286 and 6
 With screen effects: glow, colours, smooth edges, sharpen and film look together, and PlayStation look alone, on 88 202 242 (and 673 for the first four). The water stays in place.
 
 ## Not checked
-- 163 and 166 reuse the marks of other scenes and were not looked at themselves.
 - 107 and 108: always black in the test, water never seen. 336, 366 and 567 were partly behind dialog, 140's lower basin was out of view, 30 has almost no water in view.
 - Weaker graphics cards, long play sessions, motion beyond Fletz and Donau.
 
-## Already in 1.0.7, not from this work
-Hard-edged pale shards of moving water: 58 (under the arch), 228 (over the posts), 297 304 310 315 (green or pale patches). Seen with the old water mod in 58, 228 and 297. Cause not traced.
+## Original backgrounds
+The public download has the original backgrounds, not the HD ones. Their plates hide flat filler colours behind the foreground pieces, which showed up as yellow and cyan edges. On plates narrower than 1000 pixels the shader now refuses those colours and foreground pieces keep their own picture. All 110 scenes were loaded with exactly the mods of the public download, on against off (`probe/allpub.py`); no stray colours were left. 44 was marked over the grass and is redrawn.
+
+## Hard-edged patches
+Pale or green patches with straight edges: 58 (under the arch), 228 (over the posts), 297 304 310 315. The straight-edged green water in 297 is also there in the plain download with no water mod, so it comes from the game's own effect. In the plain download the new water adds nothing visible to any of the six. The shards seen in 58 and 228 with the HD backgrounds are not traced.
