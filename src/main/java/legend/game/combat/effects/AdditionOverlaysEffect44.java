@@ -34,6 +34,7 @@ import static legend.game.Graphics.centreScreenY_1f8003de;
 import static legend.game.Scus94491BpeSegment.battlePreloadedEntities_1f8003f4;
 import static legend.game.Text.renderText;
 import static legend.game.Text.textZ_800bdf00;
+import static legend.game.combat.SEffe.additionHitAutoCountered;
 import static legend.game.combat.SEffe.additionHitCompletionState_8011a014;
 import static legend.game.combat.SEffe.additionOverlayActive_80119f41;
 import static legend.game.combat.SEffe.renderButtonPressHudElement1;
@@ -234,6 +235,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
     this.hitCompletionState = new byte[hitCount + 1];
     // Mirror onto legacy static array so SEffe.scriptGetHitCompletionState continues to work until SEffe is refactored
     additionHitCompletionState_8011a014 = this.hitCompletionState;
+    additionHitAutoCountered = new boolean[hitCount + 1];
     int overlayDisplayDelay = this.getHitProperty(s5.typeBentSlot_276, 0, 15, autoCompleteType) & 0xff;
     this.unused_36 = overlayDisplayDelay;
 
@@ -790,6 +792,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
             if(this.currentFrame_34 >= hitOverlay.frameSuccessLowerBound_10 && this.currentFrame_34 <= hitOverlay.frameSuccessUpperBound_12) {
               this.hitCompletionState[hitNum] = 1;
               hitOverlay.hitSuccessful_01 = true;
+              additionHitAutoCountered[hitNum] = autoAdditionPreset == AutoAdditionPreset.AUTO_ALL_AND_COUNTERS;
               this.recordTimingFeedback(this.currentFrame_34, hitOverlay, false);
 
               //LAB_8010771c

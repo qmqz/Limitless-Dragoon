@@ -61,6 +61,7 @@ public class GameOver extends EngineState<GameOver> {
   private int loadingStage;
   private int selectedOption;
   private boolean retryRequested;
+  private boolean submapReset;
 
   private Obj background;
   private UiBox promptBox;
@@ -162,7 +163,12 @@ public class GameOver extends EngineState<GameOver> {
     switch(this.loadingStage) {
       case 0 -> {
         if(Loader.getLoadingFileCount() == 0) {
-          resetSubmapToNewGame();
+          // Resetting unloads all items, monsters, etc., which a retry still needs
+          if(!canRetry()) {
+            resetSubmapToNewGame();
+            this.submapReset = true;
+          }
+
           resizeDisplay(640, 240);
           this.loadingStage = 1;
         }
@@ -232,6 +238,11 @@ public class GameOver extends EngineState<GameOver> {
 
         if(this.retryRequested && Battle.retryBattle()) {
           return;
+        }
+
+        if(!this.submapReset) {
+          resetSubmapToNewGame();
+          this.submapReset = true;
         }
 
         engineStateOnceLoaded_8004dd24 = CoreEngineStateTypes.TITLE.get();

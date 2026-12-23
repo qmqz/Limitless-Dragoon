@@ -21,6 +21,7 @@ import legend.core.renderer.QueuedModelStandard;
 import legend.core.renderer.Translucency;
 import legend.core.tags.Tag;
 import legend.game.EngineState;
+import legend.game.EngineStateType;
 import legend.game.Scus94491BpeSegment;
 import legend.game.additions.Addition;
 import legend.game.characters.CharacterAdditionInfo;
@@ -747,6 +748,8 @@ public class Battle extends EngineState<Battle> {
   private static volatile int combatTurboMultiplier = clampCombatTurbo(Integer.getInteger("sc.combatTurbo", 1));
   private static volatile boolean showStatusMissText = Boolean.getBoolean("sc.showStatusMiss");
   private static volatile BattleRetrySnapshot retrySnapshot;
+  /** Where the battle was started from. A retried battle is entered from the game over screen, but has to return here. */
+  private static EngineStateType<?> battleStartedFrom;
 
   public static final class BattleRetrySnapshot {
     public final Encounter encounter;
@@ -2169,6 +2172,10 @@ public class Battle extends EngineState<Battle> {
     LOGGER.info(BATTLE, "Battle starting");
 
     this.battleCancelled = false;
+    if(previousEngineState_8004dd28 != LodEngineStateTypes.GAME_OVER.get()) {
+      battleStartedFrom = previousEngineState_8004dd28;
+    }
+
     if(encounter != null && gameState_800babc8 != null) {
       retrySnapshot = captureRetrySnapshot(gameState_800babc8, encounter, encounterId_800bb0f8, battleStage_800bb0f4, submapCut_80052c30, submapScene_80052c34);
     }
@@ -2770,7 +2777,7 @@ public class Battle extends EngineState<Battle> {
       this.FUN_800c8748();
 
       //LAB_800c8558
-      postBattleEngineState_800bc91c = previousEngineState_8004dd28;
+      postBattleEngineState_800bc91c = battleStartedFrom;
 
       final int postCombatSubmapScene = encounter.postCombatSubmapScene;
       if(postCombatSubmapScene != 0xff) {
@@ -8720,19 +8727,13 @@ public class Battle extends EngineState<Battle> {
       //LAB_800eeb10
       //LAB_800eebb4
       //LAB_800eebd8
+      // Characters who were swapped out keep the condition they left in
+      for(final PlayerBattleEntity bent : this.charSwapBentCache.values()) {
+        this.updateCharacterFromBattleEntity(bent);
+      }
+
       for(int charSlot = 0; charSlot < battleState_8006e398.getPlayerCount(); charSlot++) {
-        final PlayerBattleEntity bent = battleState_8006e398.playerBents_e40.get(charSlot).innerStruct_00;
-
-        //LAB_800eec10
-        bent.character.stats.getStat(HP_STAT.get()).setCurrent(java.lang.Math.max(1, bent.stats.getStat(HP_STAT.get()).getCurrent()));
-
-        if(bent.character.canUseSpells()) {
-          bent.character.stats.getStat(MP_STAT.get()).setCurrent(bent.stats.getStat(MP_STAT.get()).getCurrent());
-        }
-
-        //LAB_800eecb8
-        bent.character.status_10 = bent.status_0e;
-        bent.character.stats.getStat(SP_STAT.get()).setCurrent(bent.stats.getStat(SP_STAT.get()).getCurrent());
+        this.updateCharacterFromBattleEntity(battleState_8006e398.playerBents_e40.get(charSlot).innerStruct_00);
       }
 
       // Clear out statuses that don't persist after battle
@@ -8752,6 +8753,19 @@ public class Battle extends EngineState<Battle> {
     this.usedRepeatItems_800c6c3c.clear();
 
     this.hud.delete();
+  }
+
+  private void updateCharacterFromBattleEntity(final PlayerBattleEntity bent) {
+    //LAB_800eec10
+    bent.character.stats.getStat(HP_STAT.get()).setCurrent(java.lang.Math.max(1, bent.stats.getStat(HP_STAT.get()).getCurrent()));
+
+    if(bent.character.canUseSpells()) {
+      bent.character.stats.getStat(MP_STAT.get()).setCurrent(bent.stats.getStat(MP_STAT.get()).getCurrent());
+    }
+
+    //LAB_800eecb8
+    bent.character.status_10 = bent.status_0e;
+    bent.character.stats.getStat(SP_STAT.get()).setCurrent(bent.stats.getStat(SP_STAT.get()).getCurrent());
   }
 
   @Method(0x800ef28cL)

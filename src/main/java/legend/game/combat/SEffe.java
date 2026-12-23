@@ -130,6 +130,7 @@ import static legend.game.Scus94491BpeSegment.rcos;
 import static legend.game.Scus94491BpeSegment.rsin;
 import static legend.game.Scus94491BpeSegment.simpleRand;
 import static legend.game.Scus94491BpeSegment_8004.doNothingScript_8004f650;
+import static legend.game.Scus94491BpeSegment_8006.battleState_8006e398;
 import static legend.game.Scus94491BpeSegment_800b.shadowModel_800bda10;
 import static legend.game.Scus94491BpeSegment_800b.stage_800bda0c;
 import static legend.game.Text.renderText;
@@ -181,6 +182,8 @@ public final class SEffe {
 
   /** Success values for each addition hit: 0 = not attempted, 1 = success, -1 = too early, -2 = too late, -3 = wrong button */
   public static byte[] additionHitCompletionState_8011a014;
+  /** Hits where the game pressed the counter button for the player (auto-addition preset) */
+  public static boolean[] additionHitAutoCountered;
 
   private static int daddyHudOffsetX_8011a01c;
   private static int daddyHudOffsetY_8011a020;
@@ -1136,6 +1139,12 @@ public final class SEffe {
   @Method(0x801077bcL)
   public static FlowControl scriptGetHitCompletionState(final RunningScript<?> script) {
     script.params_20[2].set(additionHitCompletionState_8011a014 != null ? additionHitCompletionState_8011a014[script.params_20[1].get()] : 0);
+
+    // The player script cancels the addition if a countered hit succeeded without it seeing the counter button being pressed (2 = counter)
+    if(additionHitAutoCountered != null && additionHitAutoCountered[script.params_20[1].get()]) {
+      battleState_8006e398._2c0 = 2;
+    }
+
     return FlowControl.CONTINUE;
   }
 
