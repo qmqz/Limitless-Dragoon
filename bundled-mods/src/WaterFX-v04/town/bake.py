@@ -39,6 +39,12 @@ def refine(im,rough,never,o):
     L,n=nd.label(w); c=nd.sum(w,L,range(1,n+1)); w=np.isin(L,1+np.flatnonzero(c>float(o.get('min',150))))
     L,n=nd.label(~w); c=nd.sum(~w,L,range(1,n+1)); w|=np.isin(L,1+np.flatnonzero(c<float(o.get('hole',60))))
     return np.asarray(Image.fromarray((w*255).astype('u1')).resize(im.size,Image.BICUBIC))>127
+def hidden(cut,size):
+    """Where a foreground piece shows something other than the plate behind it: the plate's water is not seen there."""
+    W,H=size; p=np.asarray(half(cut)).astype(int); h=np.zeros((H,W),bool)
+    for f in fgs(cut):
+        q=np.asarray(f.resize((W,H),Image.BOX)).astype(int); h|=(q[...,3]>128)&(np.abs(nd.uniform_filter((q[...,:3]-p).astype('f'),(5,5,0))).max(2)>14)
+    return nd.binary_opening(h,iterations=1)
 def mask(cut,m):
     o=m['opt']; im=half(cut)
     if o.get('front'): # foreground pieces repaint the scene: mark what the player sees, not the plate behind it
@@ -48,7 +54,9 @@ def mask(cut,m):
     r=draw(m['+'],im.size)
     if o.get('strip'): r|=np.asarray(strips(cut,im.size))>127
     nv=draw(m['-'],im.size); r&=~nv
-    return im,(r if o.get('raw') else refine(im,r,nv,o))
+    w=r if o.get('raw') else refine(im,r,nv,o)
+    if not (o.get('front') or o.get('cutouts') or o.get('over')): w&=~nd.binary_dilation(hidden(cut,im.size),iterations=3) # ladders, ropes and posts in front of the water
+    return im,w
 def mirror(im,w,m,pitch):
     """At quarter plate size: each water pixel shows what stands above its nearest bank."""
     o=m['opt']; q=im.reduce(2); a=(np.asarray(q).astype('f')/255)**2.2; H,W=a.shape[:2]
