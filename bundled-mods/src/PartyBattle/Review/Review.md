@@ -55,4 +55,4 @@ Engine: 1.0.6 game code (identical to the 1.0.5 build apart from the version num
 - Cause: each forearm was stretched to fill the disc model's blocky cuff. Dart's right one came out about 65% thicker than his battle proportions, Meru's about 60%.
 - check/arm2.png, forearms-before-and-now.png: both slimmed, elbow and hand still meet standing, walking and from behind. KEEP
 - party-original-top-new-bottom-v2.png: updated lineup. KEEP
-- Arm thickness measured on all nine. The rest are within about 35% of battle proportions and were left alone. Scenes rerun, 14 of 14 finished.
+- Arm thickness measured on all nine. Now about 15% (Dart) and 25% (Meru) thicker than battle proportions, so the joints still close. Left alone: Dart's left gauntlet (up to 38% wider), Meru's upper arms (about 40% thicker), Haschel's forearms (up to 35%), Miranda's hands (40% larger), Albert's upper arms (about half as thick). Scenes rerun, 14 of 14 finished.
