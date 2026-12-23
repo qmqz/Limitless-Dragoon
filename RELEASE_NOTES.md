@@ -4,9 +4,9 @@
 
 Limitless Dragoon now runs on Android phones. It uses the disc files you make from your own US copy of the game, and the [README](https://github.com/qmqz/Limitless-Dragoon#play-on-your-android-phone) explains every step from an empty phone to the title screen.
 
-- **HD art** made for phones, at 2K. It's an optional 6.9 GB download inside the app.
+- **HD art** made for phones, at 2K, with remade backgrounds and HD battle arenas. It's an optional 6.9 GB download inside the app.
 - **HD menus, HD party models and HD reflective water**, as on PC.
-- **HD battle arenas** that fill the whole screen.
+- **Battles fill the whole screen**, without bars at the sides.
 - **Touch controls that adapt.** You get a stick for walking, and arrows in fights and menus. You can move and resize the controls under **Touch Control Layout** in the options.
 - **Smoother fights.** Fights are drawn at a lower resolution than the rest of the game on sharp screens, and lower again when an arena is still too slow.
 - **Mods you added yourself on PC don't work on phones.** A save that needs one, such as Dragoon Modifier, says so in the save list and can't be opened there.

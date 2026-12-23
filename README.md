@@ -17,18 +17,18 @@
 
 ## What it looks like now
 
-These are part of every download and on from the start. Each one has its own switch in the options, except the arenas.
+These are part of every download and on from the start. Each one has its own switch in the options.
 
-- **HD battle arenas** with detailed ground, scenery and skies.
 - **HD reflective water** that moves, foams and mirrors what stands around it in towns, dungeons and story scenes, plus an HD sea on the world map.
 - **HD menus and portraits**, redrawn sharply in the style of the original.
 - **HD party models**: your party keeps its detailed battle models in towns, story scenes and on the world map.
+
+**The biggest change is the optional HD art**, a separate download: a [4K pack for computers](#4k-texture-pack-optional) and a 2K pack that the phone app gets by itself. It has remade backgrounds, sharper characters, and **HD battle arenas** with detailed ground, scenery and skies. Without it you see the original art.
 
 You can go further in the options:
 
 - **3D at up to 8K**, widescreen in battles and on the world map, and smoother motion: battles at up to 240 FPS, and towns and the world map at up to 240 FPS. Game speed and addition timing stay the same.
 - **Screen effects** that leave menus and text alone: Glow, Richer Colours, Smooth Edges, Sharpen, Film Look and PlayStation Look. There is also a full CRT television look with its own settings. All of them start off.
-- **HD art for the painted backgrounds and more**, as a separate download: a [4K pack for computers](#4k-texture-pack-optional) and a 2K pack for phones.
 
 ## What you can turn on
 
@@ -93,7 +93,7 @@ On a controller, press Select (also called Back, View, Share, Create or -) in to
 
 ### 4K texture pack (optional)
 
-The 4K art for the computer version is a separate 17.4 GB download. It adds remade 4K backgrounds, sharper characters and more effects. All three links have the same ZIP, so you only need one. If Google Drive says the download quota is exceeded, try another link.
+The 4K art for the computer version is a separate 17.4 GB download. It adds remade 4K backgrounds, HD battle arenas, sharper characters and more effects. All three links have the same ZIP, so you only need one. If Google Drive says the download quota is exceeded, try another link.
 
 - [Gofile](https://gofile.io/d/crpdJMma)
 - [Google Drive, mirror 1](https://drive.google.com/file/d/155Kqd_8Zz4Wp4F78euRrTeIS7TuZz8JN)

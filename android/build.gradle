@@ -1697,7 +1697,8 @@ void main() {'''
 // Stage upstream gfx/ as assets/gfx/ so MainActivity can extract it to the
 // app's working directory, preserving upstream's Path.of("gfx/...") reads.
 // Shaders come from the patched copies made by patchGfxShaders.
-tasks.register('stageAssets', Copy) {
+// Sync, so that files removed from the project don't stay in the app
+tasks.register('stageAssets', Sync) {
   dependsOn 'patchGfxShaders'
   from('../gfx') {
     into 'gfx'
