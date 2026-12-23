@@ -10,13 +10,21 @@ on:
         description: 'Release tag (must start with release- for auto-updater)'
         required: true
         default: 'release-1.0.8'
+      publish:
+        description: 'Publish the release. Leave off to only build the downloads.'
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  test:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      timestamp: ${{ steps.meta.outputs.timestamp }}
 
     steps:
       - name: Checkout repository
@@ -31,100 +39,89 @@ jobs:
 
       - name: Resolve release metadata
         id: meta
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag }}"
-          else
-            TAG="${GITHUB_REF_NAME}"
-          fi
+          case "$TAG" in release-*) ;; *) echo "The tag must start with release-"; exit 1 ;; esac
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${TAG#release-}" >> "$GITHUB_OUTPUT"
           echo "timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Run unit tests
-        run: |
-          chmod +x gradlew
-          ./gradlew test -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
+        run: bash ./gradlew test
 
-      - name: Carry forward the bundled mods from 1.0
-        if: steps.meta.outputs.tag == 'release-1.0' || steps.meta.outputs.tag == 'release-1.0.1' || steps.meta.outputs.tag == 'release-1.0.2' || steps.meta.outputs.tag == 'release-1.0.3' || steps.meta.outputs.tag == 'release-1.0.4' || steps.meta.outputs.tag == 'release-1.0.5' || steps.meta.outputs.tag == 'release-1.0.6' || steps.meta.outputs.tag == 'release-1.0.7' || steps.meta.outputs.tag == 'release-1.0.8'
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        platform: [windows, linux, steamdeck, macos-arm, macos-intel]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'corretto'
+          cache: gradle
+
+      # These two are too large for the repository, so every release takes them from 1.0.
+      - name: Fetch the large bundled mods
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download release-1.0 -p Limitless_Dragoon_Windows.zip -D "$RUNNER_TEMP"
           cd "$RUNNER_TEMP"
-          unzip -j Limitless_Dragoon_Windows.zip mods/ArenaHD-v13.jar mods/Transitions-v02.jar -d bundled-mods
-          cd bundled-mods
-          echo '107cfa34bf5ecb2ad574e89b10542fc8f106f0bc79ef96d1aa6632bb263593b2  ArenaHD-v13.jar' | sha256sum -c -
-          echo '46a8185a4eab6e36c3b76483ab4ff534a00da15c245961833d91462b1a2e1ea3  Transitions-v02.jar' | sha256sum -c -
+          unzip -j Limitless_Dragoon_Windows.zip mods/ArenaHD-v13.jar mods/Transitions-v02.jar -d legacy-mods
 
-      - name: Build Windows x64 archive
-        run: |
-          ./gradlew build -x test -Pos=windows -Parch=x86_64 -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
-          mkdir -p build/libs/isos build/libs/mods build/dist
-          if [ -d "$RUNNER_TEMP/bundled-mods" ]; then cp "$RUNNER_TEMP"/bundled-mods/*.jar build/libs/mods/; fi
-          cp bundled-mods/WorldFX-v06.jar bundled-mods/HDMenus-v09.jar bundled-mods/HDParty-v01.jar bundled-mods/WaterFX-v04.jar build/libs/mods/
-          test -s build/libs/gradle/wrapper/gradle-wrapper.jar && test -s build/libs/build.gradle
-          echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
-          echo "Place your mods in this folder" > build/libs/mods/help.txt
-          test -s 'build/libs/!run.bat'
-          test -s 'build/libs/!build.bat'
-          (cd build/libs && zip -r ../dist/Limitless_Dragoon_Windows.zip .)
+      - name: Build ${{ matrix.platform }}
+        env:
+          LEGACY_MODS: ${{ runner.temp }}/legacy-mods
+          VERSION_BUILD: ${{ github.run_number }}
+          VERSION_HASH: ${{ github.sha }}
+          VERSION_CHANNEL: release
+          VERSION_TIMESTAMP: ${{ needs.test.outputs.timestamp }}
+        run: bash tools/release/package.sh ${{ matrix.platform }}
 
-      # Non-Windows release builds are paused.
-      # - name: Build Linux x64 archive
-      #   run: |
-      #     ./gradlew build -x test -Pos=linux -Parch=x86_64 -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
-      #     mkdir -p build/libs/isos build/libs/mods build/dist
-      #     if [ -d "$RUNNER_TEMP/bundled-mods" ]; then cp "$RUNNER_TEMP"/bundled-mods/*.jar build/libs/mods/; fi
-      #     test -s build/libs/gradle/wrapper/gradle-wrapper.jar && test -s build/libs/build.gradle
-      #     chmod +x build/libs/launch.sh build/libs/gradlew 'build/libs/!run.sh' 'build/libs/!build.sh'
-      #     echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
-      #     echo "Place your mods in this folder" > build/libs/mods/help.txt
-      #     tar -czf build/dist/Limitless_Dragoon_Linux.tar.gz -C build/libs .
+      - name: Keep the download
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: build/dist/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
-      # - name: Build Steam Deck x64 archive
-      #   run: |
-      #     ./gradlew build -x test -Pos=linux -Parch=x86_64 -Psteamdeck=true -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
-      #     mkdir -p build/libs/isos build/libs/mods build/dist
-      #     if [ -d "$RUNNER_TEMP/bundled-mods" ]; then cp "$RUNNER_TEMP"/bundled-mods/*.jar build/libs/mods/; fi
-      #     test -s build/libs/gradle/wrapper/gradle-wrapper.jar && test -s build/libs/build.gradle
-      #     chmod +x build/libs/launch.sh build/libs/gradlew 'build/libs/!run.sh' 'build/libs/!build.sh'
-      #     echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
-      #     echo "Place your mods in this folder" > build/libs/mods/help.txt
-      #     tar -czf build/dist/Limitless_Dragoon_Steam_Deck.tar.gz -C build/libs .
+  publish:
+    needs: [test, build]
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
-      # - name: Build macOS ARM64 archive
-      #   run: |
-      #     ./gradlew build -x test -Pos=macos -Parch=aarch64 -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
-      #     mkdir -p build/libs/isos build/libs/mods build/dist
-      #     if [ -d "$RUNNER_TEMP/bundled-mods" ]; then cp "$RUNNER_TEMP"/bundled-mods/*.jar build/libs/mods/; fi
-      #     test -s build/libs/gradle/wrapper/gradle-wrapper.jar && test -s build/libs/build.gradle
-      #     chmod +x build/libs/launch.sh build/libs/gradlew 'build/libs/!run.sh' 'build/libs/!build.sh'
-      #     echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
-      #     echo "Place your mods in this folder" > build/libs/mods/help.txt
-      #     tar -czf build/dist/Limitless_Dragoon_MacOS_M1.tar.gz -C build/libs .
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      # - name: Build macOS Intel archive
-      #   run: |
-      #     ./gradlew build -x test -Pos=macos -Parch=x86_64 -PversionBuild="${{ github.run_number }}" -PversionHash="${{ github.sha }}" -PversionChannel="release" -PversionTimestamp="${{ steps.meta.outputs.timestamp }}"
-      #     mkdir -p build/libs/isos build/libs/mods build/dist
-      #     if [ -d "$RUNNER_TEMP/bundled-mods" ]; then cp "$RUNNER_TEMP"/bundled-mods/*.jar build/libs/mods/; fi
-      #     test -s build/libs/gradle/wrapper/gradle-wrapper.jar && test -s build/libs/build.gradle
-      #     chmod +x build/libs/launch.sh build/libs/gradlew 'build/libs/!run.sh' 'build/libs/!build.sh'
-      #     echo "Place your ISOs or BINs in this folder" > build/libs/isos/help.txt
-      #     echo "Place your mods in this folder" > build/libs/mods/help.txt
-      #     tar -czf build/dist/Limitless_Dragoon_MacOS_Intel.tar.gz -C build/libs .
+      - name: Collect the downloads
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: "Limitless Dragoon ${{ steps.meta.outputs.version }}"
+          tag_name: ${{ needs.test.outputs.tag }}
+          name: "Limitless Dragoon ${{ needs.test.outputs.version }}"
           body_path: RELEASE_NOTES.md
+          fail_on_unmatched_files: true
           files: |
-            build/dist/Limitless_Dragoon_Windows.zip
-          #   build/dist/Limitless_Dragoon_Linux.tar.gz
-          #   build/dist/Limitless_Dragoon_Steam_Deck.tar.gz
-          #   build/dist/Limitless_Dragoon_MacOS_M1.tar.gz
-          #   build/dist/Limitless_Dragoon_MacOS_Intel.tar.gz
+            dist/Limitless_Dragoon_Windows.zip
+            dist/Limitless_Dragoon_Linux.tar.gz
+            dist/Limitless_Dragoon_Steam_Deck.tar.gz
+            dist/Limitless_Dragoon_MacOS_M1.tar.gz
+            dist/Limitless_Dragoon_MacOS_Intel.tar.gz

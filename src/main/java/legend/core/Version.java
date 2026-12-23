@@ -57,6 +57,11 @@ public final class Version {
     }
   }
 
+  /** Whether this is the Steam Deck download, which has its own launcher */
+  public static boolean isSteamDeck() {
+    return "steamdeck".equals(getProperty("package", ""));
+  }
+
   public static boolean isMac() {
     final String os = System.getProperty("os.name").toLowerCase(Locale.US);
     return os.contains("mac os x") || os.contains("darwin") || os.contains("osx");

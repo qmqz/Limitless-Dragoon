@@ -214,12 +214,14 @@ public class Updater {
         keyword = "Windows";
       } else if(os.contains("mac")) {
         keyword = isArm ? "MacOS_M1" : "MacOS_Intel";
+      } else if(Version.isSteamDeck()) {
+        keyword = "Steam_Deck";
       } else {
         keyword = isArm ? "Linux_ARM64" : "Linux";
       }
 
       for(final var entry : this.assetUrls.entrySet()) {
-        if(entry.getKey().contains(keyword) && !entry.getKey().contains("Steam_Deck")) {
+        if(entry.getKey().contains(keyword)) {
           return entry.getValue();
         }
       }
