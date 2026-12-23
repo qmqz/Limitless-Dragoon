@@ -48,7 +48,7 @@ The game is already built. Use `!build` only if you want to recompile the includ
 
 Press **Esc** in towns, on the world map or during your turn in battle to open the options. Gameplay extras are on the **Optional Extras** page. Press **Esc** again to go back.
 
-On a controller, press Start during your turn in battle. Elsewhere, open the main menu with Y (Triangle) and choose Options. You can change these buttons under Options, Controls.
+On a controller, press Select (also called Back, View, Share, Create or -) in towns and on the world map, or Start during your turn in battle. Press B (Circle) to go back. You can change these buttons under Options, Controls.
 
 ## Running Limitless Dragoon from Source
 

@@ -1,6 +1,7 @@
 package legend.game;
 
 import legend.core.GameEngine;
+import legend.core.platform.input.InputButton;
 import legend.core.platform.input.InputKey;
 import legend.game.inventory.WhichMenu;
 import legend.game.inventory.screens.MainMenuScreen;
@@ -36,7 +37,7 @@ import static legend.game.Scus94491BpeSegment_8005.submapScene_80052c34;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
-/** E2E: Esc opens the options from the field and world map, and closing them doesn't immediately reopen them */
+/** E2E: Esc and Select open the options from the field and world map, and closing them doesn't immediately reopen them */
 @TestMethodOrder(MethodOrderer.MethodName.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class OptionsShortcutTest {
@@ -94,39 +95,44 @@ class OptionsShortcutTest {
   }
 
   private void checkShortcut() {
-    this.openMenu(InputKey.ESCAPE);
-    assertInstanceOf(StandaloneOptionsCategoryScreen.class, this.topScreen());
-
-    // Esc backs out of a page to the category list, not all the way out
-    Input.sendKeyPress(InputKey.RETURN);
-    Wait.waitFor(() -> !(this.topScreen() instanceof StandaloneOptionsCategoryScreen), 5_000, "options page to open");
-    Input.sendKeyPress(InputKey.ESCAPE);
-    Wait.waitFor(() -> this.topScreen() instanceof StandaloneOptionsCategoryScreen, 5_000, "return to category list");
-
-    this.closeMenu();
-
-    // The main menu still opens with its own key, and closing it with Esc doesn't open the options
-    this.openMenu(InputKey.E);
-    assertInstanceOf(MainMenuScreen.class, this.topScreen());
-    this.closeMenu();
+    this.checkShortcut("Esc", () -> Input.sendKeyPress(InputKey.ESCAPE), () -> Input.sendKeyPress(InputKey.RETURN), () -> Input.sendKeyPress(InputKey.ESCAPE), () -> Input.sendKeyPress(InputKey.E));
+    this.checkShortcut("Select", () -> Input.sendButtonPress(InputButton.SELECT), () -> Input.sendButtonPress(InputButton.A), () -> Input.sendButtonPress(InputButton.B), () -> Input.sendButtonPress(InputButton.Y));
   }
 
-  private void openMenu(final InputKey key) {
+  private void checkShortcut(final String name, final Runnable options, final Runnable confirm, final Runnable back, final Runnable inventory) {
+    this.openMenu(name, options);
+    assertInstanceOf(StandaloneOptionsCategoryScreen.class, this.topScreen());
+
+    // Back goes from a page to the category list, not all the way out
+    confirm.run();
+    Wait.waitFor(() -> !(this.topScreen() instanceof StandaloneOptionsCategoryScreen), 5_000, "options page to open");
+    back.run();
+    Wait.waitFor(() -> this.topScreen() instanceof StandaloneOptionsCategoryScreen, 5_000, "return to category list");
+
+    this.closeMenu(back);
+
+    // The main menu still opens with its own key, and closing it doesn't open the options
+    this.openMenu("Main menu", inventory);
+    assertInstanceOf(MainMenuScreen.class, this.topScreen());
+    this.closeMenu(back);
+  }
+
+  private void openMenu(final String name, final Runnable press) {
     final long start = System.currentTimeMillis();
     while(whichMenu_800bdc38 == WhichMenu.NONE_0) {
       if(System.currentTimeMillis() - start > 25_000) {
-        throw new AssertionError(key + " did not open a menu");
+        throw new AssertionError(name + " did not open a menu");
       }
 
-      Input.sendKeyPress(key);
+      press.run();
       legend.core.DebugHelper.sleep(1500);
     }
 
     this.waitForFadeIn();
   }
 
-  private void closeMenu() {
-    Input.sendKeyPress(InputKey.ESCAPE);
+  private void closeMenu(final Runnable back) {
+    back.run();
     Wait.waitFor(() -> whichMenu_800bdc38 == WhichMenu.NONE_0, 5_000, "menu to close");
     legend.core.DebugHelper.sleep(2500);
     assertEquals(WhichMenu.NONE_0, whichMenu_800bdc38, "Menu should stay closed");
