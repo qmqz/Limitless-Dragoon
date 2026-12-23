@@ -365,6 +365,7 @@ public class LodMod {
       .add(INPUT_ACTION_GENERAL_OPEN_INVENTORY.get(), new ScancodeInputActivation(InputKey.E))
       .add(INPUT_ACTION_GENERAL_OPEN_INVENTORY.get(), new ButtonInputActivation(InputButton.Y))
       .add(INPUT_ACTION_GENERAL_OPEN_OPTIONS.get(), new ScancodeInputActivation(InputKey.ESCAPE))
+      .add(INPUT_ACTION_GENERAL_OPEN_OPTIONS.get(), new ButtonInputActivation(InputButton.SELECT))
 
       .add(INPUT_ACTION_GENERAL_MOVE_UP.get(), new ButtonInputActivation(InputButton.DPAD_UP))
       .add(INPUT_ACTION_GENERAL_MOVE_UP.get(), new AxisInputActivation(InputAxis.LEFT_Y, InputAxisDirection.NEGATIVE))
