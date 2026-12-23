@@ -44,6 +44,21 @@ New release archives target Windows x64. Extract the whole archive, place your d
 
 The game is already built. Use `!build` only if you want to recompile the included source. After a successful build, `!run` uses your local build.
 
+### 4K texture pack (optional)
+
+The 4K texture upscale for the PC version is a separate 17.4 GB download. All three links have the same ZIP, so you only need one. If Google Drive says the download quota is exceeded, try another link.
+
+- [Gofile](https://gofile.io/d/crpdJMma)
+- [Google Drive, mirror 1](https://drive.google.com/file/d/155Kqd_8Zz4Wp4F78euRrTeIS7TuZz8JN)
+- [Google Drive, mirror 2](https://drive.google.com/file/d/1rzS8Kf7EfO6FklUL64g046wryIdS2gvq)
+
+The pack is made for the US version of the game. To add it to Limitless Dragoon 1.0.8:
+
+1. Close the game and extract the whole pack into the folder that contains `!run.bat`. Let the folders merge. If you're asked to replace `HDMenus-v09.jar`, choose **Skip**, because Limitless Dragoon includes a newer version.
+2. In the `mods` folder, delete these older files from the pack. Limitless Dragoon already includes their replacements: `ArenaHD-v11.jar`, `OriginalDart-v05.jar`, `PartyField-v01.jar`, `Transitions-v01.jar`, `WaterFX-v03.jar` and `WorldFX-v01.jar`.
+3. Check that `Disc1-4K`, `Discs2-4-4K` and `ArenaHD` are next to `!run.bat`. Leave the ZIP files inside the first two folders closed.
+4. Start the game with `!run.bat`.
+
 ### Opening the options
 
 Press **Esc** in towns, on the world map or during your turn in battle to open the options. Gameplay extras are on the **Optional Extras** page. Press **Esc** again to go back.
