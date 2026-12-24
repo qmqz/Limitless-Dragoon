@@ -103,8 +103,10 @@ public final class Art {
             if(f.getType()!=t) throw new NoSuchFieldException(n);
             f.setAccessible(true);
         }
+        public Object get(){return get(null);}
         public Object get(Object o){try{return f.get(o);}catch(IllegalAccessException ex){throw new IllegalStateException(ex);}}
         public Object getAndSet(Object o,Object v){Object old=get(o);set(o,v);return old;}
+        public void set(Object v){set(null,v);}
         public void set(Object o,Object v){try{f.set(o,v);}catch(IllegalAccessException ex){throw new IllegalStateException(ex);}}
     }
     public static boolean accessible(Field f){f.setAccessible(true);return true;}
