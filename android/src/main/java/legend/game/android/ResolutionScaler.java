@@ -6,13 +6,22 @@ package legend.game.android;
  * the one way to find out whether a higher resolution fits is to try it.
  */
 final class ResolutionScaler {
+  public enum Mode {
+    OFF,
+    MIN_1080P,
+    QUALITY,
+    BALANCED,
+    PERFORMANCE,
+  }
+
   private static final long WINDOW_NANOS = 2_000_000_000L;
   /** Loading, a pause or the app in the background, which says nothing about the resolution */
   private static final long STALL_NANOS = 250_000_000L;
   /** Every change reallocates the render buffers, which makes a few frames late */
   private static final long SETTLE_NANOS = 1_000_000_000L;
 
-  private static final double SLOW = 0.9;
+  /** Stay at a higher resolution as long as FPS stays within 15% of the goal */
+  private static final double SLOW = 0.85;
   private static final double SMOOTH = 0.97;
   /** Less gain than this isn't a gain */
   private static final double GAIN = 1.05;
@@ -22,6 +31,7 @@ final class ResolutionScaler {
 
   /** Ascending, the last one is what the player picked */
   private final int[] heights;
+  private final Mode mode;
   private int index;
 
   private Object scene;
@@ -40,7 +50,12 @@ final class ResolutionScaler {
   private int wait = MIN_WAIT;
 
   ResolutionScaler(final int[] heights) {
+    this(heights, Mode.BALANCED);
+  }
+
+  ResolutionScaler(final int[] heights, final Mode mode) {
     this.heights = heights;
+    this.mode = mode == null ? Mode.BALANCED : mode;
     this.index = heights.length - 1;
   }
 
@@ -62,8 +77,6 @@ final class ResolutionScaler {
   }
 
   private static final int MAX_TARGET_FPS = 120;
-  private static final int GOAL_BELOW_720 = 90;
-  private static final int GOAL_BELOW_480 = 60;
 
   /** Called for every frame, returns true if the index has changed */
   boolean frame(final long now, final long interval, final int fpsLimit, final Object scene) {
@@ -101,13 +114,35 @@ final class ResolutionScaler {
   }
 
   private int goalForHeight(final int height) {
-    if(height < 480) {
-      return Math.min(this.fpsLimit, GOAL_BELOW_480);
-    }
-    if(height < 720) {
-      return Math.min(this.fpsLimit, GOAL_BELOW_720);
-    }
-    return this.fpsLimit;
+    return switch(this.mode) {
+      case QUALITY -> {
+        if(height < 720) {
+          yield Math.min(this.fpsLimit, 45);
+        }
+        if(height < 1080) {
+          yield Math.min(this.fpsLimit, 60);
+        }
+        yield Math.min(this.fpsLimit, 90);
+      }
+      case PERFORMANCE -> {
+        if(height < 480) {
+          yield Math.min(this.fpsLimit, 60);
+        }
+        if(height < 720) {
+          yield Math.min(this.fpsLimit, 90);
+        }
+        yield this.fpsLimit;
+      }
+      default -> { // BALANCED, MIN_1080P
+        if(height < 720) {
+          yield Math.min(this.fpsLimit, 60);
+        }
+        if(height < 1080) {
+          yield Math.min(this.fpsLimit, 90);
+        }
+        yield this.fpsLimit;
+      }
+    };
   }
 
   private boolean judge(final double fps, final long now) {

@@ -565,8 +565,10 @@ public class TouchControlsView extends View {
           this.invalidate();
         } else if(this.stickShown() && this.stickPointerId == -1 && this.stickZone.contains(x, y)) {
           this.stickPointerId = id;
-          this.stickAnchorX = x;
-          this.stickAnchorY = y;
+          // Keep the stick anchored at its fixed layout position instead of
+          // teleporting the base ring to wherever the finger landed.
+          this.stickAnchorX = this.groups[STICK].cx;
+          this.stickAnchorY = this.groups[STICK].cy;
           this.gestureConsumed = true;
           this.active.put(id, new float[] {x, y});
           this.invalidate();
@@ -1108,11 +1110,10 @@ public class TouchControlsView extends View {
       }
     }
 
-    // Floating stick: base sits at the rest position while idle, at the
-    // anchor while owned.
+    // Analog stick: keep base fixed at its layout position so it never jumps on touch.
     if(this.stickShown()) {
-      final float baseX = this.stickPointerId != -1 ? this.stickAnchorX : this.groups[STICK].cx;
-      final float baseY = this.stickPointerId != -1 ? this.stickAnchorY : this.groups[STICK].cy;
+      final float baseX = this.groups[STICK].cx;
+      final float baseY = this.groups[STICK].cy;
       this.halo(canvas, baseX, baseY, this.stickR * 1.35f, GOLD, this.a(24));
       this.discPaint.setColor(Color.argb(this.a(120), Color.red(DARK), Color.green(DARK), Color.blue(DARK)));
       canvas.drawCircle(baseX, baseY, this.stickR, this.discPaint);

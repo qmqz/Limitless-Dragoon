@@ -92,10 +92,19 @@ public final class ResolutionCheck {
     fights.start(2);
     expect("Fight in another arena starts at", 1080, fights.height(1080));
 
-    // 120 FPS goal with quality floors: drop 1080 -> 720 for 120 FPS, relax to 90 FPS at 480, never drop to 240p above 60 FPS
+    // 120 FPS goal with quality floors, 15% step-up tolerance, & presets:
+    expect("Fight 120Hz, 95 FPS at 1080 stays at 1080", 1080, fight(new FightResolution(), 1, 1080, 120, gpu(95, 2), false, 60));
+    expect("Dynamic Balanced 120Hz, 95 FPS at 1080 stays at 1080", 1080, scale(new ResolutionScaler(SCREEN_1080, ResolutionScaler.Mode.BALANCED), SCREEN_1080, 120, gpu(95, 2), false, 20));
+    expect("Dynamic Quality 120Hz, 65 FPS at 1080 stays at 1080", 1080, scale(new ResolutionScaler(SCREEN_1080, ResolutionScaler.Mode.QUALITY), SCREEN_1080, 120, gpu(65, 2), false, 20));
+    expect("Dynamic Performance 120Hz, 95 FPS at 1080 drops to 960", 960, scale(new ResolutionScaler(SCREEN_1080, ResolutionScaler.Mode.PERFORMANCE), SCREEN_1080, 120, gpu(95, 2), false, 20));
     expect("Fight 120Hz, 65 FPS at 1080 drops to 720", 720, fight(new FightResolution(), 1, 1080, 120, gpu(65, 2), false, 60));
-    expect("Dynamic 120Hz, 65 FPS at 1080 drops to 720", 720, scale(new ResolutionScaler(SCREEN_1080), SCREEN_1080, 120, gpu(65, 2), false, 20));
-    expect("Dynamic 120Hz, heavy GPU stops at 480 (not 240)", 480, scale(new ResolutionScaler(SCREEN_1080), SCREEN_1080, 120, gpu(28, 2), false, 20));
+    expect("Dynamic Balanced 120Hz, 65 FPS at 1080 drops to 960", 960, scale(new ResolutionScaler(SCREEN_1080, ResolutionScaler.Mode.BALANCED), SCREEN_1080, 120, gpu(65, 2), false, 20));
+    expect("Dynamic Balanced 120Hz, heavy GPU stops at 480 (not 240)", 480, scale(new ResolutionScaler(SCREEN_1080, ResolutionScaler.Mode.BALANCED), SCREEN_1080, 120, gpu(18, 2), false, 20));
+    // 15% tolerance when stepping up: 1344p at 105 FPS (12.5% below 120) sticks instead of dropping back to 1080p
+    final int[] screen1344 = {480, 720, 1080, 1344};
+    final ResolutionScaler upScaler = new ResolutionScaler(screen1344, ResolutionScaler.Mode.BALANCED);
+    scale(upScaler, screen1344, 120, gpu(95, 2), false, 10); // drops 1344 -> 1080
+    expect("Dynamic 120Hz, steps back up to 1344 when <= 15% FPS drop", 1344, scale(upScaler, screen1344, 120, h -> h <= 1080 ? 7.0 : 9.5, false, 30));
 
     if(failures != 0) {
       System.err.println(failures + " resolution checks failed");

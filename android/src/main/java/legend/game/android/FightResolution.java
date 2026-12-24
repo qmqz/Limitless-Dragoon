@@ -90,7 +90,7 @@ final class FightResolution {
       return false;
     }
 
-    final int goalCap = HEIGHTS[next] < 720 ? 90 : 120;
+    final int goalCap = HEIGHTS[next] < 720 ? 60 : HEIGHTS[next] < 1080 ? 90 : 120;
     final int limit = fpsLimit <= 0 ? 60 : Math.min(fpsLimit, goalCap);
     // Two slow windows in a row, so that a short hitch isn't mistaken for a slow arena
     this.slowWindows = fps < limit * SLOW[next] ? this.slowWindows + 1 : 0;

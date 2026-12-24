@@ -22,6 +22,7 @@ public final class DynamicResolution {
   private static final Logger LOGGER = LogManager.getFormatterLogger(DynamicResolution.class);
 
   private static final String PREF = "dynamic_resolution";
+  private static final String PREF_MODE = "dynamic_resolution_mode";
 
   private static final FightResolution FIGHTS = new FightResolution();
   /** Whether the current resolution was chosen for a fight */
@@ -31,32 +32,55 @@ public final class DynamicResolution {
   private static Resolution[] rungs;
   private static Resolution cap;
   private static int capHeight;
+  private static ResolutionScaler.Mode capMode;
   private static long lastFrameNanos;
-  private static volatile boolean enabled;
+  private static volatile ResolutionScaler.Mode mode = ResolutionScaler.Mode.OFF;
   private static volatile boolean initialized;
   private static volatile boolean togglePending;
 
   private DynamicResolution() { }
 
-  public static boolean enabled() {
+  public static ResolutionScaler.Mode mode() {
     if(!initialized) {
-      enabled = AndroidEnv.prefs().getBoolean(PREF, false);
+      final String saved = AndroidEnv.prefs().getString(PREF_MODE, null);
+      if(saved != null) {
+        try {
+          mode = ResolutionScaler.Mode.valueOf(saved);
+        } catch(final IllegalArgumentException ignored) {
+          mode = ResolutionScaler.Mode.OFF;
+        }
+      } else {
+        mode = AndroidEnv.prefs().getBoolean(PREF, false) ? ResolutionScaler.Mode.BALANCED : ResolutionScaler.Mode.OFF;
+      }
       initialized = true;
     }
-    return enabled;
+    return mode;
   }
 
-  public static void setEnabled(final boolean enabled) {
-    final boolean prev = enabled();
-    DynamicResolution.enabled = enabled;
+  public static void setMode(final ResolutionScaler.Mode newMode) {
+    final ResolutionScaler.Mode resolved = newMode == null ? ResolutionScaler.Mode.OFF : newMode;
+    final ResolutionScaler.Mode prev = mode();
+    DynamicResolution.mode = resolved;
     initialized = true;
-    AndroidEnv.prefs().edit().putBoolean(PREF, enabled).apply();
-    if(prev != enabled) {
+    AndroidEnv.prefs().edit()
+      .putString(PREF_MODE, resolved.name())
+      .putBoolean(PREF, resolved != ResolutionScaler.Mode.OFF)
+      .apply();
+    if(prev != resolved) {
+      rungs = null;
       if(scaler != null) {
         scaler.reset();
       }
       togglePending = true;
     }
+  }
+
+  public static boolean enabled() {
+    return mode() != ResolutionScaler.Mode.OFF;
+  }
+
+  public static void setEnabled(final boolean enabled) {
+    setMode(enabled ? ResolutionScaler.Mode.BALANCED : ResolutionScaler.Mode.OFF);
   }
 
   /**
@@ -68,14 +92,6 @@ public final class DynamicResolution {
     rebuildIfCapChanged(configured, targetHeight);
     if(enabled()) {
       return rungs[scaler.index()];
-    }
-
-    updateFight();
-    if(fight && configured == Resolution.NATIVE) {
-      final int height = FIGHTS.height(targetHeight);
-      if(height < targetHeight) {
-        return forHeight(height);
-      }
     }
     return configured;
   }
@@ -138,35 +154,28 @@ public final class DynamicResolution {
       return true;
     }
 
-    if(cap != Resolution.NATIVE) {
-      return false;
-    }
-
-    final int height = fightHeight();
-    if(updateFight()) {
-      return fightHeight() != height;
-    }
-
-    if(!fight || !FIGHTS.frame(now, interval, effectiveFpsLimit, capHeight)) {
-      return false;
-    }
-
-    LOGGER.info("Fight in arena %d changes to %d lines", battleStage_800bb0f4, FIGHTS.height(capHeight));
-    return true;
+    return false;
   }
 
   /** Every resolution below the configured one, and that one on top. Native stands for the window height. */
   private static void rebuildIfCapChanged(final Resolution configured, final int targetHeight) {
-    if(rungs != null && cap == configured && capHeight == targetHeight) {
+    final ResolutionScaler.Mode activeMode = mode();
+    if(rungs != null && cap == configured && capHeight == targetHeight && capMode == activeMode) {
       return;
     }
 
     cap = configured;
     capHeight = targetHeight;
+    capMode = activeMode;
     final int top = configured == Resolution.NATIVE ? targetHeight : configured.verticalResolution;
+    final int floor = switch(activeMode) {
+      case MIN_1080P -> 1080;
+      case QUALITY, BALANCED -> 480;
+      default -> 0;
+    };
     final List<Resolution> list = new ArrayList<>();
     for(final Resolution resolution : Resolution.values()) {
-      if(resolution != Resolution.NATIVE && resolution.verticalResolution < top) {
+      if(resolution != Resolution.NATIVE && resolution.verticalResolution < top && resolution.verticalResolution >= floor) {
         list.add(resolution);
       }
     }
@@ -177,6 +186,6 @@ public final class DynamicResolution {
     for(int i = 0; i < heights.length; i++) {
       heights[i] = rungs[i] == Resolution.NATIVE ? targetHeight : rungs[i].verticalResolution;
     }
-    scaler = new ResolutionScaler(heights);
+    scaler = new ResolutionScaler(heights, activeMode);
   }
 }

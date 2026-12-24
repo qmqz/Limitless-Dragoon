@@ -170,11 +170,11 @@ public class AndroidPlatformManager extends PlatformManager {
       final ConfigEntry<?> entry = REGISTRIES.config.getEntry(configId).get();
       if(entry instanceof legend.game.android.DynamicResolutionConfigEntry dynEntry) {
         if(CONFIG.hasConfig(dynEntry)) {
-          legend.game.android.DynamicResolution.setEnabled(CONFIG.getConfig(dynEntry));
+          legend.game.android.DynamicResolution.setMode(CONFIG.getConfig(dynEntry));
         } else if(legend.game.android.DynamicResolution.enabled()) {
           this.suppressAutoSave = true;
           try {
-            CONFIG.setConfig(dynEntry, true);
+            CONFIG.setConfig(dynEntry, legend.game.android.DynamicResolution.mode());
           } finally {
             this.suppressAutoSave = false;
           }
