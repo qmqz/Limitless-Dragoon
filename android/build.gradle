@@ -1859,6 +1859,29 @@ tasks.register('checkLinks', JavaExec) {
   argumentProviders.add({ checked*.absolutePath + ['--'] + libraries*.absolutePath } as CommandLineArgumentProvider)
 }
 
+// Sound effects have to come out of the Android version of OpenAL, played on a simulated AudioTrack
+tasks.register('compileAudioCheck', JavaCompile) {
+  dependsOn 'patchDependencyJars'
+  source = files(
+    fileTree('tools/audio'),
+    'src/main/java/org/lwjgl/BufferUtils.java',
+    'src/main/java/org/lwjgl/PointerBuffer.java',
+    'src/main/java/org/lwjgl/openal/AL10.java',
+    'src/main/java/org/lwjgl/openal/AL11.java',
+    'src/main/java/org/lwjgl/system/MemoryUtil.java',
+    '../src/main/java/legend/core/audio/AudioSource.java',
+    '../src/main/java/legend/core/audio/GenericSource.java',
+  )
+  classpath = configurations.sharedDeps
+  destinationDirectory = layout.buildDirectory.dir('classes/audio-check')
+}
+
+tasks.register('checkAudio', JavaExec) {
+  dependsOn 'compileAudioCheck'
+  classpath = files(layout.buildDirectory.dir('classes/audio-check')) + configurations.sharedDeps
+  mainClass = 'legend.core.audio.AudioCheck'
+}
+
 tasks.named('check').configure {
-  dependsOn 'checkApiSurface', 'checkLinks'
+  dependsOn 'checkApiSurface', 'checkLinks', 'checkAudio'
 }

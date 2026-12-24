@@ -23,7 +23,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * performs blocking writes of queued buffers in order. A buffer counts as
  * "processed" once the track has accepted it; the blocking write() keeps the
  * producer paced, so effective buffering is the upstream ring plus the track
- * buffer.
+ * buffer. Nothing is written until the source is played: like in OpenAL, its
+ * buffers stay queued, so sources that wait for a few of them can start.
  */
 public final class AL10 {
   private static final String TAG = "SC-AL";
@@ -214,7 +215,9 @@ public final class AL10 {
         final AudioTrack track;
         final long generation;
         synchronized(this) {
-          while(!this.destroyed && (this.queue.isEmpty() || this.track == null)) {
+          // AudioTrack only blocks while it's playing. Before that, it accepts
+          // buffers until it's full and then drops the rest without waiting.
+          while(!this.destroyed && (this.queue.isEmpty() || this.track == null || !this.playing)) {
             try {
               this.wait();
             } catch(final InterruptedException ignored) { }
@@ -229,9 +232,11 @@ public final class AL10 {
           generation = this.trackGeneration;
         }
 
+        int writtenBytes = 0;
         if(buffer.data.length > 0) {
           try {
-            track.write(buffer.data, 0, buffer.data.length);
+            // Comes up short if the app gets paused, the rest is skipped then
+            writtenBytes = Math.max(0, track.write(buffer.data, 0, buffer.data.length));
           } catch(final IllegalStateException e) {
             // Track was released under us; drop the write.
           }
@@ -242,12 +247,14 @@ public final class AL10 {
           // is still at the head of the queue.
           if(generation == this.trackGeneration && this.queue.peek() == buffer) {
             this.queue.poll();
-            this.writtenFrames += buffer.frames;
+            // Only what was accepted, or the playback head would never catch up
+            final int frames = writtenBytes / this.bytesPerFrame;
+            this.writtenFrames += frames;
             // A buffer counts as processed as soon as the track has accepted
             // it (blocking write() still paces the producer); head-based
             // processing starves the small upstream buffer ring because the
             // playback head advances in coarse mixer bursts.
-            this.completed.add(new Completed(buffer.id, buffer.frames));
+            this.completed.add(new Completed(buffer.id, frames));
           }
         }
       }
