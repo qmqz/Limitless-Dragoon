@@ -32,11 +32,11 @@ public class LanguageConfigEntry extends ConfigEntry<Locale> {
 
     this.setEditControl((locale, config) -> {
       final Set<Locale> locales = getAllLocales();
-      final Dropdown<Locale> dropdown = new Dropdown<>((index, entry) -> new RawText(entry.getDisplayName()));
+      final Dropdown<Locale> dropdown = new Dropdown<>((index, entry) -> new RawText(getNativeName(entry)));
       dropdown.onSelection(index -> config.setConfig(this, dropdown.getOption(index)));
 
       locales.stream()
-        .sorted(Comparator.comparing(l -> locale.getDisplayName()))
+        .sorted(Comparator.comparing(LanguageConfigEntry::getNativeName))
         .forEach(dropdown::addOption);
 
       dropdown.setSelected(locale);
@@ -53,6 +53,12 @@ public class LanguageConfigEntry extends ConfigEntry<Locale> {
   @Override
   public Locale getDefaultValue() {
     return getDefaultLocale();
+  }
+
+  /** Everyone can find their own language, no matter which language is selected or which one the computer uses */
+  private static String getNativeName(final Locale locale) {
+    final String name = locale.getDisplayName(locale);
+    return name.isEmpty() ? name : name.substring(0, 1).toUpperCase(locale) + name.substring(1);
   }
 
   private static Locale getDefaultLocale() {

@@ -74,12 +74,12 @@ final class Lettering extends Font {
     private Ink typeset(char c) {
         Glyph m=source.get(c);
         if(m.texW<=0||m.texH<=0 || m.w<=0 || m.h<=0)return null;
-        var out=TypeFace.glyph(c,charWidth(c),m.h+TypeFace.DROP);
+        var out=TypeFace.glyph(c,charWidth(c),TypeFace.RISE+m.h+TypeFace.DROP);
         if(out==null)return null;
         int advance=charWidth(c);
         int key=advance<<24 | m.h<<16 | (m.x&255)<<8 | (m.y&255);
         var obj=quads.computeIfAbsent(key,k->{
-            var q=new QuadBuilder("HD menu type").bpp(Bpp.BITS_24).pos(-TypeFace.PAD,m.y,0).posSize(advance+2*TypeFace.PAD,m.h+TypeFace.DROP).uv(0,0).uvSize(1,1).build();
+            var q=new QuadBuilder("HD menu type").bpp(Bpp.BITS_24).pos(-TypeFace.PAD,m.y-TypeFace.RISE,0).posSize(advance+2*TypeFace.PAD,TypeFace.RISE+m.h+TypeFace.DROP).uv(0,0).uvSize(1,1).build();
             q.persistent=true;
             return q;
         });
@@ -91,6 +91,15 @@ final class Lettering extends Font {
     private static final java.awt.Font SERIF=new java.awt.Font("Times New Roman",java.awt.Font.PLAIN,120);
     /** null if the computer has the font */
     private static final Letters DRAWN=Letters.unless(SERIF,"Times New Roman");
+    private static String spanish(String label) {
+        return switch(label) {
+            case "Next LV"->"Próx. NL";case "Body"->"Cuerpo";case "Weapon"->"Armas";case "Magic"->"Magia";
+            case "DAM%"->"Daño%";case "Name"->"Nombre";case "ADD"->"Golpes";case "GOLD"->"ORO";
+            case "LV"->"NL";case "D'LV"->"NLD";case "SP"->"PE";case "Star\nDust"->"P.\nEst.";case "Menu"->"Menú";
+            case "ITEM"->"OBJ.";case "HP"->"PS";case "MP"->"PM";case "SPEED"->"VELOC";
+            case "Dragoon\nSpirit"->"Espíritu\nDragoon";default->label;
+        };
+    }
     static BufferedImage print(int u,int v,int w,int h,int ink) {
         if(v<120 || v>184 || h<8)return null;
         String s=switch(v){
@@ -113,6 +122,7 @@ final class Lettering extends Font {
             default->null;
         };
         if(s==null)return null;
+        if(HDMenus.spanish())s=spanish(s);
         int scale=12;
         BufferedImage image=new BufferedImage(w*scale,h*scale,BufferedImage.TYPE_INT_ARGB);
         var g=image.createGraphics();
@@ -129,7 +139,9 @@ final class Lettering extends Font {
                 case "M-AV","A-AV","MAT","MDF"->27;
                 case "A-HIT","M-HIT"->31;case "%"->7;case "Ds"->12;
                 case "Next LV"->38;case "Menu"->29;case "ADD"->29;
-                case "Star","Dust"->22;case "LV","SP"->14;default->width;
+                case "Star","Dust"->22;case "LV","SP"->14;
+                case "Próx. NL"->38;case "Cuerpo"->27;case "Armas"->25;case "Magia"->25;case "Golpes"->27;
+                case "ORO"->20;case "NL","PE","PS","PM"->13;case "NLD"->20;case "P."->8;case "Est."->16;case "Menú"->29;default->width;
             };
             boolean header=v==136 || text.equals("Total");
             double x=digit?((u==224?8:6)-width)*.5:

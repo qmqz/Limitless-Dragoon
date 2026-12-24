@@ -1,6 +1,7 @@
 package legend.game.android;
 
 import legend.game.unpacker.IsoReader;
+import legend.game.unpacker.LanguageDisc;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -8,6 +9,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * Identifies a Legend of Dragoon disc image using the same ISO9660 primary
@@ -21,28 +23,30 @@ public final class DiscImage {
   public enum Kind {
     /** US release - the only region the upstream unpacker accepts */
     US,
+    /** A disc of a translated release that can be added next to the US discs */
+    LANGUAGE,
     /** A real LoD disc for a region upstream reports as wrong region */
     OTHER_REGION,
     /** Not a usable disc image (or unreadable / mid-copy) */
     OTHER,
   }
 
-  /** disc is 1-4 for US/OTHER_REGION, 0 for OTHER */
+  /** disc is 1-4 for US/LANGUAGE/OTHER_REGION, 0 for OTHER */
   public record Info(Kind kind, int disc, String region, String volumeId) { }
 
-  // Serial tables mirror Unpacker.DISK_IDS / OTHER_REGION_IDS (upstream keeps
-  // them private; the retail disc set can't change).
-  private static final String[] US_IDS = {"SCUS94491", "SCUS94584", "SCUS94585", "SCUS94586"};
+  // Serial tables mirror Unpacker.DISK_IDS / OTHER_REGION_IDS (not accessible
+  // from here; the retail disc set can't change). Regions in LanguageDisc.ALL
+  // are left out, they are matched before these.
+  static final List<String> US_IDS = List.of("SCUS94491", "SCUS94584", "SCUS94585", "SCUS94586");
   private static final String[][] REGION_IDS = {
     {"SCES03043", "SCES13043", "SCES23043", "SCES33043"},
     {"SCES03044", "SCES13044", "SCES23044", "SCES33044"},
     {"SCES03045", "SCES13045", "SCES23045", "SCES33045"},
     {"SCES03046", "SCES13046", "SCES23046", "SCES33046"},
-    {"SCES03047", "SCES13047", "SCES23047", "SCES33047"},
     {"SCPS10119", "SCPS10120", "SCPS10121", "SCPS10122"},
     {"SCPS45461", "SCPS45462", "SCPS45463", "SCPS45464"},
   };
-  private static final String[] REGION_NAMES = {"Europe", "France", "Germany", "Italy", "Spain", "Japan", "Asia"};
+  private static final String[] REGION_NAMES = {"Europe", "France", "Germany", "Italy", "Japan", "Asia"};
 
   private static final int PVD_SECTOR = 16; // Unpacker.PVD_SECTOR (private upstream)
 
@@ -73,9 +77,15 @@ public final class DiscImage {
 
         final String id = readString(sectorBuffer, 32).trim();
 
-        for(int i = 0; i < US_IDS.length; i++) {
-          if(US_IDS[i].equals(id)) {
-            return new Info(Kind.US, i + 1, null, id);
+        final int usDisc = US_IDS.indexOf(id);
+        if(usDisc != -1) {
+          return new Info(Kind.US, usDisc + 1, null, id);
+        }
+
+        for(final LanguageDisc language : LanguageDisc.ALL) {
+          final int languageDisc = language.diskIds().indexOf(id);
+          if(languageDisc != -1) {
+            return new Info(Kind.LANGUAGE, languageDisc + 1, null, id);
           }
         }
 

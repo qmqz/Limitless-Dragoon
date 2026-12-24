@@ -802,3 +802,57 @@ lod.ui.dabas.next_dig_response_14=Dabas leaves, mumbling about\na Dragoni Plant.
 lod.ui.dabas.crashed=Mogul Dabas crashed :( see log for details
 
 lod.chests.no_room=You have no room for this\n%s.
+
+# World map
+lod.ui.world_map.move=Move?
+lod.ui.world_map.enter=Enter
+lod.ui.world_map.dont_enter=Don't enter
+lod.ui.world_map.no_facilities=No facilities
+lod.ui.world_map.service.0=Save Point
+lod.ui.world_map.service.1=Hotel
+lod.ui.world_map.service.2=Clinic
+lod.ui.world_map.service.3=Weapon Shop
+lod.ui.world_map.service.4=Item Shop
+
+# Submaps
+lod.ui.submap.encounters=Encounters: %.1fx
+lod.ui.submap.encounters_off=Encounters: OFF
+
+# Battle
+lod.ui.battle.target.all_allies=All allies
+lod.ui.battle.target.all_enemies=All enemies
+lod.ui.battle.target.all=All
+lod.ui.battle.ailment.poisoned=Poisoned
+lod.ui.battle.ailment.dispirited=Dispirited
+lod.ui.battle.ailment.weapon_blocked=Weapon blocked
+lod.ui.battle.ailment.stunned=Stunned
+lod.ui.battle.ailment.fearful=Fearful
+lod.ui.battle.ailment.confused=Confused
+lod.ui.battle.ailment.bewitched=Bewitched
+lod.ui.battle.ailment.petrified=Petrified
+lod.ui.battle.element.water=water
+lod.ui.battle.element.earth=earth
+lod.ui.battle.element.dark=dark
+lod.ui.battle.element.divine=divine
+lod.ui.battle.element.thunder=thunder
+lod.ui.battle.element.light=light
+lod.ui.battle.element.wind=wind
+lod.ui.battle.element.fire=fire
+lod.ui.battle.element.none=none
+lod.ui.battle.enemy_info.hp=HP: %d/%d (%d%%)
+lod.ui.battle.enemy_info.weak=Weak
+lod.ui.battle.enemy_info.resist=Resist
+lod.ui.battle.enemy_info.immune=Immune
+lod.ui.battle.enemy_info.drops=Drops
+lod.ui.battle.enemy_info.none=None
+lod.ui.battle.enemy_info.physical=Phys
+lod.ui.battle.enemy_info.magical=Magic
+lod.ui.battle.timing.wrong_button=Wrong
+lod.ui.battle.timing.early=Early (%df)
+lod.ui.battle.timing.late=Late (+%df)
+lod.ui.battle.timing.perfect=Perfect (%+df)
+lod.ui.battle.timing.perfect_exact=Perfect (0f)
+
+# Game over
+lod.ui.game_over.retry_battle=Retry Battle
+lod.ui.game_over.title_screen=Title Screen

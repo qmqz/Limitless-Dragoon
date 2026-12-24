@@ -1,0 +1,37 @@
+hd_menus.name=Menús HD
+hd_menus.config.hd_portraits.label=Retratos HD
+hd_menus.config.hd_portraits.help=Muestra retratos detallados en los menús y las partidas guardadas.\nDesactívalo para ver los retratos originales.
+
+party_field.name=Grupo HD
+party_field.config.hd_party.label=Modelos HD del grupo
+party_field.config.hd_party.help=Muestra a tu grupo con sus modelos detallados de combate en pueblos,\nescenas de la historia y el mapa del mundo.\nDesactívalo para ver los modelos originales.
+
+water_fx.name=Agua HD
+water_fx.config.hd_town_water.label=Agua HD con reflejos
+water_fx.config.hd_town_water.help=Los canales, lagos y mares de pueblos y mazmorras se mueven y reflejan lo\nque tienen alrededor.\nDesactívalo para ver el agua sin reflejos.
+
+world_fx.name=Agua HD del mapa
+world_fx.config.hd_water.label=Agua HD del mapa del mundo
+world_fx.config.hd_water.help=Pone en el mapa del mundo un mar detallado con olas y reflejos.\nTambién suaviza las nubes, la nieve y el humo.\nDesactívalo para ver los efectos originales.
+
+disc1_npcs.name=Personajes del disco 1 2K
+disc1_scenery.name=Escenarios del disco 1 2K
+donau_city.name=Donau 2K
+donau_residents.name=Habitantes de Donau 2K
+endiness_scenery.name=Escenarios de Endiness
+field_props.name=Objetos de escenario 2K
+fletz_canal_bridge.name=Puente del canal de Fletz 2K
+fletz_city.name=Fletz y Castillos Gemelos 2K
+fletz_crystal_shop.name=Tienda de cristal de Fletz 2K
+fletz_entrance.name=Entrada de Fletz 2K
+fletz_residents.name=Habitantes de Fletz 2K
+later_npcs.name=Personajes de los discos 2-4 2K
+later_scenery.name=Escenarios de los discos 2-4 2K
+legacy_ui.name=Capítulos, fin de partida y créditos HD
+seles_dart.name=Dart en Seles 2K
+seles_overlook.name=Mirador de Seles 2K
+seles_parents.name=Padres en Seles y primer plano 2K
+seles_residents.name=Habitantes de Seles y Dart 2K
+seles_village.name=Seles 2K
+seraphim_arenas.name=Campos de combate HD
+title_background_4k.name=Fondo del título 2K

@@ -112,7 +112,7 @@ public class LoadGameScreen extends MenuScreen {
       this.saveList.addEntry(save);
     }
 
-    this.addHotkey(new RawText("Rename"), INPUT_ACTION_MENU_ADVANCED, this::menuRename);
+    this.addHotkey(new I18nText("lod_core.ui.save_game.rename"), INPUT_ACTION_MENU_ADVANCED, this::menuRename);
     this.addHotkey(new I18nText("lod_core.ui.load_game.delete"), INPUT_ACTION_MENU_DELETE, this::menuDelete);
     this.addHotkey(new I18nText("lod_core.ui.load_game.back"), INPUT_ACTION_MENU_BACK, this::menuEscape);
   }
@@ -135,7 +135,7 @@ public class LoadGameScreen extends MenuScreen {
     }
 
     playMenuSound(2);
-    menuStack.pushScreen(new InputBoxScreen(new RawText("Rename save:"), savedGame.saveName, (result, newName) -> {
+    menuStack.pushScreen(new InputBoxScreen(new I18nText("lod_core.ui.save_game.rename_save"), savedGame.saveName, (result, newName) -> {
       if(result != MessageBoxResult.YES) {
         return;
       }

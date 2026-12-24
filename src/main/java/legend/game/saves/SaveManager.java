@@ -9,6 +9,8 @@ import legend.core.memory.types.IntRef;
 import legend.core.platform.input.InputBindings;
 import legend.game.EngineState;
 import legend.game.EngineStateType;
+import legend.game.i18n.DiscLanguage;
+import legend.game.i18n.I18n;
 import legend.game.inventory.EquipmentTypes;
 import legend.game.inventory.WhichMenu;
 import legend.game.modding.coremod.CoreMod;
@@ -147,13 +149,15 @@ public final class SaveManager {
   }
 
   public String generateCampaignName() {
-    if(!Files.exists(this.dir.resolve(IoHelper.slugName("New Campaign")))) {
-      return "New Campaign";
+    final String name = I18n.translate("lod_core.ui.new_campaign.default_name");
+
+    if(!Files.exists(this.dir.resolve(IoHelper.slugName(name)))) {
+      return name;
     }
 
     for(int i = 2; ; i++) {
-      if(!Files.exists(this.dir.resolve(IoHelper.slugName("New Campaign " + i)))) {
-        return "New Campaign " + i;
+      if(!Files.exists(this.dir.resolve(IoHelper.slugName(name + ' ' + i)))) {
+        return name + ' ' + i;
       }
     }
   }
@@ -171,7 +175,7 @@ public final class SaveManager {
 
   private static String safeLookupName(final String[] names, final int index, final String fallbackPrefix) {
     if(index >= 0 && index < names.length && names[index] != null && !names[index].isBlank()) {
-      return names[index];
+      return DiscLanguage.nameOnOneLine(DiscLanguage.MENU, names[index]);
     }
 
     LOGGER.warn("Save location index %d out of bounds for %s (length %d)", index, fallbackPrefix, names.length);

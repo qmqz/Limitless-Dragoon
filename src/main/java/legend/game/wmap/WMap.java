@@ -34,6 +34,8 @@ import legend.game.EngineStateType;
 import legend.game.EngineStates;
 import legend.game.characters.CharacterData2c;
 import legend.game.combat.encounters.Encounter;
+import legend.game.i18n.DiscLanguage;
+import legend.game.i18n.I18n;
 import legend.game.inventory.WhichMenu;
 import legend.game.modding.coremod.CoreEngineStateTypes;
 import legend.game.modding.coremod.CoreMod;
@@ -185,7 +187,6 @@ import static legend.game.wmap.WmapStatics.places_800f0234;
 import static legend.game.wmap.WmapStatics.playerAvatarVramSlots_800ef694;
 import static legend.game.wmap.WmapStatics.positiveDirectionMovementMask_800f0204;
 import static legend.game.wmap.WmapStatics.regions_800f01ec;
-import static legend.game.wmap.WmapStatics.services_800f01cc;
 import static legend.game.wmap.WmapStatics.teleportationEndpointIndices_800ef698;
 import static legend.game.wmap.WmapStatics.teleportationLocations_800ef6c8;
 import static legend.game.wmap.WmapStatics.tmdUvAdjustmentMetrics_800eee48;
@@ -846,9 +847,9 @@ public class WMap extends EngineState<WMap> {
   private void initCoolonMovePrompt() {
     if(gameState_800babc8.scriptFlags2_bc.get(0x15a)) {
       this.coolonPromptPopup = new WmapPromptPopup()
-        .setPrompt("Move?")
-        .addOptionText("No")
-        .addOptionText("Yes")
+        .setPrompt(I18n.translate("lod.ui.world_map.move"))
+        .addOptionText(I18n.translate("lod_core.ui.message_box.no"))
+        .addOptionText(I18n.translate("lod_core.ui.message_box.yes"))
         .setHighlight(
           WmapPromptPopup.HighlightMode.SELECTOR,
           new WmapMenuTextHighlight40(
@@ -1568,7 +1569,7 @@ public class WMap extends EngineState<WMap> {
         y = centreScreenY_1f8003de + wmapDestinationMarkers_800f5a6c[destinationIndex].y_26 - 120;
         modelAndAnimData.mapArrow.render(u, 1, x, y, 100.0f);
 
-        final String placeName = places_800f0234[wmapDestinationMarkers_800f5a6c[destinationIndex].placeIndex_28].name_00;
+        final String placeName = DiscLanguage.name(DiscLanguage.WORLD_MAP, places_800f0234[wmapDestinationMarkers_800f5a6c[destinationIndex].placeIndex_28].name_00);
         if(placeName != null) {
           //LAB_800d4878
           final int textboxX = wmapDestinationMarkers_800f5a6c[destinationIndex].x_24;
@@ -4159,33 +4160,33 @@ public class WMap extends EngineState<WMap> {
           this.mapTransitionState_800c68a4 = MapTransitionState.MAIN_LOOP_3;
 
           // Build Objs
-          this.wmapLocationPromptPopup = new WmapPromptPopup(Objects.requireNonNull(places_800f0234[placeIndex].name_00), textZ_800bdf00 * 4.0f)
-            .addOptionText("Don't enter");
+          this.wmapLocationPromptPopup = new WmapPromptPopup(DiscLanguage.name(DiscLanguage.WORLD_MAP, Objects.requireNonNull(places_800f0234[placeIndex].name_00)), textZ_800bdf00 * 4.0f)
+            .addOptionText(I18n.translate("lod.ui.world_map.dont_enter"));
 
           if(this.mapState_800c6798.submapCutTo_c8 == 999) { // Going to a different region
             final String dest1 = regions_800f01ec[this.mapState_800c6798.submapSceneTo_ca >>> 4 & 0xffff];
             final String dest2 = regions_800f01ec[this.mapState_800c6798.submapSceneTo_ca & 0xf];
 
             this.wmapLocationPromptPopup
-              .addOptionText(dest1)
-              .addOptionText(dest2);
+              .addOptionText(DiscLanguage.nameOnOneLine(DiscLanguage.WORLD_MAP, dest1))
+              .addOptionText(DiscLanguage.nameOnOneLine(DiscLanguage.WORLD_MAP, dest2));
             this.wmapLocationPromptPopup.setOptionSpacing(18.0f);
             this.wmapLocationPromptPopup.setTranslation(WmapPromptPopup.ObjFields.OPTIONS, 240.0f, 164.0f, textZ_800bdf00 * 4.0f - 2.0f);
           } else {
-            this.wmapLocationPromptPopup.addOptionText("Enter");
+            this.wmapLocationPromptPopup.addOptionText(I18n.translate("lod.ui.world_map.enter"));
           }
 
           final int servicesFlag = places_800f0234[placeIndex].servicesFlag_05;
           int servicesCount = 0;
           for(int i = 0; i < 5; i++) {
             if((servicesFlag & 0x1 << i) != 0) {
-              this.wmapLocationPromptPopup.addAltText(services_800f01cc[i]);
+              this.wmapLocationPromptPopup.addAltText(I18n.translate("lod.ui.world_map.service." + i));
               servicesCount++;
             }
           }
 
           if(servicesCount == 0) {
-            this.wmapLocationPromptPopup.addAltText("No facilities");
+            this.wmapLocationPromptPopup.addAltText(I18n.translate("lod.ui.world_map.no_facilities"));
             this.wmapLocationPromptPopup.setTranslation(WmapPromptPopup.ObjFields.ALT_TEXT, 240.0f, 63.0f, textZ_800bdf00 * 4.0f - 2.0f);
           }
 
@@ -4572,7 +4573,7 @@ public class WMap extends EngineState<WMap> {
       final float y = label.xy_08.y + 104;
       final int place = locations_800f0e34[label.locationIndex_04].placeIndex_02;
 
-      final String placeName = places_800f0234[place].name_00;
+      final String placeName = DiscLanguage.name(DiscLanguage.WORLD_MAP, places_800f0234[place].name_00);
       if(placeName != null) {
         //LAB_800e70f4
         final IntRef width = new IntRef();

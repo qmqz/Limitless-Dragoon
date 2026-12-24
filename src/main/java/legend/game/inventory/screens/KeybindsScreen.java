@@ -104,9 +104,9 @@ public class KeybindsScreen extends VerticalLayoutScreen {
     this.openingBindings = snapshotBindings();
     this.addControl(new Background());
 
-    this.allTab = this.createSectionTab("All", 32, BindingSection.ALL);
-    this.keyboardTab = this.createSectionTab("Keyboard", 104, BindingSection.KEYBOARD);
-    this.controllerTab = this.createSectionTab("Controller", 176, BindingSection.CONTROLLER);
+    this.allTab = this.createSectionTab(sectionName(BindingSection.ALL), 32, BindingSection.ALL);
+    this.keyboardTab = this.createSectionTab(sectionName(BindingSection.KEYBOARD), 104, BindingSection.KEYBOARD);
+    this.controllerTab = this.createSectionTab(sectionName(BindingSection.CONTROLLER), 176, BindingSection.CONTROLLER);
 
     final List<InputAction> actions = new ArrayList<>();
 
@@ -141,7 +141,7 @@ public class KeybindsScreen extends VerticalLayoutScreen {
       }
     }
 
-    this.addHotkey(new RawText("Section"), INPUT_ACTION_MENU_FILTER, this::cycleSection);
+    this.addHotkey(new I18nText("lod_core.ui.keybinds.section"), INPUT_ACTION_MENU_FILTER, this::cycleSection);
     this.updateSectionTabLabels();
   }
 
@@ -174,9 +174,18 @@ public class KeybindsScreen extends VerticalLayoutScreen {
   }
 
   private void updateSectionTabLabels() {
-    this.allTab.setText(new RawText(this.activeSection == BindingSection.ALL ? "[All]" : "All"));
-    this.keyboardTab.setText(new RawText(this.activeSection == BindingSection.KEYBOARD ? "[Keyboard]" : "Keyboard"));
-    this.controllerTab.setText(new RawText(this.activeSection == BindingSection.CONTROLLER ? "[Controller]" : "Controller"));
+    this.updateSectionTabLabel(this.allTab, BindingSection.ALL);
+    this.updateSectionTabLabel(this.keyboardTab, BindingSection.KEYBOARD);
+    this.updateSectionTabLabel(this.controllerTab, BindingSection.CONTROLLER);
+  }
+
+  private void updateSectionTabLabel(final Button tab, final BindingSection section) {
+    final String name = sectionName(section);
+    tab.setText(new RawText(this.activeSection == section ? '[' + name + ']' : name));
+  }
+
+  private static String sectionName(final BindingSection section) {
+    return I18n.translate("lod_core.ui.keybinds." + section.name().toLowerCase(java.util.Locale.ROOT));
   }
 
   private static byte[] snapshotBindings() {

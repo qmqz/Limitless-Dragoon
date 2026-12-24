@@ -3,3 +3,5 @@ turn_order.name=Ordine dei Turni
 
 turn_order.config.show_turn_order.label=Mostra ordine dei turni
 turn_order.config.show_turn_order.help=Mostra in alto a sinistra, durante la battaglia, chi agirà dopo.\nIl gioco originale non lo mostra.
+
+turn_order.title=Ordine dei turni

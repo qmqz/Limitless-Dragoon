@@ -27,6 +27,7 @@ import legend.game.Main;
 import legend.game.Scus94491BpeSegment;
 import legend.game.fmv.Fmv;
 import legend.game.fmv.VideoPlayer;
+import legend.game.i18n.DiscLanguage;
 import legend.game.i18n.I18n;
 import legend.game.inventory.ItemIcon;
 import legend.game.inventory.screens.FontOptions;
@@ -48,6 +49,7 @@ import legend.game.textures.TextureAtlas;
 import legend.game.textures.TexturePacker;
 import legend.game.tmd.TmdObjLoader;
 import legend.game.ui.GameOverlay;
+import legend.game.unpacker.LanguageDiscUnpacker;
 import legend.game.unpacker.Unpacker;
 import legend.game.unpacker.UnpackerException;
 import legend.game.unpacker.UnpackerStoppedRuntimeException;
@@ -89,6 +91,7 @@ public final class GameEngine {
 
   private static ModManager.Access MOD_ACCESS;
   private static LangManager.Access LANG_ACCESS;
+  private static boolean discLanguageReady;
   private static EventManager.Access EVENT_ACCESS;
   private static Registries.Access REGISTRY_ACCESS;
   public static final ModManager MODS = new ModManager(access -> MOD_ACCESS = access, "lod", "lod_core");
@@ -221,6 +224,13 @@ public final class GameEngine {
             } catch(final Exception e) {
               statusText = I18n.translate("unpacker.patching_failed");
               throw e;
+            }
+
+            try {
+              LanguageDiscUnpacker.unpack(Path.of("isos"));
+            } catch(final UnpackerStoppedRuntimeException e) {
+              LOGGER.info("Unpacking stopped");
+              return;
             }
 
             statusText = "";
@@ -375,6 +385,11 @@ public final class GameEngine {
     final Locale locale = CONFIG.getConfig(CoreMod.LANGUAGE_CONFIG.get());
     LANG_ACCESS.reset();
     LANG_ACCESS.initialize(MODS, locale);
+
+    if(discLanguageReady) {
+      DiscLanguage.load(locale, CONFIG.getConfig(CoreMod.LANGUAGE_VOICES_CONFIG.get()));
+    }
+
     loadLangOverrides(locale);
   }
 
@@ -440,6 +455,10 @@ public final class GameEngine {
     }
 
     synchronized(INIT_LOCK) {
+      // Translations from discs can only be used once unpacking is done
+      discLanguageReady = true;
+      loadLang();
+
       Scus94491BpeSegment.main();
 
       TmdObjLoader.fromModel("Shadow", shadowModel_800bda10);

@@ -10,6 +10,7 @@ import legend.core.renderer.Obj;
 import legend.core.renderer.QuadBuilder;
 import legend.core.renderer.QueuedModelStandard;
 import legend.core.renderer.Texture;
+import legend.game.i18n.DiscLanguage;
 import legend.game.inventory.screens.FontOptions;
 import legend.game.inventory.screens.InputPropagation;
 import legend.game.modding.coremod.CoreMod;
@@ -153,7 +154,7 @@ public class SeveredSaveCard extends BlankSaveCard {
       }
 
       renderText(this.savedGame.version, x - 3, y + 2, TINY);
-      renderText(this.savedGame.locationName, x + 258, y + 47, UI_TEXT_CENTERED);
+      renderText(DiscLanguage.nameOnOneLine(DiscLanguage.MENU, this.savedGame.locationName), x + 258, y + 47, UI_TEXT_CENTERED);
 
       if(this.selectedCharacter < this.charIndices.size()) {
         final int charIndex = this.charIndices.getInt(this.selectedCharacter);

@@ -297,6 +297,15 @@ public final class AndroidEnv {
     return new File(gameFilesDir().toFile(), "version").isFile();
   }
 
+  /** Any thread: show a short message on top of whatever is on screen. */
+  static void toast(final String message) {
+    Log.i("SC-Env", message);
+    final android.app.Activity act = activity;
+    if(act != null) {
+      act.runOnUiThread(() -> android.widget.Toast.makeText(act, message, android.widget.Toast.LENGTH_LONG).show());
+    }
+  }
+
   /** Game thread -> UI thread: engine exited cleanly, close the app. */
   private static void quitToLauncher() {
     final android.app.Activity act = activity;
@@ -563,8 +572,9 @@ public final class AndroidEnv {
   /**
    * Fail-fast guard called before Unpacker.unpack() (staged transform on
    * GameEngine). The extracted files/ tree is roughly the size of the source
-   * disc images, so require that much free space on the game-data volume
-   * plus headroom — otherwise the unpack dies partway through with a useless
+   * US disc images, so require that much free space on the game-data volume
+   * plus headroom, and what the language discs need if they are going to be
+   * unpacked — otherwise the unpack dies partway through with a useless
    * "No space left on device" (and, worse, a worker-thread crash report).
    */
   public static void checkUnpackSpace() throws legend.game.unpacker.UnpackerException {
@@ -575,7 +585,7 @@ public final class AndroidEnv {
           continue;
         }
         try(final java.util.stream.Stream<Path> entries = Files.list(dir)) {
-          needed += entries.filter(Files::isRegularFile).mapToLong(p -> {
+          needed += entries.filter(Files::isRegularFile).filter(p -> DiscImage.detect(p).kind() != DiscImage.Kind.LANGUAGE).mapToLong(p -> {
             try {
               return Files.size(p);
             } catch(final IOException | RuntimeException e) {
@@ -594,24 +604,30 @@ public final class AndroidEnv {
       return; // no ISOs found — the unpacker's own "insert discs" flow reports
     }
 
-    final Path target = gameFilesDir();
-    long free;
+    final long languages = LanguageDiscs.neededSpace(LanguageDiscs.findVolumeIds());
+    needed += languages;
+
+    final long free = freeBytes(gameFilesDir());
+    if(free < needed) {
+      throw new legend.game.unpacker.UnpackerException(String.format(java.util.Locale.US,
+        "Not enough free space — unpacking needs about %.1f GB but only %.1f GB is available. Free up space or pick a different game-data location in Settings."
+          + (languages > 0 ? " Without the extra language discs it needs %.1f GB less." : ""),
+        needed / 1_073_741_824.0, free / 1_073_741_824.0, languages / 1_073_741_824.0));
+    }
+  }
+
+  /** Free space where {@code target} is, or a very large number if that can't be found out. */
+  static long freeBytes(final Path target) {
     try {
-      free = new android.os.StatFs(target.toString()).getAvailableBytes();
+      return new android.os.StatFs(target.toString()).getAvailableBytes();
     } catch(final RuntimeException e) {
       try {
-        free = Files.getFileStore(target).getUsableSpace();
+        return Files.getFileStore(target).getUsableSpace();
       } catch(final IOException | RuntimeException ex) {
         // SecurityException from getFileStore is what crashed on the Odin
         // M2 (issue #54) — a probe that can't probe must not be fatal.
-        return;
+        return Long.MAX_VALUE;
       }
-    }
-
-    if(free < needed) {
-      throw new legend.game.unpacker.UnpackerException(String.format(java.util.Locale.US,
-        "Not enough free space — unpacking needs about %.1f GB but only %.1f GB is available. Free up space or pick a different game-data location in Settings.",
-        needed / 1_073_741_824.0, free / 1_073_741_824.0));
     }
   }
 
@@ -725,6 +741,11 @@ public final class AndroidEnv {
     clearUnpackVersion();
     unpackOrRepair();
     new legend.game.unpacker.scripts.ScriptPatcher(patchesDir, filesDir, cacheDir, backupsDir).apply();
+  }
+
+  /** Adds the languages the player has discs for, staged via the GameEngine transform. Runs after patching. */
+  public static void unpackLanguages() {
+    LanguageDiscs.unpack();
   }
 
   /** Location the files/ tree should be moved from on this boot, or null. */

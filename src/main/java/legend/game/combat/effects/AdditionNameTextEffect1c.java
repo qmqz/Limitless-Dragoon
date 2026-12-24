@@ -4,10 +4,13 @@ import legend.core.MathHelper;
 import legend.core.memory.Method;
 import legend.core.memory.types.TriConsumer;
 import legend.core.renderer.Translucency;
+import legend.game.i18n.DiscLanguage;
 import legend.game.scripting.ScriptState;
 import legend.game.scripting.ScriptedObject;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
+
+import java.text.Normalizer;
 
 import static legend.game.Graphics.centreScreenX_1f8003dc;
 import static legend.game.Graphics.centreScreenY_1f8003de;
@@ -39,30 +42,41 @@ public class AdditionNameTextEffect1c implements ScriptedObject {
     ScriptedObject.renderScriptDebugText(state, viewspace.x + centreScreenX_1f8003dc - 9.0f, viewspace.y + centreScreenY_1f8003de - 9.0f);
   }
 
-  @Method(0x800d37dcL)
-  private void renderAdditionNameChar(final int x, final int y, final String additionName, final int charOffset, final int brightness) {
-    int charIndex = 0;
-
-    //LAB_800d3838
-    int chr;
-    while(true) {
-      chr = asciiTable_800fa788[charIndex];
-
-      if(additionName.charAt(charOffset) == chr) {
-        break;
+  /** The index of a letter in the battle UI texture */
+  private static int getLetterIndex(final char chr) {
+    // The texture of other releases has more letters
+    if(DiscLanguage.isActive()) {
+      switch(chr) {
+        case 'á': return 67;
+        case 'é': return 70;
+        case 'í': return 72;
+        case 'ñ': return 73;
+        case 'ó': return 74;
+        case '.': return 78;
       }
-
-      if(chr == 0) {
-        //LAB_800d3860
-        charIndex = 91;
-        break;
-      }
-
-      charIndex++;
     }
 
-    //LAB_800d3864
-    battleUiParts.queueLetter(charIndex, x, y, 0xa, Translucency.B_PLUS_F, brightness, 1.0f, 1.0f);
+    final char base = removeAccent(chr);
+
+    //LAB_800d3838
+    for(int charIndex = 0; asciiTable_800fa788[charIndex] != 0; charIndex++) {
+      if(asciiTable_800fa788[charIndex] == base) {
+        return charIndex;
+      }
+    }
+
+    //LAB_800d3860
+    return 91;
+  }
+
+  /** Accented letters are as wide as the ones without an accent */
+  public static char removeAccent(final char chr) {
+    return chr < 0x80 ? chr : Normalizer.normalize(String.valueOf(chr), Normalizer.Form.NFD).charAt(0);
+  }
+
+  @Method(0x800d37dcL)
+  private void renderAdditionNameChar(final int x, final int y, final String additionName, final int charOffset, final int brightness) {
+    battleUiParts.queueLetter(getLetterIndex(additionName.charAt(charOffset)), x, y, 0xa, Translucency.B_PLUS_F, brightness, 1.0f, 1.0f);
   }
 
   @Method(0x800d3a20L)

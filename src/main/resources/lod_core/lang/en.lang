@@ -50,6 +50,7 @@ lod_core.ui.message_box.no=No
 lod_core.ui.input_box.accept=Accept
 lod_core.ui.input_box.cancel=Cancel
 
+lod_core.ui.new_campaign.default_name=New Campaign
 lod_core.ui.new_campaign.campaign_name=Campaign name
 lod_core.ui.new_campaign.campaign_name_in_use=Campaign name already\nin use
 lod_core.ui.new_campaign.campaign=Campaign
@@ -333,6 +334,8 @@ lod_core.config.sfx_volume.label=Volume - SFX
 lod_core.config.sfx_volume.help=Volume of sound effects only.
 lod_core.config.fmv_volume.label=Volume - FMV
 lod_core.config.fmv_volume.help=Volume of movie scenes only.
+lod_core.config.language_voices.label=Language Disc Voices
+lod_core.config.language_voices.help=Uses the voices and movies from your own discs of the language you picked.\nDoes nothing in English or if you do not have those discs.\nTurn off to hear the English voices with translated text.
 lod_core.config.music_interpolation_precision.label = Interpolation Precision
 lod_core.config.music_interpolation_precision.help=How smoothly music notes are played back. Retail is the original sound.\nHigher is cleaner but uses more CPU.
 lod_core.config.music_interpolation_precision.Quarter = Quarter
@@ -365,8 +368,8 @@ lod_core.config.ignore_steam_input_mode.IGNORE_WHEN_GAMEPAD_USED=Ignore when gam
 lod_core.config.ignore_steam_input_mode.NONE=Off (allow Steam Input)
 lod_core.config.retail_font.label=Font
 lod_core.config.retail_font.help=The font used for text in the game.
-lod_core.config.language.label=Language (WIP, Menu Only)
-lod_core.config.language.help=Changes the language of menus. This is a work in progress, so most of\nthe game still appears in English.
+lod_core.config.language.label=Language
+lod_core.config.language.help=Changes the language of menus and settings. For Spanish, the story, names,\nvoices and movies are also translated if you add your own four Spanish\ndiscs next to the US discs and restart the game. The US discs are always needed.
 lod_core.config.show_fps.label=Show FPS
 lod_core.config.show_fps.help=Shows how many frames per second the game is running at.
 lod_core.config.disable_boat_rocking.label=Disable Boat Rocking
@@ -628,3 +631,13 @@ lod_core.config.orientation.help=Force the screen into portrait or landscape, or
 lod_core.config.orientation.AUTO=Auto
 lod_core.config.orientation.LANDSCAPE=Landscape
 lod_core.config.orientation.PORTRAIT=Portrait
+
+# Keybinds screen
+lod_core.ui.keybinds.section=Section
+lod_core.ui.keybinds.all=All
+lod_core.ui.keybinds.keyboard=Keyboard
+lod_core.ui.keybinds.controller=Controller
+
+lod_core.ui.save_game.rename=Rename
+lod_core.ui.save_game.rename_save=Rename save:
+lod_core.ui.shop.unknown_entry=Unknown

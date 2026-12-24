@@ -28,13 +28,17 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import legend.game.unpacker.LanguageDisc;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * First-run setup screen: lets the user pick their four LoD disc images via
@@ -68,6 +72,7 @@ public final class SetupView extends ScrollView {
   private final Runnable onStart;
 
   private final DiscCard[] discCards = new DiscCard[4];
+  private final List<LanguageCard> languageCards = new ArrayList<>();
   private final TextView unrecognized;
   private final Button startButton;
   private final LinearLayout importPanel;
@@ -97,6 +102,8 @@ public final class SetupView extends ScrollView {
   /** Bytes an earlier download left behind. */
   private long hdSaved;
   private int discsFound;
+  /** Space for the languages that will be unpacked */
+  private long languageSpace;
 
   private volatile boolean cancelImport;
   private Thread importThread;
@@ -294,6 +301,14 @@ public final class SetupView extends ScrollView {
     for(int i = 0; i < 4; i++) {
       final DiscCard card = this.discCard(i + 1);
       this.discCards[i] = card;
+      final LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+      lp.bottomMargin = this.dp(6);
+      right.addView(card.root, lp);
+    }
+
+    for(final LanguageDisc language : LanguageDisc.ALL) {
+      final LanguageCard card = this.languageCard(language);
+      this.languageCards.add(card);
       final LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
       lp.bottomMargin = this.dp(6);
       right.addView(card.root, lp);
@@ -509,6 +524,57 @@ public final class SetupView extends ScrollView {
     return card;
   }
 
+  private static final class LanguageCard {
+    LanguageDisc language;
+    LinearLayout root;
+    TextView title;
+    TextView sub;
+  }
+
+  private LanguageCard languageCard(final LanguageDisc language) {
+    final LanguageCard card = new LanguageCard();
+    card.language = language;
+
+    card.root = new LinearLayout(this.activity);
+    card.root.setOrientation(LinearLayout.VERTICAL);
+    card.root.setBackground(this.rounded(COLOUR_SURFACE, 14, COLOUR_STROKE, 1));
+    card.root.setPadding(this.dp(14), this.dp(9), this.dp(14), this.dp(9));
+    card.root.setOnClickListener(v -> this.launchPicker());
+    final TypedValue selectable = new TypedValue();
+    this.activity.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, selectable, true);
+    card.root.setForeground(this.activity.getDrawable(selectable.resourceId));
+
+    card.title = this.text(LanguageDiscs.name(language) + " discs (optional)", COLOUR_TEXT, 14, true);
+    card.root.addView(card.title);
+
+    card.sub = this.text("", COLOUR_DIM, 12, false);
+    card.root.addView(card.sub);
+
+    return card;
+  }
+
+  private void updateLanguageCard(final LanguageCard card, final Set<String> found) {
+    final String name = LanguageDiscs.name(card.language);
+    final LanguageDiscs.State state = LanguageDiscs.state(card.language, found, LanguageDiscs.installed(card.language));
+
+    card.sub.setText(switch(state) {
+      case NONE -> "Do you have the four " + name + " discs too? Add them for " + name + " text, voices and movies. Tap to choose.";
+      case INCOMPLETE -> {
+        final List<Integer> missing = LanguageDiscs.missing(card.language, found);
+        final StringBuilder text = new StringBuilder("Still missing: disc ").append(missing.get(0));
+        for(int i = 1; i < missing.size(); i++) {
+          text.append(i == missing.size() - 1 ? " and " : ", ").append(missing.get(i));
+        }
+        yield text.append(". You can play without them.").toString();
+      }
+      case NEEDS_US -> "All four discs found. The four US discs are needed too. If you deleted them, please add them again.";
+      case READY -> "All four discs found. " + name + " is added when you press Start. Then choose it under Language in the game's options.";
+      case INSTALLED -> name + " is installed. Choose it under Language in the game's options. You don't need the " + name + " discs anymore.";
+    });
+    card.title.setTextColor(state == LanguageDiscs.State.READY || state == LanguageDiscs.State.INSTALLED ? COLOUR_OK : COLOUR_TEXT);
+    card.sub.setTextColor(state == LanguageDiscs.State.NEEDS_US ? COLOUR_ERR : COLOUR_DIM);
+  }
+
   private void updateStorageCard() {
     if(this.storageGranted) {
       this.storageTitle.setText("Shared storage enabled");
@@ -595,7 +661,7 @@ public final class SetupView extends ScrollView {
 
     String text = "Free space: " + HdArtService.gb(this.freeBytes()) + " GB.";
     if(!AndroidEnv.gameUnpacked()) {
-      text += " The game needs about " + HdArtService.gb(this.discSpace() + GAME_DATA_SIZE) + " GB.";
+      text += " The game needs about " + HdArtService.gb(this.discSpace() + GAME_DATA_SIZE + this.languageSpace) + " GB.";
     }
     if(!this.hdInstalled) {
       final HdArtDownload download = HdArtService.download();
@@ -659,7 +725,7 @@ public final class SetupView extends ScrollView {
     // Unpacking the game comes after this and needs its own space
     final boolean gameToo = !AndroidEnv.gameUnpacked();
     final boolean sameStorage = AndroidEnv.gameDataRoot().equals(this.activity.getFilesDir());
-    final long game = gameToo ? this.discSpace() + (sameStorage ? GAME_DATA_SIZE : 0) : 0;
+    final long game = gameToo ? this.discSpace() + (sameStorage ? GAME_DATA_SIZE + this.languageSpace : 0) : 0;
     final long missing = left + GB + game - this.freeBytes();
     if(missing > 0) {
       this.hdDialog("Not enough space", "Please free up " + HdArtService.gb(missing + GB / 10) + " GB on your phone, then try again."
@@ -880,35 +946,35 @@ public final class SetupView extends ScrollView {
     final DiscImage.Info[] infos = new DiscImage.Info[4];
     final List<String> other = new ArrayList<>();
     int found = 0;
+    final List<java.nio.file.Path> dirs = AndroidEnv.isoDirs();
+    final Set<String> volumeIds = new HashSet<>();
 
-    for(final java.nio.file.Path dir : AndroidEnv.isoDirs()) {
-      final File[] files = dir.toFile().listFiles();
-      if(files == null) {
+    for(final File file : LanguageDiscs.files()) {
+      final DiscImage.Info info = DiscImage.detect(file.toPath());
+      final int slot = info.disc() - 1;
+
+      if(info.volumeId() != null) {
+        volumeIds.add(info.volumeId());
+      }
+
+      // Only language discs can be in a folder of their own
+      if(info.kind() == DiscImage.Kind.LANGUAGE || !dirs.contains(file.getParentFile().toPath())) {
         continue;
       }
 
-      for(final File file : files) {
-        if(!file.isFile() || file.getName().endsWith(".part")) {
-          continue;
+      if(info.kind() == DiscImage.Kind.US && slot >= 0 && (discs[slot] == null || infos[slot].kind() == DiscImage.Kind.OTHER_REGION)) {
+        // A US disc displaces a wrong-region file claiming its slot
+        if(discs[slot] != null) {
+          other.add(discs[slot].getName());
         }
-
-        final DiscImage.Info info = DiscImage.detect(file.toPath());
-        final int slot = info.disc() - 1;
-
-        if(info.kind() == DiscImage.Kind.US && slot >= 0 && (discs[slot] == null || infos[slot].kind() == DiscImage.Kind.OTHER_REGION)) {
-          // A US disc displaces a wrong-region file claiming its slot
-          if(discs[slot] != null) {
-            other.add(discs[slot].getName());
-          }
-          discs[slot] = file;
-          infos[slot] = info;
-        } else if(info.kind() == DiscImage.Kind.OTHER_REGION && slot >= 0 && discs[slot] == null) {
-          // Occupies the slot so the user sees which disc it is, but flags the region
-          discs[slot] = file;
-          infos[slot] = info;
-        } else {
-          other.add(file.getName());
-        }
+        discs[slot] = file;
+        infos[slot] = info;
+      } else if(info.kind() == DiscImage.Kind.OTHER_REGION && slot >= 0 && discs[slot] == null) {
+        // Occupies the slot so the user sees which disc it is, but flags the region
+        discs[slot] = file;
+        infos[slot] = info;
+      } else {
+        other.add(file.getName());
       }
     }
 
@@ -919,6 +985,10 @@ public final class SetupView extends ScrollView {
     }
 
     this.discsFound = found;
+    this.languageSpace = LanguageDiscs.neededSpace(volumeIds);
+    for(final LanguageCard card : this.languageCards) {
+      this.updateLanguageCard(card, volumeIds);
+    }
     this.rescanHdArt();
 
     // The same file can be visible in both scanned dirs (internal + public);

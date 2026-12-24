@@ -11,11 +11,13 @@ import legend.core.renderer.Obj;
 import legend.core.renderer.QuadBuilder;
 import legend.core.renderer.QueuedModelStandard;
 import legend.core.renderer.Translucency;
+import legend.game.i18n.DiscLanguage;
 import legend.game.inventory.screens.FontOptions;
 import legend.game.inventory.screens.TextColour;
 import legend.game.modding.coremod.CoreMod;
 import legend.game.modding.coremod.config.QuickTextMode;
 import legend.game.scripting.FlowControl;
+import legend.game.scripting.Param;
 import legend.game.scripting.RunningScript;
 import legend.game.scripting.ScriptDescription;
 import legend.game.scripting.ScriptParam;
@@ -116,6 +118,11 @@ public final class Text {
     }
   }
 
+  /** Text is translated when it is shown, so scripts always stay in English */
+  public static DiscLanguage.ScriptText translateScriptText(final RunningScript<?> script, final Param param) {
+    return DiscLanguage.scriptText(script.scriptState_04.frame().file.name, LodString.fromParam(param));
+  }
+
   @ScriptDescription("Sets a textbox's text and type")
   @ScriptParam(direction = ScriptParam.Direction.IN, type = ScriptParam.Type.INT, name = "index", description = "The textbox index")
   @ScriptParam(direction = ScriptParam.Direction.IN, type = ScriptParam.Type.INT, name = "type", description = "The textbox type")
@@ -128,7 +135,7 @@ public final class Text {
     final TextboxText84 textboxText = textboxText_800bdf38[textboxIndex];
     textboxText.type_04 = script.params_20[1].get();
     textboxText.flags_08 |= TextboxText84.SHOW_ARROW;
-    textboxText.str_24 = LodString.fromParam(script.params_20[2]);
+    textboxText.str_24 = translateScriptText(script, script.params_20[2]).text();
     textboxText.chars_58 = new TextboxChar08[textboxText.chars_1c * (textboxText.lines_1e + 1)];
     Arrays.setAll(textboxText.chars_58, i -> new TextboxChar08());
     calculateAppropriateTextboxBounds(textboxIndex, textboxText.x_14, textboxText.y_16);
@@ -160,13 +167,14 @@ public final class Text {
       textbox.renderBorder_06 = renderBorder_80052b68[packed & 0xf];
       textbox.x_14 = script.params_20[2].get();
       textbox.y_16 = script.params_20[3].get();
-      textbox.chars_18 = script.params_20[4].get() + 1;
-      textbox.lines_1a = script.params_20[5].get() + 1;
+      final DiscLanguage.ScriptText text = translateScriptText(script, script.params_20[6]);
+      textbox.chars_18 = text.width(script.params_20[4].get()) + 1;
+      textbox.lines_1a = text.height(script.params_20[5].get()) + 1;
       textboxText.type_04 = textType;
-      textboxText.str_24 = LodString.fromParam(script.params_20[6]);
+      textboxText.str_24 = text.text();
 
       // This is a stupid hack to allow inns to display 99,999,999 gold without the G falling down to the next line (see GH#546)
-      if("?Funds ?G".equals(textboxText.str_24.get())) {
+      if("?Funds ?G".equals(text.original().get())) {
         textbox.chars_18++;
       }
 
