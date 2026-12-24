@@ -114,7 +114,11 @@ public class GLES30 extends GLES20 {
   public static int glGetProgramBinary(final int program, final Buffer binary) {
     final int[] length = new int[1];
     final int[] format = new int[1];
-    legend.game.android.GlNative.glGetProgramBinary(program, remaining(binary), length, 0, format, 0, binary, 0);
+    final int capacity = remaining(binary);
+    legend.game.android.GlNative.glGetProgramBinary(program, capacity, length, 0, format, 0, binary, byteOff(binary));
+    if(length[0] <= 0 || length[0] > capacity || GLES20.glGetError() != GLES20.GL_NO_ERROR) {
+      return -1;
+    }
     return format[0];
   }
 }

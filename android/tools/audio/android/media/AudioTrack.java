@@ -6,6 +6,7 @@ package android.media;
  */
 public final class AudioTrack {
   public static final int MODE_STREAM = 1;
+  public static final int STATE_INITIALIZED = 1;
   public static final int PLAYSTATE_PAUSED = 2;
   public static final int PLAYSTATE_PLAYING = 3;
 
@@ -106,6 +107,10 @@ public final class AudioTrack {
 
   public synchronized int getPlayState() {
     return this.state;
+  }
+
+  public int getState() {
+    return STATE_INITIALIZED;
   }
 
   public int getUnderrunCount() {

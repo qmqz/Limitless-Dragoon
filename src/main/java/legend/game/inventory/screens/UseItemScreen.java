@@ -187,7 +187,7 @@ public class UseItemScreen extends MenuScreen {
 
     if(this.loadingStage == 3) {
       if(this.itemTargetAll) {
-        for(int i = 0; i < CHAR_SLOTS; i++) {
+        for(int i = 0; i < Math.min(characterIndices_800bdbb8.size(), CHAR_SLOTS); i++) {
           uploadRenderable(this.charHighlight[i], 0, 0);
         }
       } else {
@@ -292,6 +292,9 @@ public class UseItemScreen extends MenuScreen {
     } else if(this.loadingStage == 3) {
       for(int slot = 0; slot < Math.min(characterIndices_800bdbb8.size(), CHAR_SLOTS); slot++) {
         if(MathHelper.inBox((int)x, (int)y, this.getCharacterPortraitX(slot) - 11, 110, 48, 112)) {
+          if(!this.itemTargetAll) {
+            this.charSlot = slot + this.charScroll;
+          }
           this.menuStage3Select();
           return InputPropagation.HANDLED;
         }
@@ -364,9 +367,10 @@ public class UseItemScreen extends MenuScreen {
   }
 
   private void menuStage2NavigateBottom() {
-    if(this.itemSlot != 4) {
+    final int targetSlot = Math.min(4, Math.max(0, this.itemCount - this.itemScroll - 1));
+    if(this.itemSlot != targetSlot) {
       playMenuSound(1);
-      this.itemSlot = 4;
+      this.itemSlot = targetSlot;
       this.itemHighlight.y_44 = this.getItemSlotY(this.itemSlot);
     }
   }

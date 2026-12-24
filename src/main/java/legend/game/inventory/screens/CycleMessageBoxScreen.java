@@ -169,9 +169,13 @@ public class CycleMessageBoxScreen extends MenuScreen {
     return InputPropagation.PROPAGATE;
   }
 
+  protected int getCurrentResultValue() {
+    return this.currentIndex;
+  }
+
   @Override
   protected InputPropagation mouseClick(final double x, final double y, final int button, final Set<InputMod> mods) {
-    return this.mouseClick(x, y, button, mods, 0);
+    return this.mouseClick(x, y, button, mods, this.getCurrentResultValue());
   }
 
   protected InputPropagation mouseClick(final double x, final double y, final int button, final Set<InputMod> mods, final int intValue) {
@@ -292,9 +296,11 @@ public class CycleMessageBoxScreen extends MenuScreen {
     }
 
     if(this.messageBox.type_15 == MessageBoxType.ALERT) {
-      playMenuSound(2);
-      this.result = new CycleMessageBoxResult(MessageBoxResult.YES);
-      this.messageBox.state_0c = 4;
+      if((action == INPUT_ACTION_MENU_CONFIRM.get() || action == INPUT_ACTION_MENU_BACK.get()) && !repeat) {
+        playMenuSound(2);
+        this.result = new CycleMessageBoxResult(MessageBoxResult.YES, this.getCurrentResultValue());
+        this.messageBox.state_0c = 4;
+      }
       return InputPropagation.HANDLED;
     }
 

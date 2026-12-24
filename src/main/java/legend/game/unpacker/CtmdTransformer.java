@@ -222,22 +222,22 @@ public final class CtmdTransformer {
     containerData.read(0, newData, containerOffset, 0xc);
 
     // Adjust DEFF container pointers
-    final int deffContainerPtr10 = MathHelper.getShort(newData, 0x10);
+    final int deffContainerPtr10 = MathHelper.getShort(newData, 0x10) & 0xffff;
     if(deffContainerPtr10 > containerOffset) {
       MathHelper.setShort(newData, 0x10, (short)(deffContainerPtr10 + containerSizeDifference));
     }
 
     final int type = newData[3];
     if(type != 0x3) {
-      final int deffContainerPtr14 = MathHelper.getShort(newData, 0x14); // NOTE: for type 4 DEFF containers, this may be the 0xc container header, but that should be fine because 0xc will be < the offset
+      final int deffContainerPtr14 = MathHelper.getShort(newData, 0x14) & 0xffff; // NOTE: for type 4 DEFF containers, this may be the 0xc container header, but that should be fine because 0xc will be < the offset
       if(deffContainerPtr14 > containerOffset) {
         MathHelper.setShort(newData, 0x14, (short)(deffContainerPtr14 + containerSizeDifference));
       }
     }
 
     // Adjust 0xc container pointers
-    final int cContainerPtr4 = MathHelper.getShort(newData, containerOffset + 0x4);
-    final int cContainerPtr8 = MathHelper.getShort(newData, containerOffset + 0x8);
+    final int cContainerPtr4 = MathHelper.getShort(newData, containerOffset + 0x4) & 0xffff;
+    final int cContainerPtr8 = MathHelper.getShort(newData, containerOffset + 0x8) & 0xffff;
 
     if(cContainerPtr4 > 0xc) {
       MathHelper.setShort(newData, containerOffset + 0x4, (short)(cContainerPtr4 + tmdSizeDifference));
@@ -366,6 +366,8 @@ public final class CtmdTransformer {
       }
 
       final boolean gradated = (group.header() & 0x4_0000) != 0;
+      final boolean normals = (group.header() & 0x1_0000) == 0;
+      final boolean gouraud = (primitiveId & 0b1_0000) != 0;
       final boolean quad = (primitiveId & 0b1000) != 0;
       final boolean textured = (primitiveId & 0b100) != 0;
       final boolean lit = (primitiveId & 0b1) == 0;
@@ -400,7 +402,7 @@ public final class CtmdTransformer {
         }
 
         for(int vertexIndex = 0; vertexIndex < vertexCount; vertexIndex++) {
-          if(lit) {
+          if(normals && (gouraud || vertexIndex == 0)) {
             final int normalIndex = (int)MathHelper.get(primitives, readIndex, 2);
             if(normalIndex >= table.normalCount_0c) {
               throw new RuntimeException("Invalid normal index " + normalIndex);

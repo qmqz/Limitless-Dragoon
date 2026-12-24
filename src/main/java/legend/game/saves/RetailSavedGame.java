@@ -115,7 +115,7 @@ public class RetailSavedGame extends SavedGame {
     this.goodsIds.stream().map(REGISTRIES.goods::getEntry).forEach(entry -> gameState.goods_19c.give(entry, GoodsSource.INITIALIZATION));
     System.arraycopy(this._1a4, 0, gameState._1a4, 0, this._1a4.length);
     System.arraycopy(this.chestFlags, 0, gameState.chestFlags_1c4, 0, this.chestFlags.length);
-    this.equipmentIds.stream().map(REGISTRIES.equipment::getEntry).map(RegistryDelegate::get).forEach(gameState.equipment_1e8::add);
+    this.equipmentIds.stream().map(REGISTRIES.equipment::getEntry).filter(RegistryDelegate::isValid).map(RegistryDelegate::get).forEach(gameState.equipment_1e8::add);
 
     for(final InventoryEntry entry : this.itemIds) {
       final RegistryDelegate<Item> delegate = GameEngine.REGISTRIES.items.getEntry(entry.id);
@@ -192,7 +192,8 @@ public class RetailSavedGame extends SavedGame {
         if(REGISTRIES.additions.hasEntry(savedCharacter.selectedAddition)) {
           character.selectedAddition_19 = savedCharacter.selectedAddition;
         } else {
-          character.selectedAddition_19 = character.getUnlockedAdditions().getFirst();
+          final var unlocked = character.getUnlockedAdditions();
+          character.selectedAddition_19 = unlocked.isEmpty() ? null : unlocked.get(0);
         }
       }
 
@@ -253,7 +254,7 @@ public class RetailSavedGame extends SavedGame {
   private void updateAddition(final CharacterData2c character, final int timestamp, final RegistryId id, final SeveredSavedCharacterV1.AdditionInfo saveAdditionInfo) {
     final CharacterAdditionInfo charAdditionInfo = character.getAdditionInfo(id);
 
-    if(charAdditionInfo != null) {
+    if(charAdditionInfo != null && saveAdditionInfo != null) {
       charAdditionInfo.level = saveAdditionInfo.level;
       charAdditionInfo.xp = saveAdditionInfo.xp;
 

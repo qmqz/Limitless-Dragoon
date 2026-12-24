@@ -45,13 +45,16 @@ public final class CrashReporter {
       return;
     }
 
+    final java.lang.ref.WeakReference<Activity> activityRef = new java.lang.ref.WeakReference<>(activity);
+    final Context appContext = activity.getApplicationContext();
+
     new Thread(() -> {
       final List<GameLog.PendingCrash> pending = GameLog.pendingCrashes();
       if(pending.isEmpty()) {
         return;
       }
 
-      final SharedPreferences prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+      final SharedPreferences prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
       switch(prefs.getString(KEY_MODE, "ask")) {
         case MODE_NEVER:
           return;
@@ -59,7 +62,15 @@ public final class CrashReporter {
           sendAll(pending);
           return;
         default:
-          activity.runOnUiThread(() -> prompt(activity, prefs, pending));
+          final Activity act = activityRef.get();
+          if(act != null && !act.isFinishing() && !act.isDestroyed()) {
+            act.runOnUiThread(() -> {
+              final Activity live = activityRef.get();
+              if(live != null && !live.isFinishing() && !live.isDestroyed()) {
+                prompt(live, prefs, pending);
+              }
+            });
+          }
       }
     }, "crash-reporter-scan").start();
   }
@@ -164,7 +175,8 @@ public final class CrashReporter {
         exception = ex; // last Caused-by line wins: the root cause dedups best
       } else if(frame == null && line.startsWith("at ")
           && (line.contains("legend.") || line.contains("lod.") || line.contains("org.legendofdragoon.") || line.contains("org.joml."))) {
-        frame = line.substring(3, line.indexOf('('));
+        final int paren = line.indexOf('(');
+        frame = paren > 3 ? line.substring(3, paren) : line.substring(3);
       }
     }
 

@@ -66,7 +66,10 @@ public class BigList<T> extends Control {
     this.updateEntries();
 
     if(entry instanceof final CompletionStage<?> future) {
-      future.thenAcceptAsync(e -> label.setText(this.entryToString.apply(entry)));
+      future.whenCompleteAsync((e, err) -> {
+        final TextComponent text = this.entryToString.apply(entry);
+        this.deferAction(() -> label.setText(text));
+      });
     }
   }
 
@@ -78,18 +81,24 @@ public class BigList<T> extends Control {
       this.removeControl(this.labels.get(index));
       this.labels.remove(index);
 
-      if(this.labels.isEmpty() && this.highlightHandler != null) {
-        this.highlightHandler.highlight(null);
-      } else if(this.slot >= this.entries.size()) {
-        if(this.scroll > 0) {
-          this.scroll--;
+      if(this.entries.isEmpty()) {
+        this.slot = -1;
+        this.scroll = 0;
+        this.updateEntries();
+        if(this.highlightHandler != null) {
+          this.highlightHandler.highlight(null);
+        }
+      } else {
+        if(this.scroll > 0 && this.scroll + MAX_VISIBLE_ENTRIES > this.entries.size()) {
+          this.scroll = Math.max(0, this.entries.size() - MAX_VISIBLE_ENTRIES);
         }
 
-        this.highlight(this.slot - 1);
+        if(index < this.slot) {
+          this.slot--;
+        }
+        this.slot = Math.max(0, Math.min(this.slot, this.entries.size() - 1));
         this.updateEntries();
-      } else {
-        this.updateEntries();
-        this.highlight(this.slot);
+        this.moveHighlight(this.slot);
 
         if(this.highlightHandler != null) {
           this.highlightHandler.highlight(this.getSelected());
@@ -131,7 +140,7 @@ public class BigList<T> extends Control {
   }
 
   public T getSelected() {
-    if(this.slot >= this.entries.size()) {
+    if(this.slot < 0 || this.slot >= this.entries.size()) {
       return null;
     }
 
@@ -193,6 +202,10 @@ public class BigList<T> extends Control {
   }
 
   private void moveHighlight(final int index) {
+    if(index < 0 || index >= this.labels.size()) {
+      return;
+    }
+
     this.highlight.setY(this.labels.get(index).getY());
     this.marker.setCentre(this.highlight.getX() + this.highlight.getWidth() - 10, this.highlight.getY() + ENTRY_HEIGHT / 2);
   }
@@ -255,11 +268,13 @@ public class BigList<T> extends Control {
   }
 
   private void menuNavigateTop() {
+    if(this.entries.isEmpty()) {
+      return;
+    }
+
     if(this.scroll == 0 && this.slot != 0) {
-      playMenuSound(1);
       this.highlight(0);
-    } else if(this.slot != this.scroll + MAX_VISIBLE_ENTRIES) {
-      playMenuSound(1);
+    } else if(this.slot != this.scroll) {
       this.highlight(this.scroll);
     }
   }

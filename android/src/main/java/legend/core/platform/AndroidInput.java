@@ -250,6 +250,7 @@ public final class AndroidInput {
   // MotionEvent (gamepad axes) handling
   // ------------------------------------------------------------------
 
+  private static final Object MOTION_LOCK = new Object();
   /** deviceId -> last seen value per axis */
   private static final Map<Integer, Map<InputAxis, Float>> lastAxisValues = new HashMap<>();
   /** deviceId -> hat-driven dpad buttons currently held */
@@ -263,25 +264,27 @@ public final class AndroidInput {
 
     final int deviceId = event.getDeviceId();
 
-    axisIfChanged(event, deviceId, MotionEvent.AXIS_X, InputAxis.LEFT_X);
-    axisIfChanged(event, deviceId, MotionEvent.AXIS_Y, InputAxis.LEFT_Y);
-    axisIfChanged(event, deviceId, MotionEvent.AXIS_Z, InputAxis.RIGHT_X);
-    axisIfChanged(event, deviceId, MotionEvent.AXIS_RZ, InputAxis.RIGHT_Y);
+    synchronized(MOTION_LOCK) {
+      axisIfChanged(event, deviceId, MotionEvent.AXIS_X, InputAxis.LEFT_X);
+      axisIfChanged(event, deviceId, MotionEvent.AXIS_Y, InputAxis.LEFT_Y);
+      axisIfChanged(event, deviceId, MotionEvent.AXIS_Z, InputAxis.RIGHT_X);
+      axisIfChanged(event, deviceId, MotionEvent.AXIS_RZ, InputAxis.RIGHT_Y);
 
-    // Some controllers report triggers as brake/gas instead of l/rtrigger
-    axisIfChanged(event, deviceId, InputAxis.LEFT_TRIGGER,
-      Math.max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE)));
-    axisIfChanged(event, deviceId, InputAxis.RIGHT_TRIGGER,
-      Math.max(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS)));
+      // Some controllers report triggers as brake/gas instead of l/rtrigger
+      axisIfChanged(event, deviceId, InputAxis.LEFT_TRIGGER,
+        Math.max(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE)));
+      axisIfChanged(event, deviceId, InputAxis.RIGHT_TRIGGER,
+        Math.max(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS)));
 
-    // Many controllers report the d-pad as hat axes
-    final float hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X);
-    final float hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y);
-    final Set<InputButton> held = hatButtons.computeIfAbsent(deviceId, id -> new HashSet<>());
-    updateHatButton(deviceId, held, InputButton.DPAD_LEFT, hatX < -0.5f);
-    updateHatButton(deviceId, held, InputButton.DPAD_RIGHT, hatX > 0.5f);
-    updateHatButton(deviceId, held, InputButton.DPAD_UP, hatY < -0.5f);
-    updateHatButton(deviceId, held, InputButton.DPAD_DOWN, hatY > 0.5f);
+      // Many controllers report the d-pad as hat axes
+      final float hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X);
+      final float hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y);
+      final Set<InputButton> held = hatButtons.computeIfAbsent(deviceId, id -> new HashSet<>());
+      updateHatButton(deviceId, held, InputButton.DPAD_LEFT, hatX < -0.5f);
+      updateHatButton(deviceId, held, InputButton.DPAD_RIGHT, hatX > 0.5f);
+      updateHatButton(deviceId, held, InputButton.DPAD_UP, hatY < -0.5f);
+      updateHatButton(deviceId, held, InputButton.DPAD_DOWN, hatY > 0.5f);
+    }
 
     return true;
   }
@@ -314,8 +317,10 @@ public final class AndroidInput {
 
   /** Drop per-device state when a gamepad goes away. */
   public static void forgetDevice(final int deviceId) {
-    lastAxisValues.remove(deviceId);
-    hatButtons.remove(deviceId);
+    synchronized(MOTION_LOCK) {
+      lastAxisValues.remove(deviceId);
+      hatButtons.remove(deviceId);
+    }
   }
 
   // ------------------------------------------------------------------

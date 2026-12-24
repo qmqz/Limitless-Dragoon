@@ -66,23 +66,23 @@ public final class Main {
     } catch(final Throwable e) {
       boolean generatedCrashSave = false;
 
-      if(gameState_800babc8 != null && CONFIG.getConfig(CoreMod.CREATE_CRASH_SAVE_CONFIG.get())) {
-        final List<CompletableFuture<SavedGame>> saves = gameState_800babc8.campaign.loadAllSaves();
-        final String name = SAVES.generateSaveName(saves, "Crash Recovery");
+      try {
+        if(gameState_800babc8 != null && gameState_800babc8.campaign != null && CoreMod.CREATE_CRASH_SAVE_CONFIG.isValid() && CONFIG.getConfig(CoreMod.CREATE_CRASH_SAVE_CONFIG.get())) {
+          final List<CompletableFuture<SavedGame>> saves = gameState_800babc8.campaign.loadAllSaves();
+          final String name = SAVES.generateSaveName(saves, "Crash Recovery");
 
-        gameState_800babc8.submapScene_a4 = collidedPrimitiveIndex_80052c38;
-        gameState_800babc8.submapCut_a8 = submapCut_80052c30;
+          gameState_800babc8.submapScene_a4 = collidedPrimitiveIndex_80052c38;
+          gameState_800babc8.submapCut_a8 = submapCut_80052c30;
 
-        if(lastSavableEngineState != null) {
-          currentEngineState_8004dd04 = lastSavableEngineState.constructor_00.get();
-        }
+          if(lastSavableEngineState != null) {
+            currentEngineState_8004dd04 = lastSavableEngineState.constructor_00.get();
+          }
 
-        try {
           SAVES.newSave(name, LodMod.RETAIL_CAMPAIGN_TYPE.get(), currentEngineState_8004dd04, gameState_800babc8);
           generatedCrashSave = true;
-        } catch(final Throwable ex) {
-          LOGGER.error("Failed to generate crash recovery save :(", ex);
         }
+      } catch(final Throwable ex) {
+        LOGGER.error("Failed to generate crash recovery save :(", ex);
       }
 
       final List<String> messages = new ArrayList<>();

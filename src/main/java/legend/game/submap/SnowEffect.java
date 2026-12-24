@@ -107,7 +107,8 @@ public class SnowEffect {
 
       //LAB_800ee6e8
       inst.brightness_34 = 2.0f;
-      inst.stepY_20 = 32.0f / (this.particleData.stepYDivisor_14 + stepYDivisorModifier);
+      final float stepYDivisor = this.particleData.stepYDivisor_14 + stepYDivisorModifier;
+      inst.stepY_20 = stepYDivisor != 0.0f ? 32.0f / stepYDivisor : 0.0f;
       inst.translationScaleX_10 = this.particleData.translationScaleX_0c;
       final float angle = this.rand.nextFloat(MathHelper.PI);
       this.particleData.angle_04 = angle;
@@ -221,7 +222,8 @@ public class SnowEffect {
 
     //LAB_800ee900
     //LAB_800ee904
-    inst.stepY_20 = 32.0f / (this.particleData.stepYDivisor_14 + stepYDivisorModifier);
+    final float stepYDivisor = this.particleData.stepYDivisor_14 + stepYDivisorModifier;
+    inst.stepY_20 = stepYDivisor != 0.0f ? 32.0f / stepYDivisor : 0.0f;
     inst.translationScaleX_10 = this.particleData.translationScaleX_0c;
     final float angle = this.rand.nextFloat(MathHelper.PI) / 32.0f;
     this.particleData.angle_04 = angle;

@@ -79,6 +79,9 @@ public abstract class GlCommonBase implements RenderApi {
   protected void resetCachedBindings() {
     this.activeProgramId = -1;
     this.activeUniformBufferId = -1;
+    this.backfaceCulling = false;
+    this.depthTest = false;
+    this.translucency = null;
     this.activeDepthComparator = null;
     this.activeScissorRect.set(0, 0, 0, 0);
   }

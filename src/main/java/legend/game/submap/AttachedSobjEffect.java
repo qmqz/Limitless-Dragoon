@@ -124,6 +124,10 @@ public class AttachedSobjEffect {
     } else {
       //LAB_800f16a4
       final LawPodTrailData18 trail = this.addLawPodTrail();
+      if(trail == null) {
+        sobj.attachedEffectData_1d0.shouldRenderLawPodTrail_18 = false;
+        return;
+      }
       trail.maxCountSegments_00 = script.params_20[1].get();
       trail.countSegments_01 = 0;
       trail.fadeDelay_02 = script.params_20[2].get();
@@ -161,7 +165,8 @@ public class AttachedSobjEffect {
     if(!flEq(data.transfer_1e.x, model.coord2_14.coord.transfer.x) || !flEq(data.transfer_1e.y, model.coord2_14.coord.transfer.y) || !flEq(data.transfer_1e.z, model.coord2_14.coord.transfer.z)) {
       //LAB_800ef154
       if(data.shouldRenderTmdDust_04) {
-        if(data.tick_00 % (data.instantiationIntervalDust_30 * (3 - vsyncMode_8007a3b8)) == 0) {
+        final int dustInterval = data.instantiationIntervalDust_30 * (3 - vsyncMode_8007a3b8);
+        if(dustInterval > 0 && data.tick_00 % dustInterval == 0) {
           final TmdTrailParticle20 inst = this.tmdTrail_800d4ec0.get();
 
           inst.tick_00 = 0;
@@ -170,7 +175,7 @@ public class AttachedSobjEffect {
           final int size = data.size_28;
           if(size < 0) {
             inst.size_08 = -size;
-            inst.stepSize_04 = -inst.stepSize_04 / 20.0f;
+            inst.stepSize_04 = -size / 20.0f;
           } else if(size > 0) {
             //LAB_800ef1e0
             inst.size_08 = 0.0f;
@@ -188,7 +193,8 @@ public class AttachedSobjEffect {
 
       //LAB_800ef240
       if(data.shouldRenderFootprints_08) {
-        if(data.tick_00 % (data.instantiationIntervalFootprints_34 * (3 - vsyncMode_8007a3b8)) == 0) {
+        final int footprintInterval = data.instantiationIntervalFootprints_34 * (3 - vsyncMode_8007a3b8);
+        if(footprintInterval > 0 && data.tick_00 % footprintInterval == 0) {
           //LAB_800ef394
           final FootprintParticle54 inst = this.footprintTrail.get();
 
@@ -216,7 +222,8 @@ public class AttachedSobjEffect {
 
       //LAB_800ef520
       if(data.shouldRenderOrthoDust_0c) {
-        if(data.tick_00 % (data.instantiationIntervalDust_30 * (3 - vsyncMode_8007a3b8)) == 0) {
+        final int orthoDustInterval = data.instantiationIntervalDust_30 * (3 - vsyncMode_8007a3b8);
+        if(orthoDustInterval > 0 && data.tick_00 % orthoDustInterval == 0) {
           final OrthoDustParticle54 inst = this.orthoDustTrail_800d4e68.get();
           inst.x_18 = screenOffsetX;
           inst.y_1c = screenOffsetY;
@@ -236,12 +243,12 @@ public class AttachedSobjEffect {
           //LAB_800ef6a0
           final float halfSize = (inst.sxy3_38.x - inst.sxy0_20.x) / 2.0f;
           inst.size_08 = halfSize;
-          inst.sizeStep_0c = halfSize / data.maxTicks_38;
+          inst.sizeStep_0c = data.maxTicks_38 != 0 ? halfSize / data.maxTicks_38 : 0.0f;
 
           inst.centerX_26 = (inst.sxy3_38.x + inst.sxy0_20.x) / 2.0f;
           inst.centerY_2e = (inst.sxy3_38.y + inst.sxy0_20.y) / 2.0f;
 
-          inst.stepBrightness_40 = 0.5f / data.maxTicks_38;
+          inst.stepBrightness_40 = data.maxTicks_38 != 0 ? 0.5f / data.maxTicks_38 : 0.0f;
           inst.brightness_48 = 0.5f;
         }
       }
@@ -263,10 +270,11 @@ public class AttachedSobjEffect {
 
   @Method(0x800f0644L)
   private void tickLawPodTrail(final Model124 model, final AttachedSobjEffectData40 data, final float screenOffsetX, final float screenOffsetY) {
-    if((data.tick_00 % (3 - vsyncMode_8007a3b8)) == 0) {
+    final int trailInterval = 3 - vsyncMode_8007a3b8;
+    if(trailInterval > 0 && (data.tick_00 % trailInterval) == 0) {
       final LawPodTrailData18 trailData = data.trailData_3c;
 
-      if(trailData.countSegments_01 < trailData.maxCountSegments_00) {
+      if(trailData != null && trailData.countSegments_01 < trailData.maxCountSegments_00) {
         final LawPodTrailSegment34 segment = this.lawPodTrail_800d4f90.get();
         TrailSegmentVertices14 newVerts = segment.endpointVerts23_28;
 
@@ -283,7 +291,11 @@ public class AttachedSobjEffect {
         segment.tick_00 = 0;
         segment.tpage_04 = GetTPage(Bpp.BITS_4, Translucency.of(trailData.translucency_0c), 972, 320);
         segment.colour_14.set(trailData.colour_10);
-        segment.colourStep_08.set(segment.colour_14).div(trailData.countFadeSteps_04);
+        if(trailData.countFadeSteps_04 != 0) {
+          segment.colourStep_08.set(segment.colour_14).div(trailData.countFadeSteps_04);
+        } else {
+          segment.colourStep_08.zero();
+        }
         newVerts.vert0_00.x -= screenOffsetX;
         newVerts.vert0_00.y -= screenOffsetY;
         newVerts.vert1_08.x -= screenOffsetX;
@@ -441,7 +453,9 @@ public class AttachedSobjEffect {
       }
     }
 
-    averageZ /= countZ;
+    if(countZ > 0) {
+      averageZ /= countZ;
+    }
 
     final PolyBuilder builder = new PolyBuilder("Law pod trail", VertexOrder.TRIANGLES)
       .bufferUsage(BufferUsage.STREAMING);
@@ -523,13 +537,10 @@ public class AttachedSobjEffect {
   @Method(0x800f0e7cL)
   private void deallocateLawPodTrail() {
     this.lawPodTrail_800d4f90.clear();
-    this.lawPodTrailCount_800f9e78 = 0;
     for(int i = 0; i < 8; i++) {
-      if(this.lawPodTrailsData_800f9e7c[i] != null) {
-        this.lawPodTrailsData_800f9e7c[i] = null;
-        this.lawPodTrailCount_800f9e78--;
-      }
+      this.lawPodTrailsData_800f9e7c[i] = null;
     }
+    this.lawPodTrailCount_800f9e78 = 0;
   }
 
   public static class AttachedSobjEffectData40 {

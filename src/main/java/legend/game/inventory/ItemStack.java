@@ -89,7 +89,7 @@ public class ItemStack implements InventoryEntry<ItemStack> {
       return false;
     }
 
-    return this.getRemainingCapacity() > 0;
+    return this.getRemainingCapacity() <= 0;
   }
 
   public boolean canStack() {
@@ -153,11 +153,17 @@ public class ItemStack implements InventoryEntry<ItemStack> {
       return this;
     }
 
+    final int maxDurability = this.getMaxDurability();
     this.durability -= amount;
 
-    while(this.durability < 0) {
-      this.durability += this.getMaxDurability();
+    while(this.durability <= 0 && this.size > 0) {
       this.shrink(1);
+      if(this.size > 0 && maxDurability > 0) {
+        this.durability += maxDurability;
+      } else {
+        this.durability = 0;
+        break;
+      }
     }
 
     if(this.isEmpty()) {
@@ -227,7 +233,9 @@ public class ItemStack implements InventoryEntry<ItemStack> {
     }
 
     this.grow(amountToTransfer);
-    this.damage(other.getMaxDurability() - other.getCurrentDurability());
+    if(amountToTransfer == other.getSize()) {
+      this.damage(other.getMaxDurability() - other.getCurrentDurability());
+    }
 
     other.shrink(amountToTransfer);
 

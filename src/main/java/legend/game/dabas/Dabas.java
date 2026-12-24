@@ -222,9 +222,15 @@ public class Dabas implements DabasInterface {
   public void shutdown() {
     this.dabas.stop();
 
-    RENDERER.window().events().removeInputActionPressed(this.onPressed);
-    RENDERER.window().events().removeInputActionReleased(this.onReleased);
-    RENDERER.window().events().removeClose(this.onClosed);
+    if(this.onPressed != null) {
+      RENDERER.window().events().removeInputActionPressed(this.onPressed);
+    }
+    if(this.onReleased != null) {
+      RENDERER.window().events().removeInputActionReleased(this.onReleased);
+    }
+    if(this.onClosed != null) {
+      RENDERER.window().events().removeClose(this.onClosed);
+    }
 
     RENDERER.setRenderCallback(this.oldRenderer);
     RENDERER.window().setFpsLimit(this.oldFps);

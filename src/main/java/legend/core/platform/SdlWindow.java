@@ -384,9 +384,13 @@ public class SdlWindow extends Window {
     this.moveToMonitor();
 
     if(IS_WINDOWS) {
-      // Overscan by 1 pixel to stop Windows from putting it into exclusive fullscreen
-      LOGGER.info("Setting window size to [%d, %d]", this.vidMode.w(), this.vidMode.h() + 1);
-      this.err(SDL_SetWindowSize(this.window, this.vidMode.w(), this.vidMode.h() + 1), "SetWindowSize");
+      if(this.vidMode != null) {
+        // Overscan by 1 pixel to stop Windows from putting it into exclusive fullscreen
+        LOGGER.info("Setting window size to [%d, %d]", this.vidMode.w(), this.vidMode.h() + 1);
+        this.err(SDL_SetWindowSize(this.window, this.vidMode.w(), this.vidMode.h() + 1), "SetWindowSize");
+      } else {
+        LOGGER.warn("Failed to query desktop display mode for monitor %d: %s", this.monitor, SDL_GetError());
+      }
     }
   }
 

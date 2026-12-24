@@ -112,6 +112,9 @@ public final class V8Serializer {
     }
 
     final int charDataCount = data.readUShort(offset);
+    if(charDataCount > CHAR_IDS.length || charDataCount > transformFlags.length) {
+      throw new InvalidSaveException("Invalid character count: " + charDataCount);
+    }
 
     for(int charIndex = 0; charIndex < charDataCount; charIndex++) {
       final RegistryId templateId = CHAR_IDS[charIndex];
@@ -154,7 +157,7 @@ public final class V8Serializer {
       }
     }
 
-    savedGame.activeParty.removeIf(i -> i >= savedGame.characters.size());
+    savedGame.activeParty.removeIf(i -> i < 0 || i >= savedGame.characters.size());
 
     /*savedGame.characterInitialized = */data.readInt(offset);
 

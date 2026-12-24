@@ -106,32 +106,42 @@ public final class WindowEvents {
   }
 
   void onKeyPress(final InputKey key, final InputKey scancode, final Set<InputMod> mods, final boolean repeat) {
-    for(int i = 0; i < this.keyPress.size(); i++) {
-      this.keyPress.get(i).action(this.window, key, scancode, mods, repeat);
+    synchronized(LOCK) {
+      for(int i = 0; i < this.keyPress.size(); i++) {
+        this.keyPress.get(i).action(this.window, key, scancode, mods, repeat);
+      }
     }
   }
 
   void onKeyRelease(final InputKey key, final InputKey scancode, final Set<InputMod> mods) {
-    for(int i = 0; i < this.keyRelease.size(); i++) {
-      this.keyRelease.get(i).action(this.window, key, scancode, mods);
+    synchronized(LOCK) {
+      for(int i = 0; i < this.keyRelease.size(); i++) {
+        this.keyRelease.get(i).action(this.window, key, scancode, mods);
+      }
     }
   }
 
   void onButtonPress(final InputButton button, final boolean repeat) {
-    for(int i = 0; i < this.buttonPress.size(); i++) {
-      this.buttonPress.get(i).action(this.window, button, repeat);
+    synchronized(LOCK) {
+      for(int i = 0; i < this.buttonPress.size(); i++) {
+        this.buttonPress.get(i).action(this.window, button, repeat);
+      }
     }
   }
 
   void onButtonRelease(final InputButton button) {
-    for(int i = 0; i < this.buttonRelease.size(); i++) {
-      this.buttonRelease.get(i).action(this.window, button);
+    synchronized(LOCK) {
+      for(int i = 0; i < this.buttonRelease.size(); i++) {
+        this.buttonRelease.get(i).action(this.window, button);
+      }
     }
   }
 
   void onAxis(final InputAxis axis, final InputAxisDirection direction, final float menuValue, final float movementValue) {
-    for(int i = 0; i < this.axis.size(); i++) {
-      this.axis.get(i).action(this.window, axis, direction, menuValue, movementValue);
+    synchronized(LOCK) {
+      for(int i = 0; i < this.axis.size(); i++) {
+        this.axis.get(i).action(this.window, axis, direction, menuValue, movementValue);
+      }
     }
   }
 
@@ -155,14 +165,18 @@ public final class WindowEvents {
   }
 
   void onMousePress(final int button, final Set<InputMod> mods) {
-    for(int i = 0; i < this.mousePress.size(); i++) {
-      this.mousePress.get(i).action(this.window, this.mouseX, this.mouseY, button, mods);
+    synchronized(LOCK) {
+      for(int i = 0; i < this.mousePress.size(); i++) {
+        this.mousePress.get(i).action(this.window, this.mouseX, this.mouseY, button, mods);
+      }
     }
   }
 
   void onMouseRelease(final int button, final Set<InputMod> mods) {
-    for(int i = 0; i < this.mouseRelease.size(); i++) {
-      this.mouseRelease.get(i).action(this.window, this.mouseX, this.mouseY, button, mods);
+    synchronized(LOCK) {
+      for(int i = 0; i < this.mouseRelease.size(); i++) {
+        this.mouseRelease.get(i).action(this.window, this.mouseX, this.mouseY, button, mods);
+      }
     }
   }
 

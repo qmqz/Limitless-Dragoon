@@ -95,7 +95,7 @@ public class SeveredSavedGame extends SavedGame {
     this.goodsIds.stream().map(REGISTRIES.goods::getEntry).forEach(entry -> gameState.goods_19c.give(entry, GoodsSource.INITIALIZATION));
     System.arraycopy(this._1a4, 0, gameState._1a4, 0, this._1a4.length);
     System.arraycopy(this.chestFlags, 0, gameState.chestFlags_1c4, 0, this.chestFlags.length);
-    this.equipmentIds.stream().map(REGISTRIES.equipment::getEntry).map(RegistryDelegate::get).forEach(gameState.equipment_1e8::add);
+    this.equipmentIds.stream().map(REGISTRIES.equipment::getEntry).filter(RegistryDelegate::isValid).map(RegistryDelegate::get).forEach(gameState.equipment_1e8::add);
 
     for(final InventoryEntry entry : this.itemIds) {
       final RegistryDelegate<Item> delegate = GameEngine.REGISTRIES.items.getEntry(entry.id);

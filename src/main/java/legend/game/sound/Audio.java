@@ -499,7 +499,7 @@ public final class Audio {
       // Dart's dragoon spirit, the current music is unloaded and a new one is loaded. This method got called by
       // the script after the "load new music" method was called, but it was quick enough that it happened after
       // the current music was unloaded, but before the new music finished loading.
-      if(soundFile.used_00 && soundFile.playableSound_10.sshdPtr_04.hasSubfile(4)) {
+      if(soundFile.used_00 && soundFile.playableSound_10 != null && soundFile.playableSound_10.sshdPtr_04 != null && soundFile.playableSound_10.sshdPtr_04.hasSubfile(4)) {
         setSoundSequenceVolume(soundFile.playableSound_10, (short)script.params_20[0].get());
       }
 
@@ -618,9 +618,10 @@ public final class Audio {
       }
 
       case 2 -> {
-        if(currentEngineState_8004dd04 instanceof final Battle battle) {
-          sssqUnloadPlayableSound(battle.deffSounds.playableSound_10);
-          battle.deffSounds.used_00 = false;
+        if(currentEngineState_8004dd04 instanceof final Battle battle && battle.deffSounds.used_00) {
+          if(sssqUnloadPlayableSound(battle.deffSounds.playableSound_10)) {
+            battle.deffSounds.used_00 = false;
+          }
         }
       }
 
@@ -644,22 +645,25 @@ public final class Audio {
 
       case 4 -> {
         if(currentEngineState_8004dd04 instanceof final SMap smap && smap.submapSounds.used_00) {
-          sssqUnloadPlayableSound(smap.submapSounds.playableSound_10);
-          smap.submapSounds.used_00 = false;
+          if(sssqUnloadPlayableSound(smap.submapSounds.playableSound_10)) {
+            smap.submapSounds.used_00 = false;
+          }
         }
       }
 
       case 5 -> {
         if(currentEngineState_8004dd04 instanceof final Battle battle && battle.cutsceneSounds.used_00) {
-          sssqUnloadPlayableSound(battle.cutsceneSounds.playableSound_10);
-          battle.cutsceneSounds.used_00 = false;
+          if(sssqUnloadPlayableSound(battle.cutsceneSounds.playableSound_10)) {
+            battle.cutsceneSounds.used_00 = false;
+          }
         }
       }
 
       case 6, 7 -> {
         if(currentEngineState_8004dd04 instanceof final Battle battle && battle.attackSounds.used_00) {
-          sssqUnloadPlayableSound(battle.attackSounds.playableSound_10);
-          battle.attackSounds.used_00 = false;
+          if(sssqUnloadPlayableSound(battle.attackSounds.playableSound_10)) {
+            battle.attackSounds.used_00 = false;
+          }
         }
       }
 
@@ -672,8 +676,9 @@ public final class Audio {
 
       case 9 -> {
         if(currentEngineState_8004dd04 instanceof final WMap wmap && wmap.soundFile.used_00) {
-          sssqUnloadPlayableSound(wmap.soundFile.playableSound_10);
-          wmap.soundFile.used_00 = false;
+          if(sssqUnloadPlayableSound(wmap.soundFile.playableSound_10)) {
+            wmap.soundFile.used_00 = false;
+          }
         }
       }
     }
@@ -743,6 +748,7 @@ public final class Audio {
     loadDrgnDir(0, fileIndex)
       .thenAccept(files -> musicPackageLoadedCallback(files, fileIndex, true))
       .exceptionally(t -> {
+        loadingAudioFiles_800bcf78.updateAndGet(val -> val & ~0x80);
         LOGGER.error("Failed to load music package %#x".formatted(index), t);
         return null;
       })
@@ -763,6 +769,7 @@ public final class Audio {
     loadDrgnDir(0, fileIndex)
       .thenAccept(files -> musicPackageLoadedCallback(files, fileIndex, playSequence))
       .exceptionally(t -> {
+        loadingAudioFiles_800bcf78.updateAndGet(val -> val & ~0x80);
         LOGGER.error("Failed to load music package %#x".formatted(fileIndex), t);
         return null;
       })
@@ -785,6 +792,7 @@ public final class Audio {
     loadDrgnDir(0, fileIndex)
       .thenAccept(files -> musicPackageLoadedCallback(files, fileIndex, true))
       .exceptionally(t -> {
+        loadingAudioFiles_800bcf78.updateAndGet(val -> val & ~0x80);
         LOGGER.error("Failed to load music package %#x".formatted(fileIndex), t);
         return null;
       })
@@ -1098,6 +1106,10 @@ public final class Audio {
 
   @Method(0x8004c114L)
   public static boolean sssqUnloadPlayableSound(final PlayableSound0c playableSound) {
+    if(playableSound == null) {
+      return true;
+    }
+
     //LAB_8004c160
     for(int voiceIndex = 0; voiceIndex < SPU.voices.length; voiceIndex++) {
       final PlayingNote66 playingNote = playingNotes_800c3a40[voiceIndex];
@@ -1148,15 +1160,21 @@ public final class Audio {
 
   @Method(0x8004c494L)
   public static void sssqSetReverbType(final int type) {
-    soundEnv_800c6630.reverbType_34 = type;
-
     if(type != 0) {
+      if(type < 1 || type > reverbConfigs_80059f7c.length) {
+        LOGGER.warn("Invalid reverb type %d", type);
+        return;
+      }
+
+      soundEnv_800c6630.reverbType_34 = type;
       SPU.setReverbMode(0);
       SPU.enableReverb();
       SPU.setReverb(reverbConfigs_80059f7c[type - 1].config_02);
       AUDIO_THREAD.setReverb(type);
       return;
     }
+
+    soundEnv_800c6630.reverbType_34 = 0;
 
     //LAB_8004c538
     SPU.clearKeyOn();
@@ -1540,7 +1558,7 @@ public final class Audio {
   private static final int NANOS_PER_TICK = 1_000_000_000 / SOUND_TPS;
   /** Hitches up to this long are caught up on, so that sound effects keep their buffered cushion */
   private static final int MAX_CATCH_UP_TICKS = 8;
-  private static boolean soundRunning;
+  private static volatile boolean soundRunning;
 
   public static void startSound() {
     soundRunning = true;

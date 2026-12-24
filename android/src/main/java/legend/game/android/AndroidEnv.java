@@ -46,22 +46,41 @@ public final class AndroidEnv {
   /** The single game engine thread; survives Activity recreation. */
   private static boolean gameStarted;
 
-  private static android.app.Activity activity;
+  private static volatile java.lang.ref.WeakReference<android.app.Activity> activityRef = new java.lang.ref.WeakReference<>(null);
 
   /** UI thread: remember the live Activity for orientation changes. */
   public static void setActivity(final android.app.Activity act) {
-    activity = act;
+    activityRef = new java.lang.ref.WeakReference<>(act);
   }
 
+  /** UI thread: clear references if the destroyed Activity is still the current one. */
+  public static void clearActivity(final android.app.Activity act) {
+    if(activityRef.get() == act) {
+      activityRef = new java.lang.ref.WeakReference<>(null);
+      imeViewRef = new java.lang.ref.WeakReference<>(null);
+    }
+  }
+
+  @Nullable
+  private static android.app.Activity liveActivity() {
+    final android.app.Activity act = activityRef.get();
+    if(act == null || act.isFinishing() || act.isDestroyed()) {
+      return null;
+    }
+    return act;
+  }
 
   /** Game thread -> UI thread: apply a requested orientation to the Activity. */
   public static void setOrientation(final legend.core.platform.input.Orientation orientation) {
-    final android.app.Activity act = activity;
+    final android.app.Activity act = liveActivity();
     if(act == null) {
       return;
     }
 
     act.runOnUiThread(() -> {
+      if(act.isFinishing() || act.isDestroyed()) {
+        return;
+      }
       final int mode = switch(orientation) {
         case PORTRAIT -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT;
         case LANDSCAPE -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE;
@@ -81,20 +100,19 @@ public final class AndroidEnv {
   }
 
   /** Focusable IME target owned by the Activity; survives as static state. */
-  @Nullable
-  private static android.view.View imeView;
+  private static volatile java.lang.ref.WeakReference<android.view.View> imeViewRef = new java.lang.ref.WeakReference<>(null);
 
   public static void init(final Context context) {
     AndroidEnv.context = context.getApplicationContext();
   }
 
   public static void setImeView(final android.view.View view) {
-    imeView = view;
+    imeViewRef = new java.lang.ref.WeakReference<>(view);
   }
 
   /** Game thread -> UI thread: show the soft keyboard (Textbox focus). */
   public static void showIme() {
-    final android.view.View view = imeView;
+    final android.view.View view = imeViewRef.get();
     if(view == null) {
       return;
     }
@@ -128,7 +146,7 @@ public final class AndroidEnv {
 
   /** Game thread -> UI thread: hide the soft keyboard. */
   public static void hideIme() {
-    final android.view.View view = imeView;
+    final android.view.View view = imeViewRef.get();
     if(view == null) {
       return;
     }
@@ -245,12 +263,12 @@ public final class AndroidEnv {
     }
   }
 
-  /** Blocks until a currently-valid Surface is available for EGL. */
-  public static Surface awaitSurface() {
+  /** Blocks until a currently-valid Surface is available for EGL, returning an atomic snapshot with its generation. */
+  public static Pending awaitSurface() {
     synchronized(SURFACE_LOCK) {
       while(true) {
         if(pendingSurface != null && pendingSurface.isValid()) {
-          return pendingSurface;
+          return new Pending(pendingSurface, pendingWidth, pendingHeight, generation);
         }
 
         try {
@@ -318,17 +336,25 @@ public final class AndroidEnv {
   /** Any thread: show a short message on top of whatever is on screen. */
   static void toast(final String message) {
     Log.i("SC-Env", message);
-    final android.app.Activity act = activity;
+    final android.app.Activity act = liveActivity();
     if(act != null) {
-      act.runOnUiThread(() -> android.widget.Toast.makeText(act, message, android.widget.Toast.LENGTH_LONG).show());
+      act.runOnUiThread(() -> {
+        if(!act.isFinishing() && !act.isDestroyed()) {
+          android.widget.Toast.makeText(act, message, android.widget.Toast.LENGTH_LONG).show();
+        }
+      });
     }
   }
 
   /** Game thread -> UI thread: engine exited cleanly, close the app. */
   private static void quitToLauncher() {
-    final android.app.Activity act = activity;
+    final android.app.Activity act = liveActivity();
     if(act != null) {
-      act.runOnUiThread(act::finishAndRemoveTask);
+      act.runOnUiThread(() -> {
+        if(!act.isFinishing() && !act.isDestroyed()) {
+          act.finishAndRemoveTask();
+        }
+      });
     }
   }
 
@@ -861,16 +887,17 @@ public final class AndroidEnv {
     if(!dir.isDirectory() && !dir.mkdirs()) {
       return false;
     }
-    final File probe = new File(dir, ".sc-write-test");
+    File probe = null;
     try {
-      if(probe.createNewFile()) {
-        //noinspection ResultOfMethodCallIgnored
-        probe.delete();
-        return true;
-      }
-      return false;
+      probe = File.createTempFile(".sc-write-test", null, dir);
+      return true;
     } catch(final IOException e) {
       return false;
+    } finally {
+      if(probe != null) {
+        //noinspection ResultOfMethodCallIgnored
+        probe.delete();
+      }
     }
   }
 

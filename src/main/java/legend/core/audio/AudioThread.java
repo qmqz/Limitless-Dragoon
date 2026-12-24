@@ -236,11 +236,15 @@ public final class AudioThread implements Runnable {
       if(!this.runStarted && this.audioDevice != 0) {
         this.clearMusicOverride();
         this.destroyInternal();
-        this.xaPlayer.unloadOpusFile();
+        if(this.xaPlayer != null) {
+          this.xaPlayer.unloadOpusFile();
+        }
         return;
       }
 
-      this.xaPlayer.unloadOpusFile();
+      if(this.xaPlayer != null) {
+        this.xaPlayer.unloadOpusFile();
+      }
       this.notify();
     }
 
@@ -335,79 +339,83 @@ public final class AudioThread implements Runnable {
       this.running = true;
     }
 
-    while(this.running) {
-      boolean moreToBuffer = false;
+    try {
+      while(this.running) {
+        boolean moreToBuffer = false;
 
-      synchronized(this) {
-        while(this.paused && !this.deviceChanged && this.running) {
-          try {
-            this.wait();
-          } catch(final InterruptedException ignored) { }
-        }
+        synchronized(this) {
+          while(this.paused && !this.deviceChanged && this.running) {
+            try {
+              this.wait();
+            } catch(final InterruptedException ignored) { }
+          }
 
-        if(!this.running) {
-          break;
-        }
+          if(!this.running) {
+            break;
+          }
 
-        if(this.deviceChanged) {
-          this.deviceChanged = false;
+          if(this.deviceChanged) {
+            this.deviceChanged = false;
 
-          if(this.paused) {
-            LOGGER.info("Retrying audio initialization");
-            this.reinit();
-          } else {
-            final String configuredDevice = CONFIG.getConfig(CoreMod.AUDIO_DEVICE_CONFIG.get());
-
-            if(configuredDevice.isEmpty() || "<default>".equals(configuredDevice)) {
-              LOGGER.info("Default audio device changed");
+            if(this.paused) {
+              LOGGER.info("Retrying audio initialization");
               this.reinit();
+            } else {
+              final String configuredDevice = CONFIG.getConfig(CoreMod.AUDIO_DEVICE_CONFIG.get());
+
+              if(configuredDevice.isEmpty() || "<default>".equals(configuredDevice)) {
+                LOGGER.info("Default audio device changed");
+                this.reinit();
+              }
             }
-          }
-
-          if(this.paused) {
-            continue;
-          }
-        }
-
-        if(this.alcCapabilities != null && this.alcCapabilities.ALC_EXT_disconnect && this.tmp != null) {
-          alcGetIntegerv(this.audioDevice, ALC_CONNECTED, this.tmp);
-          final int connected = this.tmp.get(0);
-
-          if(connected == 0) {
-            LOGGER.warn("Audio device lost");
-            this.reinit();
 
             if(this.paused) {
               continue;
             }
           }
-        }
 
-        for(int i = 0; i < this.sources.size(); i++) {
-          final AudioSource source = this.sources.get(i);
+          if(this.alcCapabilities != null && this.alcCapabilities.ALC_EXT_disconnect && this.tmp != null) {
+            alcGetIntegerv(this.audioDevice, ALC_CONNECTED, this.tmp);
+            final int connected = this.tmp.get(0);
 
-          synchronized(source) {
-            final boolean sourceCanBuffer = source.canBuffer();
-            moreToBuffer = moreToBuffer || sourceCanBuffer && source.generatesAudio();
+            if(connected == 0) {
+              LOGGER.warn("Audio device lost");
+              this.reinit();
 
-            if(sourceCanBuffer) {
-              source.tick();
+              if(this.paused) {
+                continue;
+              }
             }
+          }
 
-            source.handleProcessedBuffers();
+          for(int i = 0; i < this.sources.size(); i++) {
+            final AudioSource source = this.sources.get(i);
+
+            synchronized(source) {
+              final boolean sourceCanBuffer = source.canBuffer();
+              moreToBuffer = moreToBuffer || sourceCanBuffer && source.generatesAudio();
+
+              if(sourceCanBuffer) {
+                source.tick();
+              }
+
+              source.handleProcessedBuffers();
+            }
           }
         }
-      }
 
-      if(!moreToBuffer) {
-        DebugHelper.sleep(IDLE_SLEEP_MS);
+        if(!moreToBuffer) {
+          DebugHelper.sleep(IDLE_SLEEP_MS);
+        }
       }
-    }
-
-    synchronized(this) {
-      this.destroyInternal();
-      this.pendingXa = null;
-      this.xaPlayer.unloadOpusFile();
+    } finally {
+      synchronized(this) {
+        this.destroyInternal();
+        this.pendingXa = null;
+        if(this.xaPlayer != null) {
+          this.xaPlayer.unloadOpusFile();
+        }
+      }
     }
   }
 

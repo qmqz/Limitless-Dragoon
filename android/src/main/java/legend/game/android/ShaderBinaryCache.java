@@ -86,6 +86,9 @@ public final class ShaderBinaryCache {
         }
         read += n;
       }
+      if(read != bytes.length) {
+        return 0;
+      }
     } catch(final IOException e) {
       return 0;
     }
@@ -130,6 +133,9 @@ public final class ShaderBinaryCache {
 
     final ByteBuffer binary = ByteBuffer.allocateDirect(length).order(ByteOrder.nativeOrder());
     final int format = GLES30.glGetProgramBinary(program, binary);
+    if(format < 0) {
+      return;
+    }
 
     final byte[] bytes = new byte[8 + length];
     ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).putInt(format).putInt(length);

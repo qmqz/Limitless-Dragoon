@@ -52,7 +52,7 @@ public final class ALC10 {
 
   public static void alcGetIntegerv(final long device, final int param, final IntBuffer out) {
     if(out.remaining() > 0) {
-      out.put(0, param == EXTDisconnect.ALC_CONNECTED ? 1 : 0);
+      out.put(out.position(), param == EXTDisconnect.ALC_CONNECTED ? 1 : 0);
     }
   }
 }

@@ -184,7 +184,7 @@ public class AdditionsScreen extends MenuScreen {
 
       final CharacterData2c charData = gameState_800babc8.charData_32c.get(charIndex);
 
-      for(int i = 0; i < Math.min(this.additionCount - this.additionScroll, ADDITION_SLOTS); i++) {
+      for(int i = 0; i < Math.min(this.additionIds.size() - this.additionScroll, ADDITION_SLOTS); i++) {
         final int y = this.getAdditionSlotY(i);
         this.renderNumber(21, y, i + this.additionScroll + 1, 2, 0, 0x7ca9);
       }
@@ -242,7 +242,7 @@ public class AdditionsScreen extends MenuScreen {
     }
 
     this.upArrow.setVisibility(!this.additionIds.isEmpty() && this.additionScroll > 0);
-    this.downArrow.setVisibility(!this.additionIds.isEmpty() && this.additionCount - this.additionScroll > ADDITION_SLOTS);
+    this.downArrow.setVisibility(!this.additionIds.isEmpty() && this.additionIds.size() - this.additionScroll > ADDITION_SLOTS);
   }
 
   @Override
@@ -255,10 +255,10 @@ public class AdditionsScreen extends MenuScreen {
       return InputPropagation.PROPAGATE;
     }
 
-    for(int i = 0; i < Math.min(this.additionIds.size(), ADDITION_SLOTS); i++) {
-      if(this.selectedSlot != i && MathHelper.inBox((int)x, (int)y, 31, this.getAdditionSlotY(i) - 3, 141, 13)) {
+    for(int i = 0; i < Math.min(this.additionIds.size() - this.additionScroll, ADDITION_SLOTS); i++) {
+      if(this.selectedSlot != i + this.additionScroll && MathHelper.inBox((int)x, (int)y, 31, this.getAdditionSlotY(i) - 3, 141, 13)) {
         playMenuSound(1);
-        this.selectedSlot = i;
+        this.selectedSlot = i + this.additionScroll;
         this.additionHighlight.y_44 = this.getAdditionSlotY(i) - 4;
         return InputPropagation.HANDLED;
       }
@@ -278,7 +278,7 @@ public class AdditionsScreen extends MenuScreen {
     }
 
     if(button == PLATFORM.getMouseButton(0) && !this.additionIds.isEmpty()) {
-      for(int i = 0; i < Math.min(this.additionIds.size(), ADDITION_SLOTS); i++) {
+      for(int i = 0; i < Math.min(this.additionIds.size() - this.additionScroll, ADDITION_SLOTS); i++) {
         if(MathHelper.inBox((int)x, (int)y, 31, this.getAdditionSlotY(i) - 3, 141, 13)) {
           this.selectedSlot = i + this.additionScroll;
           this.additionHighlight.y_44 = this.getAdditionSlotY(i) - 4;
@@ -307,7 +307,7 @@ public class AdditionsScreen extends MenuScreen {
         this.selectedSlot--;
       } else if(this.allowWrapY) {
         playMenuSound(1);
-        this.selectedSlot = this.additionCount - 1;
+        this.selectedSlot = this.additionIds.size() - 1;
       }
 
       this.updateAdditionScroll();
@@ -316,7 +316,7 @@ public class AdditionsScreen extends MenuScreen {
 
   private void menuNavigateDown() {
     if(!this.additionIds.isEmpty()) {
-      if(this.selectedSlot < this.additionCount - 1) {
+      if(this.selectedSlot < this.additionIds.size() - 1) {
         playMenuSound(1);
         this.selectedSlot++;
       } else if(this.allowWrapY) {
@@ -353,9 +353,10 @@ public class AdditionsScreen extends MenuScreen {
   }
 
   private void menuNavigateEnd() {
-    if(this.selectedSlot < ADDITION_SLOTS - 1) {
+    final int lastSlot = this.additionIds.size() - 1;
+    if(lastSlot >= 0 && this.selectedSlot < lastSlot) {
       playMenuSound(1);
-      this.selectedSlot = ADDITION_SLOTS - 1;
+      this.selectedSlot = lastSlot;
       this.updateAdditionScroll();
     }
   }

@@ -73,7 +73,7 @@ public class GLES32 extends GLES30 {
   public static void glObjectLabel(final int identifier, final int name, final Buffer label) {
     final ByteBuffer buf = (ByteBuffer)label;
     final byte[] bytes = new byte[remaining(buf)];
-    buf.get(bytes);
+    buf.duplicate().get(bytes);
     final String text = new String(bytes, StandardCharsets.UTF_8).replace("\0", "");
     glObjectLabel(identifier, name, text);
   }

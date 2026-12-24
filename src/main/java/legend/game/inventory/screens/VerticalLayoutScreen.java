@@ -125,20 +125,43 @@ public class VerticalLayoutScreen extends MenuScreen {
     return (this.getHeight() - 44) / 14;
   }
 
+  private int visibleRowCount() {
+    int count = 0;
+    for(int i = 0; i < this.visible.size(); i++) {
+      if(this.visible.getBoolean(i)) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  private int findVisibleIndex(final int actualRow) {
+    int visibleIndex = 0;
+    for(int i = 0; i < actualRow && i < this.visible.size(); i++) {
+      if(this.visible.getBoolean(i)) {
+        visibleIndex++;
+      }
+    }
+    return visibleIndex;
+  }
+
   private int visibleEntries() {
-    return Math.min(this.maxVisibleEntries(), this.rows.size() - this.scroll);
+    return Math.min(this.maxVisibleEntries(), Math.max(0, this.visibleRowCount() - this.scroll));
   }
 
   /// Finds the actual index of the control at this list index
   private int findActualControlAtIndex(final int index) {
-    int listIndex = 0;
-    for(int visibleIndex = 0; listIndex < this.rows.size() && visibleIndex < index; listIndex++) {
+    int visibleIndex = 0;
+    for(int listIndex = 0; listIndex < this.rows.size(); listIndex++) {
       if(this.visible.getBoolean(listIndex)) {
+        if(visibleIndex == index) {
+          return listIndex;
+        }
         visibleIndex++;
       }
     }
 
-    return listIndex;
+    return this.rows.size();
   }
 
   private void updateEntries() {
@@ -169,7 +192,7 @@ public class VerticalLayoutScreen extends MenuScreen {
     }
 
     this.upArrow.setVisibility(this.scroll > 0);
-    this.downArrow.setVisibility(this.rows.size() - this.scroll > this.maxVisibleEntries());
+    this.downArrow.setVisibility(this.visibleRowCount() - this.scroll > this.maxVisibleEntries());
     this.updateArrowPositions();
   }
 
@@ -218,137 +241,181 @@ public class VerticalLayoutScreen extends MenuScreen {
       return InputPropagation.HANDLED;
     }
 
-    if(deltaY > 0 && this.scroll > 0) {
-      playMenuSound(1);
-      this.scroll--;
-      this.updateEntries();
-      this.highlightRow(this.highlightedRow - 1);
+    final int visibleCount = this.visibleRowCount();
+    if(visibleCount == 0) {
+      return InputPropagation.HANDLED;
     }
 
-    if(deltaY < 0 && this.scroll < this.rows.size() - this.maxVisibleEntries()) {
+    if(deltaY > 0 && this.scroll > 0) {
       playMenuSound(1);
+      final int targetVis = Math.max(0, this.findVisibleIndex(this.highlightedRow) - 1);
+      this.scroll--;
+      this.updateEntries();
+      final int actual = this.findActualControlAtIndex(targetVis);
+      if(actual < this.rows.size()) {
+        this.highlightRow(actual);
+      }
+    }
+
+    if(deltaY < 0 && this.scroll < visibleCount - this.maxVisibleEntries()) {
+      playMenuSound(1);
+      final int targetVis = Math.min(visibleCount - 1, this.findVisibleIndex(this.highlightedRow) + 1);
       this.scroll++;
       this.updateEntries();
-      this.highlightRow(this.highlightedRow + 1);
+      final int actual = this.findActualControlAtIndex(targetVis);
+      if(actual < this.rows.size()) {
+        this.highlightRow(actual);
+      }
     }
 
     return InputPropagation.HANDLED;
   }
 
   private void menuNavigateUp() {
-    final int optionCount = this.rows.size();
-
-    // Skip over hidden entries
-    int destRow;
-    for(destRow = this.highlightedRow - 1; destRow >= this.scroll; destRow--) {
-      if(this.visible.getBoolean(destRow)) {
-        break;
-      }
+    final int visibleCount = this.visibleRowCount();
+    if(visibleCount == 0) {
+      return;
     }
 
-    if(destRow >= this.scroll) {
+    final int curVis = this.findVisibleIndex(this.highlightedRow);
+    if(curVis > this.scroll) {
       playMenuSound(1);
-      this.highlightRow(destRow);
+      this.highlightRow(this.findActualControlAtIndex(curVis - 1));
     } else if(this.scroll > 0) {
       playMenuSound(1);
       this.scroll--;
       this.updateEntries();
-      this.highlightRow(Math.floorMod(destRow, optionCount));
-    } else if(optionCount > 1 && this.allowWrapY) {
+      this.highlightRow(this.findActualControlAtIndex(this.scroll));
+    } else if(visibleCount > 1 && this.allowWrapY) {
       playMenuSound(1);
-      this.highlightRow(optionCount - 1);
-      this.scroll = Math.max(0, optionCount - this.maxVisibleEntries());
+      this.scroll = Math.max(0, visibleCount - this.maxVisibleEntries());
       this.updateEntries();
+      this.highlightRow(this.findActualControlAtIndex(visibleCount - 1));
     }
   }
 
   private void menuNavigateDown() {
-    final int optionCount = this.rows.size();
-
-    // Skip over hidden entries
-    int destRow;
-    for(destRow = this.highlightedRow + 1; destRow < this.scroll + this.visibleEntries(); destRow++) {
-      if(this.visible.getBoolean(destRow)) {
-        break;
-      }
+    final int visibleCount = this.visibleRowCount();
+    if(visibleCount == 0) {
+      return;
     }
 
-    if(destRow < this.scroll + this.visibleEntries()) {
+    final int curVis = this.findVisibleIndex(this.highlightedRow);
+    final int visibleOnScreen = this.visibleEntries();
+    if(curVis + 1 < this.scroll + visibleOnScreen) {
       playMenuSound(1);
-      this.highlightRow(destRow);
-    } else if(destRow != optionCount) {
+      this.highlightRow(this.findActualControlAtIndex(curVis + 1));
+    } else if(curVis + 1 < visibleCount) {
       playMenuSound(1);
-      this.highlightRow(destRow);
       this.scroll++;
       this.updateEntries();
-    } else if(optionCount > 1 && this.allowWrapY) {
+      this.highlightRow(this.findActualControlAtIndex(curVis + 1));
+    } else if(visibleCount > 1 && this.allowWrapY) {
       playMenuSound(1);
-      this.highlightRow(0);
       this.scroll = 0;
       this.updateEntries();
+      this.highlightRow(this.findActualControlAtIndex(0));
     }
   }
 
   private void menuNavigatePageUp() {
+    final int visibleCount = this.visibleRowCount();
+    if(visibleCount == 0) {
+      return;
+    }
+
+    final int curVis = this.findVisibleIndex(this.highlightedRow);
     if(this.scroll - this.maxVisibleEntries() > 0) {
       playMenuSound(1);
-      this.highlightRow(this.highlightedRow - this.maxVisibleEntries());
+      final int targetVis = Math.max(0, curVis - this.maxVisibleEntries());
       this.scroll -= this.maxVisibleEntries();
       this.updateEntries();
+      this.highlightRow(this.findActualControlAtIndex(targetVis));
     } else if(this.scroll != 0) {
       playMenuSound(1);
-      this.highlightRow(this.highlightedRow - this.scroll);
+      final int targetVis = Math.max(0, curVis - this.scroll);
       this.scroll = 0;
       this.updateEntries();
+      this.highlightRow(this.findActualControlAtIndex(targetVis));
     }
   }
 
   private void menuNavigatePageDown() {
-    final int optionCount = this.rows.size();
-    if(this.scroll + this.maxVisibleEntries() < optionCount - this.maxVisibleEntries()) {
+    final int visibleCount = this.visibleRowCount();
+    if(visibleCount == 0) {
+      return;
+    }
+
+    final int curVis = this.findVisibleIndex(this.highlightedRow);
+    final int maxScroll = Math.max(0, visibleCount - this.maxVisibleEntries());
+    if(this.scroll + this.maxVisibleEntries() < maxScroll) {
       playMenuSound(1);
-      this.highlightRow(this.highlightedRow + this.maxVisibleEntries());
+      final int targetVis = Math.min(visibleCount - 1, curVis + this.maxVisibleEntries());
       this.scroll += this.maxVisibleEntries();
       this.updateEntries();
-    } else if(this.scroll != optionCount - this.visibleEntries()) {
+      this.highlightRow(this.findActualControlAtIndex(targetVis));
+    } else if(this.scroll < maxScroll) {
       playMenuSound(1);
-      this.highlightRow(this.highlightedRow + (optionCount - this.visibleEntries() - this.scroll));
-      this.scroll = optionCount - this.visibleEntries();
+      final int delta = maxScroll - this.scroll;
+      final int targetVis = Math.min(visibleCount - 1, curVis + delta);
+      this.scroll = maxScroll;
       this.updateEntries();
+      this.highlightRow(this.findActualControlAtIndex(targetVis));
     }
   }
 
   private void menuNavigateTop() {
-    if(this.highlightedRow != this.scroll) {
+    if(this.visibleRowCount() == 0) {
+      return;
+    }
+
+    final int targetRow = this.findActualControlAtIndex(this.scroll);
+    if(targetRow < this.rows.size() && this.highlightedRow != targetRow) {
       playMenuSound(1);
-      this.highlightRow(this.scroll);
+      this.highlightRow(targetRow);
     }
   }
 
   private void menuNavigateBottom() {
-    final int targetRow = this.scroll + this.visibleEntries() - 1;
-    if(this.highlightedRow != targetRow) {
+    final int visibleOnScreen = this.visibleEntries();
+    if(visibleOnScreen <= 0) {
+      return;
+    }
+
+    final int targetRow = this.findActualControlAtIndex(this.scroll + visibleOnScreen - 1);
+    if(targetRow < this.rows.size() && this.highlightedRow != targetRow) {
       playMenuSound(1);
       this.highlightRow(targetRow);
     }
   }
 
   private void menuNavigateHome() {
-    if(this.highlightedRow != 0 || this.scroll != 0) {
+    if(this.visibleRowCount() == 0) {
+      return;
+    }
+
+    final int firstRow = this.findActualControlAtIndex(0);
+    if(firstRow < this.rows.size() && (this.highlightedRow != firstRow || this.scroll != 0)) {
       playMenuSound(1);
-      this.highlightRow(0);
       this.scroll = 0;
       this.updateEntries();
+      this.highlightRow(firstRow);
     }
   }
 
   private void menuNavigateEnd() {
-    final int optionCount = this.rows.size();
-    if(optionCount > 0 && (this.highlightedRow != optionCount - 1 || this.scroll != Math.max(0, optionCount - this.maxVisibleEntries()))) {
+    final int visibleCount = this.visibleRowCount();
+    if(visibleCount == 0) {
+      return;
+    }
+
+    final int lastRow = this.findActualControlAtIndex(visibleCount - 1);
+    final int maxScroll = Math.max(0, visibleCount - this.maxVisibleEntries());
+    if(lastRow < this.rows.size() && (this.highlightedRow != lastRow || this.scroll != maxScroll)) {
       playMenuSound(1);
-      this.highlightRow(optionCount - 1);
-      this.scroll = Math.max(0, optionCount - this.maxVisibleEntries());
+      this.scroll = maxScroll;
       this.updateEntries();
+      this.highlightRow(lastRow);
     }
   }
 
@@ -401,15 +468,17 @@ public class VerticalLayoutScreen extends MenuScreen {
     }
 
     if(action == INPUT_ACTION_MENU_CONFIRM.get() && !repeat) {
-      final Control control = this.configControls.get(this.highlightedRow);
-      if(control != null && !control.isDisabled()) {
-        if(control instanceof final Button button) {
-          this.deferAction(button::press);
-        } else {
-          this.deferAction(control::focus);
-        }
+      if(this.highlightedRow >= 0 && this.highlightedRow < this.configControls.size()) {
+        final Control control = this.configControls.get(this.highlightedRow);
+        if(control != null && !control.isDisabled()) {
+          if(control instanceof final Button button) {
+            this.deferAction(button::press);
+          } else {
+            this.deferAction(control::focus);
+          }
 
-        return InputPropagation.HANDLED;
+          return InputPropagation.HANDLED;
+        }
       }
     }
 

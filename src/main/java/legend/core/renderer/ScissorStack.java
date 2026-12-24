@@ -79,10 +79,10 @@ public class ScissorStack {
     final float heightMultiplier = (float)this.engine.getRenderHeight() / this.mainBatch.nativeHeight;
 
     if(widescreenMode == WidescreenMode.WIDESCREEN) {
-      return this.set(Math.round((x + this.mainBatch.widescreenOrthoOffsetX) * heightMultiplier), this.engine.getRenderHeight() - Math.round((y + h) * heightMultiplier), Math.round(w * heightMultiplier), Math.round(h * heightMultiplier));
+      return this.set(Math.round((x + this.mainBatch.widescreenOrthoOffsetX) * heightMultiplier), Math.round(y * heightMultiplier), Math.round(w * heightMultiplier), Math.round(h * heightMultiplier));
     }
 
-    return this.set(Math.round((x + this.mainBatch.widescreenOrthoOffsetX) * widthMultiplier), this.engine.getRenderHeight() - Math.round((y + h) * heightMultiplier), Math.round(w * widthMultiplier), Math.round(h * heightMultiplier));
+    return this.set(Math.round((x + this.mainBatch.widescreenOrthoOffsetX) * widthMultiplier), Math.round(y * heightMultiplier), Math.round(w * widthMultiplier), Math.round(h * heightMultiplier));
   }
 
   /** Equivalent to {@link #set} but rescales engine coords to projection coords */

@@ -71,7 +71,7 @@ public final class Rumble {
         if(currentEngineState_8004dd04 != null && currentEngineState_8004dd04.is(LodEngineStateTypes.SUBMAP.get())) {
           PLATFORM.rumble(0.3f, 0);
         } else if(currentEngineState_8004dd04 != null && currentEngineState_8004dd04.is(LodEngineStateTypes.BATTLE.get())) {
-          PLATFORM.rumble(0.75f - rumbleDampener_800bee80, 0);
+          PLATFORM.rumble(Math.max(0.0f, 0.75f - rumbleDampener_800bee80), 0);
         } else {
           PLATFORM.rumble(0.75f, 0);
         }
@@ -80,7 +80,7 @@ public final class Rumble {
         if(currentEngineState_8004dd04 != null && currentEngineState_8004dd04.is(LodEngineStateTypes.SUBMAP.get())) {
           PLATFORM.rumble(0.4f, 0);
         } else if(currentEngineState_8004dd04 != null && currentEngineState_8004dd04.is(LodEngineStateTypes.BATTLE.get())) {
-          PLATFORM.rumble(1.0f - rumbleDampener_800bee80, 0);
+          PLATFORM.rumble(Math.max(0.0f, 1.0f - rumbleDampener_800bee80), 0);
         } else {
           PLATFORM.rumble(1.0f, 0);
         }
@@ -103,10 +103,10 @@ public final class Rumble {
     float intensity = intensityIn / (float)0x1ff;
 
     if(intensity > 0.25f) {
-      intensity -= rumbleDampener_800bee80;
+      intensity = Math.max(0.0f, intensity - rumbleDampener_800bee80);
     }
 
-    PLATFORM.rumble(intensity, 0);
+    PLATFORM.rumble(Math.max(0.0f, intensity), 0);
   }
 
   @Method(0x8002bda4L)

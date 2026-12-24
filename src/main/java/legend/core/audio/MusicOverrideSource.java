@@ -61,7 +61,7 @@ public final class MusicOverrideSource extends AudioSource {
   private static final byte[] OPUS_TAGS_MAGIC = {'O', 'p', 'u', 's', 'T', 'a', 'g', 's'};
   private static final byte[] VORBIS_COMMENT_MAGIC = {0x03, 'v', 'o', 'r', 'b', 'i', 's'};
 
-  private final Object playbackLock = new Object();
+  private final Object playbackLock = this;
 
   private final int songId;
   private final Path sourcePath;
@@ -696,10 +696,11 @@ public final class MusicOverrideSource extends AudioSource {
         break;
       }
 
-      this.pcmBuffer.flip();
-      this.pcmBuffer.get(this.pcm, totalRead * this.channelCount, read * this.channelCount);
-      totalRead += read;
-      this.currentSample += read;
+      final int clampedRead = Math.min(read, allowedFrames);
+      this.pcmBuffer.position(0).limit(clampedRead * this.channelCount);
+      this.pcmBuffer.get(this.pcm, totalRead * this.channelCount, clampedRead * this.channelCount);
+      totalRead += clampedRead;
+      this.currentSample += clampedRead;
     }
 
     return totalRead;

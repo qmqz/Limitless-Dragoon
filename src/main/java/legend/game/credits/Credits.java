@@ -624,7 +624,7 @@ public class Credits extends EngineState<Credits> {
   private void renderCreditsGradient() {
     this.transforms.transfer.set(centreScreenX_1f8003dc, centreScreenY_1f8003de, 40.0f);
     RENDERER.queueOrthoModel(this.gradient, this.transforms, QueuedModelStandard.class);
-    this.transforms.rotate(MathHelper.PI, 0, 0, 0);
+    this.transforms.rotate(MathHelper.PI, 0, 0, 1);
     RENDERER.queueOrthoModel(this.gradient, this.transforms, QueuedModelStandard.class);
   }
 

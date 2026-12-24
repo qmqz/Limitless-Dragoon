@@ -60,10 +60,12 @@ public class AndroidWindow extends Window {
 
     // The Surface can be destroyed between the Activity callback and us
     // reaching eglCreateWindowSurface; keep retrying with the next valid one.
+    AndroidEnv.Pending initialPending;
     while(true) {
-      this.surface = AndroidEnv.awaitSurface();
+      initialPending = AndroidEnv.awaitSurface();
+      this.surface = initialPending.surface;
       try {
-        this.createEglContext();
+        this.createEglContext(initialPending.width, initialPending.height);
         break;
       } catch(final RuntimeException e) {
         this.teardownEgl();
@@ -71,15 +73,14 @@ public class AndroidWindow extends Window {
       }
     }
 
-    final AndroidEnv.Pending pending = AndroidEnv.peekPendingSurface();
-    this.boundGeneration = pending != null ? pending.generation : -1;
+    this.boundGeneration = initialPending.generation;
 
     this.renderApi = new GlesApi();
 
     this.render = this.manager.addAction(new Action(this::tick, 60));
   }
 
-  private void createEglContext() {
+  private void createEglContext(final int initialWidth, final int initialHeight) {
     // If the process dies before the first frame lands (native driver
     // crash), the marker survives and GlesCompat escalates the fallback
     // level on next launch.
@@ -92,7 +93,7 @@ public class AndroidWindow extends Window {
     if(wantAngle) {
       this.angleAttempted = true;
       AndroidEnv.markGlBackend("vulkan");
-      if(this.createAngleContext()) {
+      if(this.createAngleContext(initialWidth, initialHeight)) {
         this.angle = true;
         this.dumpGlInfo(true);
         return;
@@ -178,7 +179,7 @@ public class AndroidWindow extends Window {
       throw new RuntimeException("eglCreatePbufferSurface failed: " + EGL14.eglGetError());
     }
 
-    this.createWindowSurface(this.surface, AndroidEnv.surfaceWidth(), AndroidEnv.surfaceHeight());
+    this.createWindowSurface(this.surface, initialWidth, initialHeight);
 
     // VSync-aligned FIFO — interval 0 let buffers pile up mid-scan and
     // jittered presentation; 1 paces the queue to display refresh.
@@ -192,7 +193,7 @@ public class AndroidWindow extends Window {
    * Returns false on any failure so the caller can fall back to the system
    * driver.
    */
-  private boolean createAngleContext() {
+  private boolean createAngleContext(final int initialWidth, final int initialHeight) {
     final java.io.File angleDir = legend.game.android.AngleLibs.dir();
     if(angleDir == null) {
       Log.w(TAG, "ANGLE libs not bundled in this build");
@@ -216,7 +217,7 @@ public class AndroidWindow extends Window {
     this.angle = true;
 
     try {
-      this.createWindowSurface(this.surface, AndroidEnv.surfaceWidth(), AndroidEnv.surfaceHeight());
+      this.createWindowSurface(this.surface, initialWidth, initialHeight);
     } catch(final RuntimeException e) {
       legend.game.android.GlNative.eglTerminate();
       this.angle = false;
@@ -264,6 +265,8 @@ public class AndroidWindow extends Window {
         throw new RuntimeException("ANGLE eglCreateWindowSurface failed");
       }
       if(!legend.game.android.GlNative.eglMakeCurrentWindow()) {
+        legend.game.android.GlNative.eglMakeCurrentPbuffer();
+        legend.game.android.GlNative.eglDestroyWindowSurface();
         throw new RuntimeException("ANGLE eglMakeCurrent failed");
       }
     } else {
@@ -275,7 +278,11 @@ public class AndroidWindow extends Window {
       }
 
       if(!EGL14.eglMakeCurrent(this.display, this.eglSurface, this.eglSurface, this.context)) {
-        throw new RuntimeException("eglMakeCurrent failed: " + EGL14.eglGetError());
+        final int err = EGL14.eglGetError();
+        EGL14.eglMakeCurrent(this.display, this.pbuffer, this.pbuffer, this.context);
+        EGL14.eglDestroySurface(this.display, this.eglSurface);
+        this.eglSurface = EGL14.EGL_NO_SURFACE;
+        throw new RuntimeException("eglMakeCurrent failed: " + err);
       }
     }
 
@@ -491,12 +498,6 @@ public class AndroidWindow extends Window {
    * effectively pauses the game while backgrounded.
    */
   private void tick() {
-    // Dynamic-resolution step? Re-fire the resize event between frames so
-    // RenderEngine reallocates buffers at the new rung.
-    if(legend.game.android.DynamicResolution.pollFrame(this.getFpsLimit())) {
-      this.events().onResize(this.getWidth(), this.getHeight());
-    }
-
     if(AndroidEnv.isReleaseRequested()) {
       this.releaseWindowSurface();
       AndroidEnv.ackRelease();
@@ -522,7 +523,15 @@ public class AndroidWindow extends Window {
       if(this.eglSurface == EGL14.EGL_NO_SURFACE) {
         return;
       }
-      EGL14.eglSwapBuffers(this.display, this.eglSurface);
+      if(!EGL14.eglSwapBuffers(this.display, this.eglSurface)) {
+        return;
+      }
+    }
+
+    // Dynamic-resolution step? Re-fire the resize event between frames once
+    // the surface is valid so RenderEngine reallocates buffers at the new rung.
+    if(legend.game.android.DynamicResolution.pollFrame(this.getFpsLimit())) {
+      this.events().onResize(this.getWidth(), this.getHeight());
     }
     final long swapNs = System.nanoTime() - swapStart;
     AndroidEnv.glBackendOk();

@@ -264,14 +264,16 @@ public class Gpu implements AutoCloseable {
             break;
           }
 
-          final int packed = data.readUShort(i);
-          final int unpacked = MathHelper.colour15To24(packed);
+          if(x >= 0 && x < STANDARD_VRAM_WIDTH && y >= 0 && y < STANDARD_VRAM_HEIGHT) {
+            final int packed = data.readUShort(i);
+            final int unpacked = MathHelper.colour15To24(packed);
 
-          this.setVramPixel(x, y, unpacked, packed);
-          if(x < minX) minX = x;
-          if(x > maxX) maxX = x;
-          if(y < minY) minY = y;
-          if(y > maxY) maxY = y;
+            this.setVramPixel(x, y, unpacked, packed);
+            if(x < minX) minX = x;
+            if(x > maxX) maxX = x;
+            if(y < minY) minY = y;
+            if(y > maxY) maxY = y;
+          }
 
           i += 2;
         }
@@ -294,16 +296,30 @@ public class Gpu implements AutoCloseable {
     }
 
     synchronized(this.vramLock) {
+      int minX = STANDARD_VRAM_WIDTH;
+      int minY = STANDARD_VRAM_HEIGHT;
+      int maxX = -1;
+      int maxY = -1;
+
       int i = 0;
       for(int y = rectY; y < rectY + rectH; y++) {
         for(int x = rectX; x < rectX + rectW; x++) {
-          this.setVramPixel(x, y, colour15To24(data[i]), data[i]);
+          if(i >= data.length) {
+            break;
+          }
+          if(x >= 0 && x < STANDARD_VRAM_WIDTH && y >= 0 && y < STANDARD_VRAM_HEIGHT) {
+            this.setVramPixel(x, y, colour15To24(data[i]), data[i]);
+            if(x < minX) minX = x;
+            if(x > maxX) maxX = x;
+            if(y < minY) minY = y;
+            if(y > maxY) maxY = y;
+          }
           i++;
         }
       }
 
-      if(rectW > 0 && rectH > 0) {
-        this.markDirty(rectX, rectY, rectW, rectH);
+      if(maxX >= minX && maxY >= minY) {
+        this.markDirty(minX, minY, maxX - minX + 1, maxY - minY + 1);
       }
     }
   }
@@ -322,7 +338,10 @@ public class Gpu implements AutoCloseable {
       int i = 0;
       for(int y = rectY; y < rectY + rectH; y++) {
         for(int x = rectX; x < rectX + rectW; x++) {
-          final int pixel = this.getPixel15(x, y);
+          if(i + 1 >= out.size()) {
+            break;
+          }
+          final int pixel = (x >= 0 && x < STANDARD_VRAM_WIDTH && y >= 0 && y < STANDARD_VRAM_HEIGHT) ? this.getPixel15(x, y) : 0;
           out.writeByte(i, (byte)(pixel & 0xff));
           out.writeByte(i + 1, (byte)(pixel >>> 8));
           i += 2;
@@ -345,7 +364,10 @@ public class Gpu implements AutoCloseable {
       int i = 0;
       for(int y = rectY; y < rectY + rectH; y++) {
         for(int x = rectX; x < rectX + rectW; x++) {
-          out[i++] = this.getPixel15(x, y);
+          if(i >= out.length) {
+            break;
+          }
+          out[i++] = (x >= 0 && x < STANDARD_VRAM_WIDTH && y >= 0 && y < STANDARD_VRAM_HEIGHT) ? this.getPixel15(x, y) : 0;
         }
       }
     }
@@ -430,6 +452,10 @@ public class Gpu implements AutoCloseable {
   }
 
   public void queueVramCopy(final GpuCommandCopyVramToVram command) {
+    if(command == null) {
+      return;
+    }
+
     synchronized(this.vramLock) {
       this.vramCopyQueue.add(command);
     }

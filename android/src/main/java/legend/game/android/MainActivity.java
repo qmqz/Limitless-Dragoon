@@ -47,6 +47,7 @@ public final class MainActivity extends Activity {
   private boolean setupRequested;
   private int mousePointerId = -1;
   private final int[] viewLoc = new int[2];
+  private InputManager.InputDeviceListener inputDeviceListener;
 
   @Override
   protected void onCreate(final Bundle savedInstanceState) {
@@ -171,7 +172,7 @@ public final class MainActivity extends Activity {
 
     // Track physical gamepad hotplug
     final InputManager inputManager = (InputManager)this.getSystemService(INPUT_SERVICE);
-    inputManager.registerInputDeviceListener(new InputManager.InputDeviceListener() {
+    this.inputDeviceListener = new InputManager.InputDeviceListener() {
       @Override
       public void onInputDeviceAdded(final int deviceId) {
         if(AndroidInput.isGamepad(InputDevice.getDevice(deviceId))) {
@@ -187,7 +188,30 @@ public final class MainActivity extends Activity {
       @Override
       public void onInputDeviceChanged(final int deviceId) {
       }
-    }, null);
+    };
+    inputManager.registerInputDeviceListener(this.inputDeviceListener, null);
+  }
+
+  @Override
+  protected void onDestroy() {
+    if(this.inputDeviceListener != null) {
+      final InputManager inputManager = (InputManager)this.getSystemService(INPUT_SERVICE);
+      if(inputManager != null) {
+        inputManager.unregisterInputDeviceListener(this.inputDeviceListener);
+      }
+      this.inputDeviceListener = null;
+    }
+    AndroidEnv.clearActivity(this);
+    super.onDestroy();
+  }
+
+  @Override
+  public void onRequestPermissionsResult(final int requestCode, final String[] permissions, final int[] grantResults) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    if(requestCode == REQ_LOG_STORAGE && grantResults.length > 0
+      && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      GameLog.init(this);
+    }
   }
 
   private void proceedToGameOrSetup() {
@@ -396,7 +420,9 @@ public final class MainActivity extends Activity {
     }
     final boolean portrait = this.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
     if(portrait) {
-      final int widthPx = this.getResources().getDisplayMetrics().widthPixels;
+      final int widthPx = this.gameRoot != null && this.gameRoot.getWidth() > 0
+        ? this.gameRoot.getWidth()
+        : this.getResources().getDisplayMetrics().widthPixels;
       this.surfaceView.setLayoutParams(new FrameLayout.LayoutParams(
         FrameLayout.LayoutParams.MATCH_PARENT, Math.round(widthPx * 0.75f), Gravity.TOP));
     } else {
@@ -413,6 +439,13 @@ public final class MainActivity extends Activity {
   }
 
   private int statusBarHeightPx() {
+    if(android.os.Build.VERSION.SDK_INT >= 30 && this.gameRoot != null && this.gameRoot.getRootWindowInsets() != null) {
+      final android.graphics.Insets insets = this.gameRoot.getRootWindowInsets()
+        .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.statusBars() | android.view.WindowInsets.Type.displayCutout());
+      if(insets.top > 0) {
+        return insets.top;
+      }
+    }
     final int id = this.getResources().getIdentifier("status_bar_height", "dimen", "android");
     return id != 0 ? this.getResources().getDimensionPixelSize(id) : Math.round(48 * this.getResources().getDisplayMetrics().density);
   }
@@ -480,6 +513,10 @@ public final class MainActivity extends Activity {
 
     try {
       if(this.touchControls.handleTouch(event)) {
+        if(this.mousePointerId != -1) {
+          AndroidInput.mouseButton(1, false);
+          this.mousePointerId = -1;
+        }
         return true;
       }
 
@@ -574,6 +611,7 @@ public final class MainActivity extends Activity {
 
   @Override
   protected void onActivityResult(final int requestCode, final int resultCode, final Intent data) {
+    super.onActivityResult(requestCode, resultCode, data);
     if(this.setupView != null) {
       this.setupView.onPickerResult(requestCode, resultCode, data);
     }

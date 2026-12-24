@@ -401,7 +401,10 @@ public final class SaveManager {
         final String regionCode = memcard.readFixedLengthAscii(offset + 0xa, 0x10);
 
         if(isSupportedRegion(regionCode)) {
-          saves.add((MemcardSavedGame)this.loadData(campaign, "", memcard.slice(i * 0x2000, 0x720)));
+          final SavedGame loaded = this.loadData(campaign, "", memcard.slice(i * 0x2000, 0x720));
+          if(loaded instanceof final MemcardSavedGame memcardSave) {
+            saves.add(memcardSave);
+          }
         }
       }
     }

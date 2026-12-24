@@ -285,7 +285,7 @@ public class TooManyItemsScreen extends MenuScreen {
     this.mouseY = (int)y;
 
     if(this.menuState == MenuState.DROPPED_8) {
-      for(int i = 0; i < Math.min(DROPPED_ITEM_LIST_SIZE, this.droppedItems.size()); i++) {
+      for(int i = 0; i < Math.min(DROPPED_ITEM_LIST_SIZE, this.droppedItems.size() - this.dropScroll); i++) {
         if(this.dropIndex != i && MathHelper.inBox((int)x, (int)y, 9, this.getSlotY(i), 171, 17)) {
           playMenuSound(1);
           this.dropIndex = i;
@@ -294,7 +294,7 @@ public class TooManyItemsScreen extends MenuScreen {
         }
       }
     } else if(this.menuState == MenuState.INVENTORY_9) {
-      for(int i = 0; i < Math.min(INVENTORY_ITEM_LIST_SIZE, this.items.size()); i++) {
+      for(int i = 0; i < Math.min(INVENTORY_ITEM_LIST_SIZE, this.getInventoryCount() - this.invScroll); i++) {
         if(this.invIndex != i && MathHelper.inBox((int)x, (int)y, 188, this.getSlotY(i), 171, 17)) {
           playMenuSound(1);
           this.invIndex = i;
@@ -314,7 +314,7 @@ public class TooManyItemsScreen extends MenuScreen {
     }
 
     if(this.menuState == MenuState.DROPPED_8) {
-      for(int i = 0; i < this.droppedItems.size(); i++) {
+      for(int i = 0; i < Math.min(DROPPED_ITEM_LIST_SIZE, this.droppedItems.size() - this.dropScroll); i++) {
         if(MathHelper.inBox((int)x, (int)y, 9, this.getSlotY(i), 171, 17)) {
           playMenuSound(2);
           this.dropIndex = i;
@@ -325,7 +325,7 @@ public class TooManyItemsScreen extends MenuScreen {
         }
       }
     } else if(this.menuState == MenuState.INVENTORY_9) {
-      for(int i = 0; i < Math.min(INVENTORY_ITEM_LIST_SIZE, this.getInventoryCount()); i++) {
+      for(int i = 0; i < Math.min(INVENTORY_ITEM_LIST_SIZE, this.getInventoryCount() - this.invScroll); i++) {
         if(MathHelper.inBox((int)x, (int)y, 188, this.getSlotY(i), 171, 17)) {
           playMenuSound(2);
           this.invIndex = i;
@@ -360,7 +360,7 @@ public class TooManyItemsScreen extends MenuScreen {
 
   private int getInventoryCount() {
     final int slotCount;
-    if(this.droppedItems.get(this.dropIndex).item_00 instanceof Equipment) {
+    if(this.droppedItems.get(this.dropScroll + this.dropIndex).item_00 instanceof Equipment) {
       slotCount = gameState_800babc8.equipment_1e8.size();
     } else {
       slotCount = gameState_800babc8.items_2e9.getSize();
@@ -418,17 +418,20 @@ public class TooManyItemsScreen extends MenuScreen {
   }
 
   private void droppedNavigateHome() {
-    if(this.dropIndex != 0) {
+    if(this.dropIndex != 0 || this.dropScroll != 0) {
       playMenuSound(1);
       this.dropIndex = 0;
+      this.dropScroll = 0;
       this.renderable_8011e200.y_44 = this.getSlotY(this.dropIndex);
     }
   }
 
   private void droppedNavigateEnd() {
-    if(this.dropIndex != this.droppedItems.size() - 1) {
+    final int dropCount = this.droppedItems.size();
+    if(dropCount > 0 && this.dropScroll + this.dropIndex != dropCount - 1) {
       playMenuSound(1);
-      this.dropIndex = this.droppedItems.size() - 1;
+      this.dropIndex = Math.min(DROPPED_ITEM_LIST_SIZE - 1, dropCount - 1);
+      this.dropScroll = dropCount - 1 - this.dropIndex;
       this.renderable_8011e200.y_44 = this.getSlotY(this.dropIndex);
     }
   }
@@ -514,12 +517,7 @@ public class TooManyItemsScreen extends MenuScreen {
   }
 
   private void inventoryNavigatePageDown() {
-    final int slotCount;
-    if(this.droppedItems.get(this.dropIndex).item_00 instanceof Equipment) {
-      slotCount = gameState_800babc8.equipment_1e8.size();
-    } else {
-      slotCount = gameState_800babc8.items_2e9.getSize();
-    }
+    final int slotCount = this.getInventoryCount();
 
     if(this.invScroll + (INVENTORY_ITEM_LIST_SIZE - 1) < slotCount - (INVENTORY_ITEM_LIST_SIZE - 1)) {
       playMenuSound(1);
@@ -614,9 +612,9 @@ public class TooManyItemsScreen extends MenuScreen {
     playMenuSound(2);
 
     if(this.droppedItems.get(this.dropScroll + this.dropIndex).item_00 instanceof Equipment) {
-      sortItems(this.equipment, gameState_800babc8.equipment_1e8, gameState_800babc8.equipment_1e8.size(), List.of(LodMod.ITEM_IDS));
+      sortItems(this.equipment, gameState_800babc8.equipment_1e8, gameState_800babc8.equipment_1e8.size(), List.of(LodMod.EQUIPMENT_IDS));
     } else {
-      sortItems(this.items, gameState_800babc8.items_2e9, gameState_800babc8.items_2e9.getSize(), List.of(LodMod.EQUIPMENT_IDS));
+      sortItems(this.items, gameState_800babc8.items_2e9, gameState_800babc8.items_2e9.getSize(), List.of(LodMod.ITEM_IDS));
     }
   }
 

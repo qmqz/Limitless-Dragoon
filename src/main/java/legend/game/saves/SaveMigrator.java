@@ -32,7 +32,7 @@ public final class SaveMigrator {
         return tag;
       }
 
-      if(data.size() < 2) {
+      if(data.size() < 10) {
         LOGGER.warn("Failed to load WMAP data for save");
         return tag;
       }
@@ -58,7 +58,7 @@ public final class SaveMigrator {
         return tag;
       }
 
-      if(data.size() < 2) {
+      if(data.size() < 11) {
         LOGGER.warn("Failed to load SMAP data for save");
         return tag;
       }
@@ -70,11 +70,13 @@ public final class SaveMigrator {
       tag.set("cut", new IntTag(data.readInt(offset)));
       tag.set("indicatorsDisabled", new BoolTag(data.readBool(offset)));
 
-      if(version == SMAP_SAVE_VERSION_2) {
+      if(version == SMAP_SAVE_VERSION_2 && offset.get() + 4 <= data.size()) {
         final ListTag primaryPartyBackupTag = new ListTag();
         tag.set("primaryPartyBackup", primaryPartyBackupTag);
 
-        final int count = data.readInt(offset);
+        final int rawCount = data.readInt(offset);
+        final int maxCount = (data.size() - offset.get()) / 4;
+        final int count = Math.max(0, Math.min(rawCount, maxCount));
         for(int i = 0; i < count; i++) {
           primaryPartyBackupTag.add(new IntTag(data.readInt(offset)));
         }

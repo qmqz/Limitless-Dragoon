@@ -1,6 +1,6 @@
 # Limitless Dragoon
 
-**Version 2.0.6** · [Download](https://github.com/qmqz/Limitless-Dragoon/releases/latest) · [What's new](RELEASE_NOTES.md)
+**Version 2.1.0** · [Download](https://github.com/qmqz/Limitless-Dragoon/releases/latest) · [What's new](RELEASE_NOTES.md)
 
 **Limitless Dragoon** runs *The Legend of Dragoon* natively on Windows, Linux, Steam Deck, Mac and Android, without an emulator. It plays like the original, with HD visuals on top. Extras that change how the game plays are there if you want them, and they start turned off. It's made by **qmqz** and based on [Severed Chains](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains).
 
@@ -168,9 +168,9 @@ Google Play Protect may warn that it doesn't know this app. That's because the a
 
 When the game works, you can delete the disc files from your **Download** folder and from `Documents/Limitless Dragoon/ISOs`. The game doesn't need them again unless you reinstall it. Keep your own copies on your computer.
 
-**Play in Spanish (optional)**
+**Play in German or Spanish (optional)**
 
-If you also own the Spanish release, add its four disc files under **Spanish discs (optional)** on the setup screen. This is new and hasn't been tried on a phone yet.
+If you also own the German or Spanish release, add its four disc files under **German discs (optional)** or **Spanish discs (optional)** on the setup screen. You still need the four US discs.
 
 **Open setup again**
 

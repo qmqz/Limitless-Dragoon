@@ -17,9 +17,9 @@ static inline uint8_t clamp255(const int v) {
 JNIEXPORT void JNICALL
 Java_org_bytedeco_javacv_FFmpegFrameGrabber_yuv2rgb(
     JNIEnv *env, jclass clazz,
-    jobject yBuf, jint yRow, jint yPix,
-    jobject uBuf, jint uRow, jint uPix,
-    jobject vBuf, jint vRow, jint vPix,
+    jobject yBuf, jint yOff, jint yRow, jint yPix,
+    jobject uBuf, jint uOff, jint uRow, jint uPix,
+    jobject vBuf, jint vOff, jint vRow, jint vPix,
     jobject out, jint width, jint height) {
   const uint8_t *y = directBuf(env, yBuf);
   const uint8_t *u = directBuf(env, uBuf);
@@ -28,6 +28,9 @@ Java_org_bytedeco_javacv_FFmpegFrameGrabber_yuv2rgb(
   if(y == NULL || u == NULL || v == NULL || dst == NULL) {
     return;
   }
+  y += (size_t)yOff;
+  u += (size_t)uOff;
+  v += (size_t)vOff;
 
   for(jint row = 0; row < height; row++) {
     const uint8_t *yLine = y + (size_t)row * yRow;

@@ -95,15 +95,8 @@ public class NewCampaignScreen extends VerticalLayoutScreen {
     this.campaignType.setZ(35);
     this.addRow(new I18nText("lod_core.ui.new_campaign.campaign"), this.campaignType);
 
-    final List<RegistryDelegate<CampaignType>> campaignTypes = new ArrayList<>();
-    for(final RegistryId campaignTypeId : REGISTRIES.campaignTypes) {
-      campaignTypes.add(REGISTRIES.campaignTypes.getEntry(campaignTypeId));
-    }
-    campaignTypes.sort(Comparator.comparing(e -> new I18nText(e.getTranslationKey()).get()));
-    campaignTypes.forEach(this.campaignType::addOption);
-
     this.campaignType.onSelection(index -> Scus94491BpeSegment_800b.campaignType = this.campaignType.getSelectedOption());
-    Scus94491BpeSegment_800b.campaignType = campaignTypes.getFirst();
+    this.refreshCampaignTypes();
 
     this.optionPresets = new Dropdown<>((i, e) ->
       IoHelper.slugName(e.getName().get()).equals(this.appliedPreset)
@@ -137,8 +130,15 @@ public class NewCampaignScreen extends VerticalLayoutScreen {
 
         this.optionPresets.clearOptions();
         presets.forEach(this.optionPresets::addOption);
-        this.optionPresets.setSelectedIndex(selectedIndex);
-        this.onPresetSelected(selectedIndex);
+        if(selectedIndex >= 0 && selectedIndex < this.optionPresets.size()) {
+          this.optionPresets.setSelectedIndex(selectedIndex);
+          final String selectedSlug = IoHelper.slugName(this.optionPresets.getOption(selectedIndex).getName().get());
+          if(!selectedSlug.equals(this.appliedPreset)) {
+            this.onPresetSelected(selectedIndex);
+          }
+        } else {
+          this.restorePresetSelection();
+        }
       })));
     });
 
@@ -163,6 +163,7 @@ public class NewCampaignScreen extends VerticalLayoutScreen {
         this.getStack().pushScreen(new ModsScreen(this.enabledMods, () -> {
           bootMods(this.enabledMods);
           CONFIG.refreshPreset();
+          this.refreshCampaignTypes();
 
           startFadeEffect(2, 10);
           this.getStack().popScreen();
@@ -173,7 +174,10 @@ public class NewCampaignScreen extends VerticalLayoutScreen {
     final Button startGame = new Button(new I18nText("lod_core.ui.new_campaign.start_game"));
     this.addRow(RawText.BLANK, startGame);
     startGame.onPressed(() -> {
-      if(SAVES.campaignExists(this.campaignName.getText())) {
+      final String name = this.campaignName.getText();
+      if(IoHelper.slugName(name).isBlank()) {
+        playMenuSound(40);
+      } else if(SAVES.campaignExists(name)) {
         this.deferAction(() -> this.getStack().pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.new_campaign.campaign_name_in_use"), MessageBoxType.ALERT, result1 -> { })));
       } else {
         this.unload = true;
@@ -184,6 +188,36 @@ public class NewCampaignScreen extends VerticalLayoutScreen {
     saveSlots.setWidth(this.getWidth());
     saveSlots.getFontOptions().size(0.66f).horizontalAlign(HorizontalAlign.CENTRE);
     saveSlots.setY(200);
+  }
+
+  private void refreshCampaignTypes() {
+    final RegistryDelegate<CampaignType> previous = Scus94491BpeSegment_800b.campaignType;
+    this.campaignType.clearOptions();
+
+    final List<RegistryDelegate<CampaignType>> campaignTypes = new ArrayList<>();
+    for(final RegistryId campaignTypeId : REGISTRIES.campaignTypes) {
+      campaignTypes.add(REGISTRIES.campaignTypes.getEntry(campaignTypeId));
+    }
+    campaignTypes.sort(Comparator.comparing(e -> new I18nText(e.getTranslationKey()).get()));
+    campaignTypes.forEach(this.campaignType::addOption);
+
+    if(campaignTypes.isEmpty()) {
+      Scus94491BpeSegment_800b.campaignType = null;
+      return;
+    }
+
+    int selectedIndex = 0;
+    if(previous != null) {
+      for(int i = 0; i < campaignTypes.size(); i++) {
+        if(campaignTypes.get(i).getId().equals(previous.getId())) {
+          selectedIndex = i;
+          break;
+        }
+      }
+    }
+
+    this.campaignType.setSelectedIndex(selectedIndex);
+    Scus94491BpeSegment_800b.campaignType = campaignTypes.get(selectedIndex);
   }
 
   private void onPresetSelected(final int index) {
@@ -234,6 +268,12 @@ public class NewCampaignScreen extends VerticalLayoutScreen {
   @Override
   protected void render() {
     if(this.unload) {
+      if(Scus94491BpeSegment_800b.campaignType == null || !Scus94491BpeSegment_800b.campaignType.isValid()) {
+        this.unload = false;
+        playMenuSound(40);
+        return;
+      }
+
       GameEngine.bootRegistries();
 
       this.state.campaign = Campaign.create(SAVES, this.campaignName.getText().strip());

@@ -568,7 +568,9 @@ public final class Fmv {
 
       isKeyboardInput = false;
     } else if(isControllerInput) {
-      setSkipText(I18n.translate("lod_core.config.fmv.skip_controller", skipButton.codepoint), InputClass.GAMEPAD);
+      if(skipButton != null) {
+        setSkipText(I18n.translate("lod_core.config.fmv.skip_controller", skipButton.codepoint), InputClass.GAMEPAD);
+      }
       isControllerInput = false;
     }
 

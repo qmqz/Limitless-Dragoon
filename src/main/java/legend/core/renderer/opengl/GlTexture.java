@@ -109,6 +109,11 @@ public final class GlTexture extends Texture {
     maxUsedTextureUnit = -1;
   }
 
+  static void resetCachedBindings() {
+    java.util.Arrays.fill(currentTextures, 0);
+    maxUsedTextureUnit = -1;
+  }
+
   private static final int[] currentTextures = new int[32];
   private static int maxUsedTextureUnit = -1;
 

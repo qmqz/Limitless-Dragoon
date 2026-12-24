@@ -96,6 +96,7 @@ import org.joml.Math;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
+import org.legendofdragoon.modloader.registries.RegistryDelegate;
 import org.legendofdragoon.modloader.registries.RegistryId;
 
 import javax.annotation.Nullable;
@@ -686,6 +687,13 @@ public class SMap extends EngineState<SMap> {
   public void readSaveData(final GameState52c gameState, @Nullable final Tag tag) {
     this.unstuckMovementBudget = UNSTUCK_SAVE_LOADED_BUDGET;
 
+    if(tag == null) {
+      submapScene_80052c34 = gameState.submapScene_a4;
+      submapCut_80052c30 = gameState.submapCut_a8;
+      collidedPrimitiveIndex_80052c38 = submapScene_80052c34;
+      return;
+    }
+
     final MapTag map = tag.asMap();
 
     // no data - legacy saves
@@ -729,7 +737,13 @@ public class SMap extends EngineState<SMap> {
 
   @Override
   public void loadSaveFromMenu(final SavedGame save) {
-    this.engineStateToTransitionTo = REGISTRIES.engineStateTypes.getEntry(save.engineState).get();
+    final RegistryDelegate<EngineStateType<?>> entry = REGISTRIES.engineStateTypes.getEntry(save.engineState);
+    if(!entry.isValid()) {
+      LOGGER.error("Cannot load save: unknown engine state %s", save.engineState);
+      return;
+    }
+
+    this.engineStateToTransitionTo = entry.get();
 
     this.encounterAccumulator_800c6ae8 = 0;
 
@@ -745,8 +759,6 @@ public class SMap extends EngineState<SMap> {
     } else {
       this.smapLoadingStage_800cb430 = SubmapState.TRANSITION_TO_ENGINE_STATE_18;
     }
-
-    this.restoreMusicAfterMenu();
   }
 
   @Override
@@ -1164,7 +1176,7 @@ public class SMap extends EngineState<SMap> {
       }
       textboxText.chars_58 = new TextboxChar08[textboxText.chars_1c * (textboxText.lines_1e + 1)];
       Arrays.setAll(textboxText.chars_58, i -> new TextboxChar08());
-      this.positionSobjTextbox(textboxIndex, script.params_20[1].get());
+      this.positionSobjTextbox(textboxIndex, script.params_20[1].get() & ~0x1000);
 
       if(textType == 2) {
         textbox._38 = textbox.x_14;
@@ -1568,6 +1580,10 @@ public class SMap extends EngineState<SMap> {
   private void initClutAnimation(final Model124 model, final int animIndex) {
     final ClutAnimations clutAnimations = model.clutAnimations_a4;
 
+    if(clutAnimations == null) {
+      return;
+    }
+
     if(clutAnimations.clutAnimation_20[animIndex] == null) {
       clutAnimations.used_04[animIndex] = false;
       return;
@@ -1718,7 +1734,12 @@ public class SMap extends EngineState<SMap> {
 
     sobj.finishInterpolatedMovement();
     sobj.movementDestination_138.set(script.params_20[1].getFloat(), script.params_20[2].getFloat(), script.params_20[3].getFloat());
-    sobj.movementTicks_144 = script.params_20[4].get() * vsyncFrameScale();
+    final int rawTicks = script.params_20[4].get();
+    if(rawTicks <= 0) {
+      sobj.model_00.coord2_14.coord.transfer.set(sobj.movementDestination_138);
+      return FlowControl.CONTINUE;
+    }
+    sobj.movementTicks_144 = rawTicks * vsyncFrameScale();
 
     sobj.movementType_170 = 1;
 
@@ -1756,6 +1777,10 @@ public class SMap extends EngineState<SMap> {
 
     sobj.finishInterpolatedMovement();
     sobj.movementDestination_138.set(script.params_20[1].getFloat(), script.params_20[2].getFloat(), script.params_20[3].getFloat());
+    if(movementTicks <= 0) {
+      model.coord2_14.coord.transfer.set(sobj.movementDestination_138);
+      return FlowControl.CONTINUE;
+    }
     sobj.movementTicks_144 = movementTicks * vsyncFrameScale();
 
     sobj.movementStep_148.x = (sobj.movementDestination_138.x - model.coord2_14.coord.transfer.x) / sobj.movementTicks_144;
@@ -1785,7 +1810,12 @@ public class SMap extends EngineState<SMap> {
 
     sobj.finishInterpolatedMovement();
     sobj.movementDestination_138.set(script.params_20[1].getFloat(), script.params_20[2].getFloat(), script.params_20[3].getFloat());
-    sobj.movementTicks_144 = script.params_20[4].get() * vsyncFrameScale();
+    final int rawTicks = script.params_20[4].get();
+    if(rawTicks <= 0) {
+      sobj.model_00.coord2_14.coord.transfer.set(sobj.movementDestination_138);
+      return FlowControl.CONTINUE;
+    }
+    sobj.movementTicks_144 = rawTicks * vsyncFrameScale();
     final float stepScale = vsyncStepScale();
     sobj.movementStepAccelerationY_18c = (script.params_20[5].getFloat() + 5) / (stepScale * stepScale);
     sobj.movementStep_148.x = (sobj.movementDestination_138.x - sobj.model_00.coord2_14.coord.transfer.x) / sobj.movementTicks_144;
@@ -2664,7 +2694,9 @@ public class SMap extends EngineState<SMap> {
   @Method(0x800e0204L)
   private FlowControl scriptDisableClutAnimation(final RunningScript<?> script) {
     final SubmapObject210 sobj = SCRIPTS.getObject(script.params_20[0].get(), SubmapObject210.class);
-    sobj.model_00.clutAnimations_a4.used_04[script.params_20[1].get()] = false;
+    if(sobj.model_00.clutAnimations_a4 != null) {
+      sobj.model_00.clutAnimations_a4.used_04[script.params_20[1].get()] = false;
+    }
     return FlowControl.CONTINUE;
   }
 
@@ -4191,12 +4223,14 @@ public class SMap extends EngineState<SMap> {
       return;
     }
 
-    if(this.smapTicks_800c6ae0 < 3 * vsyncFrameScale()) {
-      return;
-    }
+    if(!this.loadingSave) {
+      if(this.smapTicks_800c6ae0 < 3 * vsyncFrameScale()) {
+        return;
+      }
 
-    if(this.transitioning_800f7e4c || (getLoadedAudioFiles() & 0x82) != 0) {
-      return;
+      if(this.transitioning_800f7e4c || (getLoadedAudioFiles() & 0x82) != 0) {
+        return;
+      }
     }
 
     LOGGER.info("Transitioning to cut %d scene %d", newCut, newScene);
@@ -4730,7 +4764,7 @@ public class SMap extends EngineState<SMap> {
     float y = script.params_20[1].getFloat();
     final int mode = this.scriptSetOffsetMode_800f7e50;
 
-    if(boatRockingDisabled && mode == 0 && Math.abs(x) <= 8.0f && Math.abs(y) <= 8.0f) {
+    if(boatRockingDisabled && mode == 0 && submapCut_80052c30 >= 276 && submapCut_80052c30 <= 326 && Math.abs(x) <= 8.0f && Math.abs(y) <= 8.0f) {
       x = applyBoatRockingOffset(x, true);
       y = applyBoatRockingOffset(y, true);
     }
@@ -5169,7 +5203,7 @@ public class SMap extends EngineState<SMap> {
 
       builder
         .add()
-        .bpp(Bpp.of(this.texPages_800d6050[5] >>> 7 * 0b11))
+        .bpp(Bpp.of((this.texPages_800d6050[5] >>> 7) & 0b11))
         .translucency(Translucency.B_PLUS_F)
         .clut((this.cluts_800d6068[5] & 0b111111) * 16, this.cluts_800d6068[5] >>> 6)
         .vramPos((this.texPages_800d6050[5] & 0b1111) * 64, (this.texPages_800d6050[5] & 0b10000) != 0 ? 256 : 0)
@@ -5180,7 +5214,7 @@ public class SMap extends EngineState<SMap> {
 
     builder
       .add()
-      .bpp(Bpp.of(this.texPages_800d6050[4] >>> 7 * 0b11))
+      .bpp(Bpp.of((this.texPages_800d6050[4] >>> 7) & 0b11))
       .translucency(Translucency.B_PLUS_F)
       .clut((this.cluts_800d6068[4] & 0b111111) * 16, this.cluts_800d6068[4] >>> 6)
       .vramPos((this.texPages_800d6050[4] & 0b1111) * 64, (this.texPages_800d6050[4] & 0b10000) != 0 ? 256 : 0)
@@ -5203,7 +5237,7 @@ public class SMap extends EngineState<SMap> {
     //LAB_800f1ba8
     final Param stream = script.params_20[0];
     int dataIndex = 0;
-    for(int indicatorIndex = 0; stream.array(dataIndex).get() != -1; indicatorIndex++) {
+    for(int indicatorIndex = 0; indicatorIndex < 20 && stream.array(dataIndex).get() != -1; indicatorIndex++) {
       final int collisionIndex = stream.array(dataIndex++).get();
       final int indicatorType = stream.array(dataIndex++).get();
       final int screenspaceOffsetX = stream.array(dataIndex++).get();
@@ -5491,7 +5525,7 @@ public class SMap extends EngineState<SMap> {
     //LAB_800f266c
     int dataIndex = 0;
     final Param stream = script.params_20[0];
-    for(int indicatorIndex = 0; stream.array(dataIndex).get() != -1; indicatorIndex++) {
+    for(int indicatorIndex = 0; indicatorIndex < 20 && stream.array(dataIndex).get() != -1; indicatorIndex++) {
       final int indicatorType = stream.array(dataIndex++).get();
       final int screenspaceX = stream.array(dataIndex++).get();
       final int screenspaceY = stream.array(dataIndex++).get();
@@ -5527,7 +5561,12 @@ public class SMap extends EngineState<SMap> {
   @ScriptParam(direction = ScriptParam.Direction.IN, type = ScriptParam.Type.REG, name = "shopId", description = "The shop ID")
   private FlowControl scriptOpenShop(final RunningScript<?> script) {
     final RegistryId shopId = script.params_20[0].getRegistryId();
-    initMenu(WhichMenu.RENDER_NEW_MENU, () -> new ShopScreen(REGISTRIES.shop.getEntry(shopId).get()));
+    final var shop = REGISTRIES.shop.getEntry(shopId);
+    if(shop.isValid()) {
+      initMenu(WhichMenu.RENDER_NEW_MENU, () -> new ShopScreen(shop.get()));
+    } else {
+      LOGGER.warn("Attempted to open unknown shop %s", shopId);
+    }
     return FlowControl.CONTINUE;
   }
 

@@ -8,9 +8,16 @@ public class VramTextureStitched extends VramTexture {
   private final VramTexture[] textures;
 
   public VramTextureStitched(final VramTexture... textures) {
-    super(textures[0].bpp, Rect4i.bound(getRects(textures)));
+    super(requireNonEmpty(textures)[0].bpp, Rect4i.bound(getRects(textures)));
     this.textures = Arrays.copyOf(textures, textures.length);
     Arrays.sort(this.textures, Comparator.comparingInt(a -> a.rect.x()));
+  }
+
+  private static VramTexture[] requireNonEmpty(final VramTexture[] textures) {
+    if(textures == null || textures.length == 0) {
+      throw new IllegalArgumentException("VramTextureStitched requires at least one texture");
+    }
+    return textures;
   }
 
   private static Rect4i[] getRects(final VramTexture[] textures) {
@@ -28,7 +35,7 @@ public class VramTextureStitched extends VramTexture {
       final int textureOffset = (texture.rect.x() - pageX) * this.bpp.widthDivisor;
       final int textureX = x - textureOffset;
 
-      if(textureX >= 0 && textureX < texture.rect.w()) {
+      if(textureX >= 0 && textureX < texture.rect.w() && y >= texture.rect.y() && y < texture.rect.y() + texture.rect.h()) {
         return texture.getTexel(palette, pageX, x, y);
       }
     }
@@ -42,7 +49,7 @@ public class VramTextureStitched extends VramTexture {
       final int textureOffset = (texture.rect.x() - pageX) * this.bpp.widthDivisor;
       final int textureX = x - textureOffset;
 
-      if(textureX >= 0 && textureX < texture.rect.w()) {
+      if(textureX >= 0 && textureX < texture.rect.w() && y >= texture.rect.y() && y < texture.rect.y() + texture.rect.h()) {
         return texture.getTexel(pageX, x, y);
       }
     }
@@ -62,7 +69,14 @@ public class VramTextureStitched extends VramTexture {
 
   @Override
   public void copyRow(final int y, final int[] dest, final int destOffset) {
+    throw new UnsupportedOperationException("Can't copy row of stitched texture");
+  }
 
+  private static boolean containsRect(final Rect4i outer, final Rect4i inner) {
+    return inner.x() >= outer.x()
+      && inner.y() >= outer.y()
+      && (long)inner.x() + inner.w() <= (long)outer.x() + outer.w()
+      && (long)inner.y() + inner.h() <= (long)outer.y() + outer.h();
   }
 
   @Override
@@ -70,7 +84,7 @@ public class VramTextureStitched extends VramTexture {
     for(int i = this.textures.length - 1; i >= 0; i--) {
       final VramTexture texture = this.textures[i];
 
-      if(texture.rect.contains(region.x(), region.y())) {
+      if(containsRect(texture.rect, region)) {
         texture.getRegion(region, dest);
         return;
       }
@@ -84,7 +98,7 @@ public class VramTextureStitched extends VramTexture {
     for(int i = this.textures.length - 1; i >= 0; i--) {
       final VramTexture texture = this.textures[i];
 
-      if(texture.rect.contains(region.x(), region.y())) {
+      if(containsRect(texture.rect, region)) {
         texture.setRegion(region, src);
         return;
       }

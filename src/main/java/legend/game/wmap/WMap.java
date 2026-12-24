@@ -31,6 +31,7 @@ import legend.core.tags.MapTag;
 import legend.core.tags.Tag;
 import legend.game.EngineState;
 import legend.game.EngineStateType;
+import org.legendofdragoon.modloader.registries.RegistryDelegate;
 import legend.game.EngineStates;
 import legend.game.characters.CharacterData2c;
 import legend.game.combat.encounters.Encounter;
@@ -476,6 +477,10 @@ public class WMap extends EngineState<WMap> {
 
   @Override
   public void readSaveData(final GameState52c gameState, @Nullable final Tag tag) {
+    if(tag == null) {
+      return;
+    }
+
     final MapTag map = tag.asMap();
 
     if(!map.has("pathIndex")) {
@@ -506,7 +511,13 @@ public class WMap extends EngineState<WMap> {
 
   @Override
   public void loadSaveFromMenu(final SavedGame save) {
-    this.engineStateToTransitionTo = REGISTRIES.engineStateTypes.getEntry(save.engineState).get();
+    final RegistryDelegate<EngineStateType<?>> entry = REGISTRIES.engineStateTypes.getEntry(save.engineState);
+    if(!entry.isValid()) {
+      LOGGER.error("Cannot load save: unknown engine state %s", save.engineState);
+      return;
+    }
+
+    this.engineStateToTransitionTo = entry.get();
 
     if(this.is(this.engineStateToTransitionTo)) {
       this.wmapState_800bb10c = WmapState.INIT;
@@ -6079,7 +6090,7 @@ public class WMap extends EngineState<WMap> {
       //LAB_800edda0
       if(locations_800f0e34[placeIndices_800c84c8[i]].continent_0e == this.mapState_800c6798.continent_00) {
         //LAB_800eddfc
-        if(i >= 9) {
+        if(i >= 9 || smokeIndex + 6 > this.smokeInstances_800c86f8.length) {
           break;
         }
 
@@ -6140,7 +6151,7 @@ public class WMap extends EngineState<WMap> {
           final float sy0 = screenspace.y;
 
           //LAB_800ee6cc
-          if(z >= 5 || z < orderingTableSize_1f8003c8 - 3) {
+          if(z >= 5 && z < orderingTableSize_1f8003c8 - 3) {
             //LAB_800ee6d4
             z = this.toScreenspaceTranslationOnly(size, -size, 0.0f, smoke.pos_00, screenspace) / 4.0f;
             final float sx1 = screenspace.x;
@@ -6149,7 +6160,7 @@ public class WMap extends EngineState<WMap> {
             final float transformedSize = sx1 - sx0;
 
             //LAB_800ee750
-            if(z >= 5 || z < orderingTableSize_1f8003c8 - 3 && sx1 - sx0 <= 0x400) {
+            if(z >= 5 && z < orderingTableSize_1f8003c8 - 3 && sx1 - sx0 <= 0x400) {
               //LAB_800ee758
               //LAB_800ee78c
               z = this.toScreenspaceTranslationOnly(-size, size, 0.0f, smoke.pos_00, screenspace) / 4.0f;

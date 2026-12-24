@@ -32,7 +32,7 @@ public class FileData {
   }
 
   public static FileData virtual(final FileData real, final int virtualSize, final int realFileIndex) {
-    return new FileData(real.data, real.offset, real.data.length, virtualSize, realFileIndex);
+    return new FileData(real.data, real.offset, real.size(), virtualSize, realFileIndex);
   }
 
   public FileData(final byte[] data) {
@@ -729,8 +729,8 @@ public class FileData {
       throw new IndexOutOfBoundsException("Negative size " + size);
     }
 
-    if(offset + size > this.size()) {
-      throw new IndexOutOfBoundsException("Read end " + (offset + size) + " out of bounds " + this.size());
+    if((long)offset + (long)size > this.size()) {
+      throw new IndexOutOfBoundsException("Read end " + ((long)offset + (long)size) + " out of bounds " + this.size());
     }
   }
 

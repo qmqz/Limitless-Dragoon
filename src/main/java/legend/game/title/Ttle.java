@@ -588,14 +588,13 @@ public class Ttle extends EngineState<Ttle> {
               whichMenu_800bdc38 = WhichMenu.UNLOAD;
             }));
           } finally {
+            this.foundMemcards = SAVES.findMemcards();
             bootMods(MODS.getAllModIds());
           }
         }));
       } else {
         whichMenu_800bdc38 = WhichMenu.UNLOAD;
       }
-
-      this.foundMemcards = SAVES.findMemcards();
     }), screen -> false);
   }
 
@@ -615,7 +614,22 @@ public class Ttle extends EngineState<Ttle> {
     this.fadeOutTimer_800c6754++;
 
     if(this.fadeOutTimer_800c6754 >= 16 && (this.menuLoadAction == null || this.menuLoadAction.isDone()) && this.menuTransitionState_800c6728 == 2) {
-      initMenu(WhichMenu.RENDER_NEW_MENU, () -> this.asyncScreen = destScreen.apply(this.menuLoadAction != null ? (T)this.menuLoadAction.resultNow() : null));
+      final Future<?> loadAction = this.menuLoadAction;
+      this.menuLoadAction = null;
+      T result = null;
+      if(loadAction != null) {
+        try {
+          result = (T)loadAction.get();
+        } catch(final InterruptedException e) {
+          Thread.currentThread().interrupt();
+          LOGGER.error("Async menu load action interrupted", e);
+        } catch(final Exception e) {
+          LOGGER.error("Async menu load action failed", e);
+        }
+      }
+
+      final T finalResult = result;
+      initMenu(WhichMenu.RENDER_NEW_MENU, () -> this.asyncScreen = destScreen.apply(finalResult));
       removeInputHandlers();
       this.deallocate();
       this.menuTransitionState_800c6728 = 3;
@@ -894,7 +908,7 @@ public class Ttle extends EngineState<Ttle> {
             clickY += 14.0f;
           }
 
-          if(!this.foundMemcards.isEmpty() && MathHelper.inBox((int)(x / scaleX), (int)(y / scaleY), (int)(left / scaleX + 6), (int)clickY, 105, 14)) {
+          if(!this.foundMemcards.isEmpty() && MathHelper.inBox((int)(x / scaleX), (int)(y / scaleY), (int)(left / scaleX + 6), (int)clickY, 111, 14)) {
             this.menuState_800c672c = 4;
             this.menuTransitionState_800c6728 = 2;
             this.loadingStage = 10;

@@ -73,7 +73,7 @@ public final class ConfigPresetManager {
     // Check if name matches built-in preset
     for(final ConfigPresetEntry presetEntry : loadDefaultPresets()) {
       if(slugged.equals(IoHelper.slugName(presetEntry.getName().get()))) {
-        return false;
+        return true;
       }
     }
 

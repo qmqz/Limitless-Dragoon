@@ -18,8 +18,15 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     return JNI_ERR;
   }
   const jclass buffer = (*env)->FindClass(env, "java/nio/Buffer");
+  if(buffer == NULL) {
+    return JNI_ERR;
+  }
   MID_Buffer_position = (*env)->GetMethodID(env, buffer, "position", "()I");
   MID_Buffer_limit = (*env)->GetMethodID(env, buffer, "limit", "()I");
+  (*env)->DeleteLocalRef(env, buffer);
+  if(MID_Buffer_position == NULL || MID_Buffer_limit == NULL) {
+    return JNI_ERR;
+  }
   return JNI_VERSION_1_6;
 }
 
@@ -30,28 +37,39 @@ static void *ptrAtPosition(JNIEnv *env, jobject buf, jint elemSize) {
   }
   char *addr = (char *)(*env)->GetDirectBufferAddress(env, buf);
   if(addr == NULL) {
-    (*env)->ThrowNew(env, (*env)->FindClass(env, "java/lang/IllegalArgumentException"),
-                     "buffer is not direct");
+    jclass iae = (*env)->FindClass(env, "java/lang/IllegalArgumentException");
+    if(iae != NULL) {
+      (*env)->ThrowNew(env, iae, "buffer is not direct");
+      (*env)->DeleteLocalRef(env, iae);
+    }
     return NULL;
   }
   const jint position = (*env)->CallIntMethod(env, buf, MID_Buffer_position);
+  if((*env)->ExceptionCheck(env)) {
+    return NULL;
+  }
   return addr + (size_t)position * elemSize;
 }
 
 static jint remaining(JNIEnv *env, jobject buf) {
   const jint position = (*env)->CallIntMethod(env, buf, MID_Buffer_position);
   const jint limit = (*env)->CallIntMethod(env, buf, MID_Buffer_limit);
+  if((*env)->ExceptionCheck(env) || limit < position) {
+    return 0;
+  }
   return limit - position;
 }
 
-static void putError(JNIEnv *env, jobject error, jint value) {
-  if(error == NULL) {
-    return;
+static int putError(JNIEnv *env, jobject error, jint value) {
+  if(error == NULL || (*env)->ExceptionCheck(env)) {
+    return 1;
   }
   jint *p = (jint *)ptrAtPosition(env, error, sizeof(jint));
-  if(p != NULL) {
-    *p = value;
+  if(p == NULL) {
+    return 0;
   }
+  *p = value;
+  return 1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -64,7 +82,12 @@ Java_org_lwjgl_util_opus_Opus_nopus_1encoder_1create(
     jobject error) {
   int err = OPUS_OK;
   OpusEncoder *enc = opus_encoder_create(Fs, channels, application, &err);
-  putError(env, error, err);
+  if(!putError(env, error, err)) {
+    if(enc != NULL) {
+      opus_encoder_destroy(enc);
+    }
+    return 0;
+  }
   return (jlong)(uintptr_t)enc;
 }
 
@@ -123,19 +146,30 @@ Java_org_lwjgl_util_opus_OpusFile_nop_1open_1memory(
     JNIEnv *env, jclass clazz, jobject data, jobject error) {
   const unsigned char *dataPtr = (const unsigned char *)ptrAtPosition(env, data, 1);
   if(dataPtr == NULL) {
-    putError(env, error, OP_EFAULT);
+    if(!(*env)->ExceptionCheck(env)) {
+      putError(env, error, OP_EFAULT);
+    }
     return 0;
   }
   const size_t size = (size_t)remaining(env, data);
   int err = 0;
   OggOpusFile *of = op_open_memory(dataPtr, size, &err);
-  putError(env, error, err);
+  if(!putError(env, error, err)) {
+    if(of != NULL) {
+      op_free(of);
+    }
+    return 0;
+  }
   return (jlong)(uintptr_t)of;
 }
 
 JNIEXPORT jlong JNICALL
 Java_org_lwjgl_util_opus_OpusFile_nop_1open_1file(
     JNIEnv *env, jclass clazz, jbyteArray path, jobject error) {
+  if(path == NULL) {
+    putError(env, error, OP_EFAULT);
+    return 0;
+  }
   jbyte *pathPtr = (*env)->GetByteArrayElements(env, path, NULL); /* NUL-terminated */
   if(pathPtr == NULL) {
     return 0;
@@ -143,7 +177,12 @@ Java_org_lwjgl_util_opus_OpusFile_nop_1open_1file(
   int err = 0;
   OggOpusFile *of = op_open_file((const char *)pathPtr, &err);
   (*env)->ReleaseByteArrayElements(env, path, pathPtr, JNI_ABORT);
-  putError(env, error, err);
+  if(!putError(env, error, err)) {
+    if(of != NULL) {
+      op_free(of);
+    }
+    return 0;
+  }
   return (jlong)(uintptr_t)of;
 }
 
@@ -179,6 +218,9 @@ Java_org_lwjgl_util_opus_OpusFile_nop_1read(
     return OP_EFAULT;
   }
   const jint bufSize = remaining(env, pcm);
+  if(bufSize <= 0) {
+    return 0;
+  }
   jint liValue = 0;
   const int ret = op_read((OggOpusFile *)(uintptr_t)of, pcmPtr, bufSize,
                           li != NULL ? &liValue : NULL);

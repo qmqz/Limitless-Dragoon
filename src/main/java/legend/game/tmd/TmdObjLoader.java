@@ -211,7 +211,9 @@ public final class TmdObjLoader {
         }
 
         for(final Vertex vertex : poly.vertices) {
-          final Vector3f pos = objTable.vert_top_00[vertex.vertexIndex];
+          final Vector3f pos = vertex.vertexIndex < 0 || vertex.vertexIndex >= objTable.vert_top_00.length
+            ? new Vector3f()
+            : objTable.vert_top_00[vertex.vertexIndex];
           mesh.vertices[mesh.vertexOffset++] = pos.x;
           mesh.vertices[mesh.vertexOffset++] = pos.y;
           mesh.vertices[mesh.vertexOffset++] = pos.z;

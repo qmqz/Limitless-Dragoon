@@ -443,8 +443,15 @@ public class AndroidPlatformManager extends PlatformManager {
                 this.setWindowInputClass(this.lastActiveWindow, InputClass.GAMEPAD);
                 this.lastGamepad = axis.deviceId();
                 this.axesHeld.add(gamepadAxis);
-                final float menuValue = Math.min(1.0f, (Math.abs(rawValue) / (float)0x7fff - menuInnerDeadzone) / (Math.abs(menuOuterDeadzone - menuInnerDeadzone)));
-                final float movementValue = Math.min(1.0f, (Math.abs(rawValue) / (float)0x7fff - movementInnerDeadzone) / (Math.abs(movementOuterDeadzone - movementInnerDeadzone)));
+                final float menuSpan = Math.abs(menuOuterDeadzone - menuInnerDeadzone);
+                final float menuMag = Math.abs(rawValue) / (float)0x7fff;
+                final float menuValue = menuSpan == 0.0f
+                  ? (menuMag >= menuInnerDeadzone ? 1.0f : 0.0f)
+                  : Math.max(0.0f, Math.min(1.0f, (menuMag - menuInnerDeadzone) / menuSpan));
+                final float movementSpan = Math.abs(movementOuterDeadzone - movementInnerDeadzone);
+                final float movementValue = movementSpan == 0.0f
+                  ? (menuMag >= movementInnerDeadzone ? 1.0f : 0.0f)
+                  : Math.max(0.0f, Math.min(1.0f, (menuMag - movementInnerDeadzone) / movementSpan));
                 this.lastActiveWindow.events().onAxis(axis.axis(), InputAxisDirection.getDirection(rawValue), menuValue, movementValue);
               } else {
                 this.axesHeld.remove(gamepadAxis);
@@ -470,7 +477,11 @@ public class AndroidPlatformManager extends PlatformManager {
                       outer = menuOuterDeadzone;
                     }
 
-                    final float deadzoneValue = Math.min(1.0f, (Math.abs(rawValue) / (float)0x7fff - inner) / (Math.abs(outer - inner)));
+                    final float span = Math.abs(outer - inner);
+                    final float mag = Math.abs(rawValue) / (float)0x7fff;
+                    final float deadzoneValue = span == 0.0f
+                      ? (mag >= inner ? 1.0f : 0.0f)
+                      : Math.max(0.0f, Math.min(1.0f, (mag - inner) / span));
                     if(deadzoneValue > 0.0f) {
                       value = deadzoneValue * Math.signum(rawValue);
                     }

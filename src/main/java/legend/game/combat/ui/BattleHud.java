@@ -915,8 +915,15 @@ public class BattleHud {
             targetBent = battleState_8006e398.allBents_e0c.get(targetCombatant).innerStruct_00;
             if(targetBent instanceof final MonsterBattleEntity monsterBent) {
               //LAB_800f0e24
-              final String baseName = targetCombatant < this.battle.currentEnemyNames_800c69d0.length && this.battle.currentEnemyNames_800c69d0[targetCombatant] != null
-                ? this.battle.currentEnemyNames_800c69d0[targetCombatant]
+              int enemySlot;
+              for(enemySlot = 0; enemySlot < battleState_8006e398.getMonsterCount(); enemySlot++) {
+                if(this.battle.monsterBents_800c6b78[enemySlot] == menu.target_48) {
+                  break;
+                }
+              }
+
+              final String baseName = enemySlot < this.battle.currentEnemyNames_800c69d0.length && this.battle.currentEnemyNames_800c69d0[enemySlot] != null
+                ? this.battle.currentEnemyNames_800c69d0[enemySlot]
                 : monsterBent.getName();
               str = this.getTargetEnemyName(monsterBent, baseName);
             } else {

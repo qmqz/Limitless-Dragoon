@@ -24,7 +24,7 @@ import static org.lwjgl.system.MemoryUtil.NULL;
 public final class XaPlayer extends AudioSource {
   private static final Logger LOGGER = LogManager.getFormatterLogger(XaPlayer.class);
 
-  private final Object playbackLock = new Object();
+  private final Object playbackLock = this;
 
   private ByteBuffer opusFileData;
   private long opusFile;
@@ -196,6 +196,7 @@ public final class XaPlayer extends AudioSource {
   @Override
   protected void destroy() {
     synchronized(this.playbackLock) {
+      this.unloadOpusFile();
       super.destroy();
     }
   }

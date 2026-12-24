@@ -52,6 +52,7 @@ import static legend.game.Menus.whichMenu_800bdc38;
 import static legend.game.SItem.cacheCharacterSlots;
 import static legend.game.SItem.giveItems;
 import static legend.game.SItem.menuStack;
+import static legend.game.Scus94491BpeSegment_800b.equipmentOverflow;
 import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
 import static legend.game.Scus94491BpeSegment_800b.goldGainedFromCombat_800bc920;
 import static legend.game.Scus94491BpeSegment_800b.itemOverflow;
@@ -459,7 +460,7 @@ public class PostBattleScreen extends MenuScreen {
         if(PLATFORM.isActionPressed(INPUT_ACTION_MENU_CONFIRM.get()) || PLATFORM.isActionPressed(INPUT_ACTION_MENU_BACK.get())) {
           playMenuSound(3);
 
-          if((itemsDroppedByEnemies_800bc928.isEmpty() || giveItems(itemsDroppedByEnemies_800bc928) == 0) && itemOverflow.isEmpty()) {
+          if((itemsDroppedByEnemies_800bc928.isEmpty() || giveItems(itemsDroppedByEnemies_800bc928) == 0) && itemOverflow.isEmpty() && equipmentOverflow.isEmpty()) {
             //LAB_8010dfac
             // No items remaining
             this.fadeToMenuState(MenuState.UNLOAD_18);

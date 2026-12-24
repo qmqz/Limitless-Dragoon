@@ -37,11 +37,15 @@ public class RetailSaveCard extends BlankSaveCard {
       //LAB_80108ba0
       renderText(DiscLanguage.nameOnOneLine(DiscLanguage.MENU, this.savedGame.locationName), x + 258, y + 47, UI_TEXT_CENTERED);
 
-      final int charindex = this.savedGame.charIndices.getInt(0);
-      final RetailSavedGame.SavedCharacter character = this.savedGame.characters[charindex];
-      this.renderNumber(225, y + 6, character.level, 2); // Level
-      this.renderNumber(270, y + 6, character.dlevel, 2); // Dragoon level
-      renderHp(361, y + 6, character.hp, this.savedGame.maxHp); // Current HP
+      if(!this.savedGame.charIndices.isEmpty()) {
+        final int charindex = this.savedGame.charIndices.getInt(0);
+        if(charindex >= 0 && charindex < this.savedGame.characters.length) {
+          final RetailSavedGame.SavedCharacter character = this.savedGame.characters[charindex];
+          this.renderNumber(225, y + 6, character.level, 2); // Level
+          this.renderNumber(270, y + 6, character.dlevel, 2); // Dragoon level
+          renderHp(361, y + 6, character.hp, this.savedGame.maxHp); // Current HP
+        }
+      }
       this.renderNumber(245, y + 17, this.savedGame.gold, 8); // Gold
       this.renderNumber(306, y + 17, getTimestampPart(this.savedGame.timestamp, 0), 3); // Time played hour
       this.renderCharacter(324, y + 17, 10); // Hour-minute colon

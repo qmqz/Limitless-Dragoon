@@ -25,6 +25,11 @@ public class ChoiceMessageBoxScreen extends CycleMessageBoxScreen {
   }
 
   @Override
+  protected int getCurrentResultValue() {
+    return this.currentIndex;
+  }
+
+  @Override
   protected void menuSelect() {
     super.menuSelect();
 

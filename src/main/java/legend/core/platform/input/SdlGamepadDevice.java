@@ -68,10 +68,10 @@ public class SdlGamepadDevice extends InputDevice implements AutoCloseable {
     }
 
     final float scale = CONFIG.getConfig(RUMBLE_INTENSITY_CONFIG.get());
-    bigIntensity *= scale;
-    smallIntensity *= scale;
+    bigIntensity = Math.clamp(bigIntensity * scale, 0.0f, 1.0f);
+    smallIntensity = Math.clamp(smallIntensity * scale, 0.0f, 1.0f);
 
-    SDL_RumbleGamepad(this.ptr, (short)(Math.min(1.0f, bigIntensity) * 0xffff), (short)(Math.min(1.0f, smallIntensity) * 0xffff), ms);
+    SDL_RumbleGamepad(this.ptr, (short)(bigIntensity * 0xffff), (short)(smallIntensity * 0xffff), ms);
   }
 
   public void stopRumble() {

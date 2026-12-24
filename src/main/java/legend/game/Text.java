@@ -35,6 +35,7 @@ import legend.lodmod.LodConfig;
 import legend.lodmod.LodEngineStateTypes;
 import org.joml.Math;
 import org.joml.Vector3f;
+import org.legendofdragoon.modloader.registries.RegistryDelegate;
 import org.legendofdragoon.modloader.registries.RegistryId;
 
 import javax.annotation.Nullable;
@@ -558,11 +559,15 @@ public final class Text {
             case SMAP_NAMED -> {
               //LAB_80026780
               // Show name immediately
+              int prevCharIndex;
               do {
+                prevCharIndex = textboxText.charIndex_30;
                 processTextboxCharacter(textboxIndex);
-              } while((textboxText.flags_08 & TextboxText84.PROCESSED_NEW_LINE) == 0);
+              } while((textboxText.flags_08 & TextboxText84.PROCESSED_NEW_LINE) == 0
+                && textboxText.state_00 != TextboxTextState.UNINITIALIZED_0
+                && textboxText.charIndex_30 != prevCharIndex);
 
-              textboxText.flags_08 ^= TextboxText84.PROCESSED_NEW_LINE;
+              textboxText.flags_08 &= ~TextboxText84.PROCESSED_NEW_LINE;
             }
 
             case SIMPLE ->
@@ -877,88 +882,7 @@ public final class Text {
           textboxText.delete();
           textboxText.state_00 = TextboxTextState.UNINITIALIZED_0;
           textboxText.selectionIndex_6c = textboxText.selectionLine_68;
-        } else {
-          //LAB_80026df0
-          if(!PLATFORM.isActionHeld(INPUT_ACTION_MENU_DOWN.get())) {
-            //LAB_80026ee8
-            if(PLATFORM.isActionHeld(INPUT_ACTION_MENU_UP.get())) {
-              if((textboxText.flags_08 & TextboxText84.IGNORE_SCROLL_LINE_BREAK) == 0 || textboxText.selectionLine_68 != 0) {
-                //LAB_80026f38
-                playMenuSound(1);
-
-                int extraLines = 3;
-                if(textboxText.selectionLine_60 > 0) {
-                  textboxText.state_00 = TextboxTextState.TICK_STATE_TRANSITION_TIMER_19;
-                  textboxText.selectionLine_60--;
-                  textboxText.ticksUntilStateTransition_64 = 4 * currentEngineState_8004dd04.tickMultiplier();
-                  textboxText.selectionLine_68--;
-                } else {
-                  //LAB_80026f88
-                  if((textboxText.flags_08 & TextboxText84.TEXT_PARSE_COMPLETE) != 0) {
-                    // TODO not sure about this block of code
-                    if(textboxText.linesScrolled_3a == 1) {
-                      extraLines = 1;
-                    } else {
-                      if(textboxText.linesScrolled_3a == 0) {
-                        //LAB_80026fbc
-                        extraLines = 2;
-                      }
-
-                      //LAB_80026fc0
-                      textboxText.linesScrolled_3a = 0;
-                      textboxText.flags_08 ^= TextboxText84.TEXT_PARSE_COMPLETE;
-                    }
-
-                    //LAB_80026fe8
-                    textboxText.linesScrolled_3a--;
-                  }
-
-                  //LAB_80027014
-                  textboxText.selectionLine_68--;
-
-                  if(textboxText.selectionLine_68 < 0) {
-                    textboxText.selectionLine_68 = 0;
-                  } else {
-                    //LAB_80027044
-                    textboxText.scrollAmount_2c = 12.0f;
-                    rewindTextbox(textboxIndex);
-
-                    final LodString str = textboxText.str_24;
-
-                    //LAB_80027068
-                    int lineIndex = 0;
-                    do {
-                      if(str.charAt(textboxText.charIndex_30 - 1) >>> 8 == TextboxText84.LINE) {
-                        lineIndex++;
-                      }
-
-                      //LAB_80027090
-                      if(lineIndex == textboxText.lines_1e + extraLines) {
-                        break;
-                      }
-
-                      textboxText.charIndex_30--;
-                    } while(textboxText.charIndex_30 > 0);
-
-                    //LAB_800270b0
-                    textboxText.charX_34 = 0;
-                    textboxText.charY_36 = 0;
-                    textboxText.flags_08 |= TextboxText84.CHECK_SCROLL_ACTION;
-
-                    //LAB_800270dc
-                    do {
-                      processTextboxCharacter(textboxIndex);
-                    } while(textboxText.charY_36 == 0 && textboxText.state_00 != TextboxTextState.SCROLL_TEXT_5);
-
-                    //LAB_80027104
-                    textboxText.state_00 = TextboxTextState.HANDLE_SCROLL_DOWN_21;
-                    textboxText.flags_08 ^= TextboxText84.CHECK_SCROLL_ACTION;
-                  }
-                }
-              }
-            }
-          }
-
+        } else if(PLATFORM.isActionHeld(INPUT_ACTION_MENU_DOWN.get())) {
           textboxText.state_00 = TextboxTextState.TICK_STATE_TRANSITION_TIMER_19;
           textboxText.selectionLine_60++;
           textboxText.ticksUntilStateTransition_64 = 4 * currentEngineState_8004dd04.tickMultiplier();
@@ -970,84 +894,6 @@ public final class Text {
             if(textboxText.selectionLine_60 < textboxText.lines_1e) {
               //LAB_80026ed0
               playMenuSound(1);
-
-              //LAB_80026ee8
-              if(PLATFORM.isActionHeld(INPUT_ACTION_MENU_UP.get())) {
-                if((textboxText.flags_08 & TextboxText84.IGNORE_SCROLL_LINE_BREAK) == 0 || textboxText.selectionLine_68 != 0) {
-                  //LAB_80026f38
-                  playMenuSound(1);
-
-                  int extraLines = 3;
-                  if(textboxText.selectionLine_60 > 0) {
-                    textboxText.state_00 = TextboxTextState.TICK_STATE_TRANSITION_TIMER_19;
-                    textboxText.selectionLine_60--;
-                    textboxText.ticksUntilStateTransition_64 = 4 * currentEngineState_8004dd04.tickMultiplier();
-                    textboxText.selectionLine_68--;
-                  } else {
-                    //LAB_80026f88
-                    if((textboxText.flags_08 & TextboxText84.TEXT_PARSE_COMPLETE) != 0) {
-                      // TODO not sure about this block of code
-                      if(textboxText.linesScrolled_3a == 1) {
-                        extraLines = 1;
-                      } else {
-                        if(textboxText.linesScrolled_3a == 0) {
-                          //LAB_80026fbc
-                          extraLines = 2;
-                        }
-
-                        //LAB_80026fc0
-                        textboxText.linesScrolled_3a = 0;
-                        textboxText.flags_08 ^= TextboxText84.TEXT_PARSE_COMPLETE;
-                      }
-
-                      //LAB_80026fe8
-                      textboxText.linesScrolled_3a--;
-                    }
-
-                    //LAB_80027014
-                    textboxText.selectionLine_68--;
-
-                    if(textboxText.selectionLine_68 < 0) {
-                      textboxText.selectionLine_68 = 0;
-                    } else {
-                      //LAB_80027044
-                      textboxText.scrollAmount_2c = 12.0f;
-                      rewindTextbox(textboxIndex);
-
-                      final LodString str = textboxText.str_24;
-
-                      //LAB_80027068
-                      int lineIndex = 0;
-                      do {
-                        if(str.charAt(textboxText.charIndex_30 - 1) >>> 8 == TextboxText84.LINE) {
-                          lineIndex++;
-                        }
-
-                        //LAB_80027090
-                        if(lineIndex == textboxText.lines_1e + extraLines) {
-                          break;
-                        }
-
-                        textboxText.charIndex_30--;
-                      } while(textboxText.charIndex_30 > 0);
-
-                      //LAB_800270b0
-                      textboxText.charX_34 = 0;
-                      textboxText.charY_36 = 0;
-                      textboxText.flags_08 |= TextboxText84.CHECK_SCROLL_ACTION;
-
-                      //LAB_800270dc
-                      do {
-                        processTextboxCharacter(textboxIndex);
-                      } while(textboxText.charY_36 == 0 && textboxText.state_00 != TextboxTextState.SCROLL_TEXT_5);
-
-                      //LAB_80027104
-                      textboxText.state_00 = TextboxTextState.HANDLE_SCROLL_DOWN_21;
-                      textboxText.flags_08 ^= TextboxText84.CHECK_SCROLL_ACTION;
-                    }
-                  }
-                }
-              }
             } else {
               textboxText.selectionLine_60 = textboxText_800bdf38[textboxIndex].lines_1e - 1;
               textboxText.state_00 = TextboxTextState.HANDLE_SCROLL_UP_20;
@@ -1062,6 +908,82 @@ public final class Text {
             textboxText.state_00 = TextboxTextState.SPECIAL_SELECTION_BOUNDARY_CONDITION_SCRIPT_ONLY_3;
             textboxText.selectionLine_60--;
             textboxText.selectionLine_68--;
+          }
+        } else if(PLATFORM.isActionHeld(INPUT_ACTION_MENU_UP.get())) {
+          //LAB_80026ee8
+          if((textboxText.flags_08 & TextboxText84.IGNORE_SCROLL_LINE_BREAK) == 0 || textboxText.selectionLine_68 != 0) {
+            //LAB_80026f38
+            playMenuSound(1);
+
+            int extraLines = 3;
+            if(textboxText.selectionLine_60 > 0) {
+              textboxText.state_00 = TextboxTextState.TICK_STATE_TRANSITION_TIMER_19;
+              textboxText.selectionLine_60--;
+              textboxText.ticksUntilStateTransition_64 = 4 * currentEngineState_8004dd04.tickMultiplier();
+              textboxText.selectionLine_68--;
+            } else {
+              //LAB_80026f88
+              if((textboxText.flags_08 & TextboxText84.TEXT_PARSE_COMPLETE) != 0) {
+                // TODO not sure about this block of code
+                if(textboxText.linesScrolled_3a == 1) {
+                  extraLines = 1;
+                } else {
+                  if(textboxText.linesScrolled_3a == 0) {
+                    //LAB_80026fbc
+                    extraLines = 2;
+                  }
+
+                  //LAB_80026fc0
+                  textboxText.linesScrolled_3a = 0;
+                  textboxText.flags_08 ^= TextboxText84.TEXT_PARSE_COMPLETE;
+                }
+
+                //LAB_80026fe8
+                textboxText.linesScrolled_3a--;
+              }
+
+              //LAB_80027014
+              textboxText.selectionLine_68--;
+
+              if(textboxText.selectionLine_68 < 0) {
+                textboxText.selectionLine_68 = 0;
+              } else {
+                //LAB_80027044
+                textboxText.scrollAmount_2c = 12.0f;
+                rewindTextbox(textboxIndex);
+
+                final LodString str = textboxText.str_24;
+
+                //LAB_80027068
+                int lineIndex = 0;
+                do {
+                  if(str.charAt(textboxText.charIndex_30 - 1) >>> 8 == TextboxText84.LINE) {
+                    lineIndex++;
+                  }
+
+                  //LAB_80027090
+                  if(lineIndex == textboxText.lines_1e + extraLines) {
+                    break;
+                  }
+
+                  textboxText.charIndex_30--;
+                } while(textboxText.charIndex_30 > 0);
+
+                //LAB_800270b0
+                textboxText.charX_34 = 0;
+                textboxText.charY_36 = 0;
+                textboxText.flags_08 |= TextboxText84.CHECK_SCROLL_ACTION;
+
+                //LAB_800270dc
+                do {
+                  processTextboxCharacter(textboxIndex);
+                } while(textboxText.charY_36 == 0 && textboxText.state_00 != TextboxTextState.SCROLL_TEXT_5);
+
+                //LAB_80027104
+                textboxText.state_00 = TextboxTextState.HANDLE_SCROLL_DOWN_21;
+                textboxText.flags_08 ^= TextboxText84.CHECK_SCROLL_ACTION;
+              }
+            }
           }
         }
       }
@@ -1378,12 +1300,13 @@ public final class Text {
           //LAB_80027970
           Arrays.fill(textboxText.digits_46, -1);
 
-          int variable = textboxVariables_800bdf10[chr & 0xff];
-          int divisor = 1_000_000_000;
+          final int varIndex = java.lang.Math.max(0, java.lang.Math.min(textboxVariables_800bdf10.length - 1, chr & 0xff));
+          long variable = java.lang.Math.abs((long)textboxVariables_800bdf10[varIndex]);
+          long divisor = 1_000_000_000L;
           final int[] varDigits = new int[10];
           //LAB_800279dc
           for(int i = 0; i < varDigits.length; i++) {
-            varDigits[i] = digits_80052b40[variable / divisor].charAt(0);
+            varDigits[i] = digits_80052b40[(int)((variable / divisor) % 10)].charAt(0);
             variable %= divisor;
             divisor /= 10;
           }
@@ -1446,7 +1369,7 @@ public final class Text {
             textboxText.flags_08 |= TextboxText84.SHOW_ARROW;
           } else {
             //LAB_80027bd0
-            textboxText.flags_08 ^= TextboxText84.SHOW_ARROW;
+            textboxText.flags_08 &= ~TextboxText84.SHOW_ARROW;
           }
         }
 
@@ -1465,10 +1388,12 @@ public final class Text {
             textboxText.charIndex_30 += (length + 1) / 2;
 
             final RegistryId id = new RegistryId(builder.toString());
-            final InputAction action = REGISTRIES.inputActions.getEntry(id).get();
-
-            appendTextboxChar(textboxIndex, textboxText.charX_34, textboxText.charY_36, textboxText.textColour_28, InputCodepoints.TEXTBOX_INPUT_ACTION | textboxText.inputActions.size());
-            textboxText.inputActions.add(action);
+            final RegistryDelegate<InputAction> entry = REGISTRIES.inputActions.getEntry(id);
+            if(entry.isValid()) {
+              final InputAction action = entry.get();
+              appendTextboxChar(textboxIndex, textboxText.charX_34, textboxText.charY_36, textboxText.textColour_28, InputCodepoints.TEXTBOX_INPUT_ACTION | textboxText.inputActions.size());
+              textboxText.inputActions.add(action);
+            }
           }
 
           textboxText.charX_34++;
@@ -1596,8 +1521,6 @@ public final class Text {
 
   @Method(0x800280d4L)
   public static void rewindTextbox(final int textboxIndex) {
-    assert false : "This won't delete Objs from the removed line";
-
     final TextboxText84 textboxText = textboxText_800bdf38[textboxIndex];
 
     //LAB_8002810c
@@ -1906,7 +1829,7 @@ public final class Text {
         }
 
         if(c != '\n') {
-          glyphNudge += font.charWidth(c) * options.getSize();
+          glyphNudge += font.charWidth(InputCodepoints.getCodepoint(PLATFORM.getGamepadType(), c)) * options.getSize();
         }
       }
     }
@@ -2059,7 +1982,7 @@ public final class Text {
   @ScriptParam(direction = ScriptParam.Direction.IN, type = ScriptParam.Type.INT, name = "value")
   @Method(0x80029e8cL)
   public static FlowControl scriptSetTextboxVariable(final RunningScript<?> script) {
-    textboxVariables_800bdf10[Math.min(9, script.params_20[0].get())] = script.params_20[1].get();
+    textboxVariables_800bdf10[java.lang.Math.max(0, java.lang.Math.min(9, script.params_20[0].get()))] = script.params_20[1].get();
     return FlowControl.CONTINUE;
   }
 

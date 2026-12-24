@@ -193,13 +193,14 @@ public class Textbox extends Control {
       String pasted = PLATFORM.getPasteText();
 
       if(!pasted.isEmpty()) {
-        if(this.text.length() + pasted.length() > this.getMaxLength()) {
-          pasted = pasted.substring(0, this.getMaxLength() - this.text.length());
+        if(this.getMaxLength() != -1 && this.text.length() + pasted.length() > this.getMaxLength()) {
+          pasted = pasted.substring(0, Math.max(0, this.getMaxLength() - this.text.length()));
         }
 
         final int caretIndex = this.caretIndex;
         this.updateText(this.text.substring(0, this.caretIndex) + pasted + this.text.substring(this.caretIndex));
         this.setCaretIndex(caretIndex + pasted.length());
+        this.fireChangedEvent();
       }
     }
 
@@ -216,7 +217,7 @@ public class Textbox extends Control {
       return InputPropagation.HANDLED;
     }
 
-    if(codepoint >= 32 && codepoint < 127) {
+    if(codepoint >= 32 && !Character.isISOControl(codepoint) && Character.isBmpCodePoint(codepoint)) {
       this.updateText(this.text.substring(0, this.caretIndex) + (char)codepoint + this.text.substring(this.caretIndex));
       this.setCaretIndex(this.caretIndex + 1);
       this.fireChangedEvent();

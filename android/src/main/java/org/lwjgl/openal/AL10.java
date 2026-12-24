@@ -166,9 +166,13 @@ public final class AL10 {
 
       final int channelMask = channels == 1 ? AudioFormat.CHANNEL_OUT_MONO : AudioFormat.CHANNEL_OUT_STEREO;
       final int minSize = AudioTrack.getMinBufferSize(rate, channelMask, encoding);
+      if(minSize <= 0) {
+        Log.w(TAG, "AudioTrack.getMinBufferSize failed (" + minSize + ") for rate=" + rate + " channels=" + channels);
+        return;
+      }
       final int bufferSize = Math.max(minSize * 2, rate * this.bytesPerFrame * 60 / 1000);
 
-      this.track = new AudioTrack.Builder()
+      final AudioTrack created = new AudioTrack.Builder()
         .setAudioAttributes(new AudioAttributes.Builder()
           .setUsage(AudioAttributes.USAGE_GAME)
           .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
@@ -181,6 +185,14 @@ public final class AL10 {
         .setBufferSizeInBytes(bufferSize)
         .setTransferMode(AudioTrack.MODE_STREAM)
         .build();
+
+      if(created.getState() != AudioTrack.STATE_INITIALIZED) {
+        Log.w(TAG, "AudioTrack failed to initialize for src " + this.id + " (state=" + created.getState() + ")");
+        created.release();
+        return;
+      }
+
+      this.track = created;
 
       // Start playback once ~10 ms is buffered rather than requiring a full
       // track buffer; otherwise short/quiet sources never leave head 0.
@@ -208,16 +220,19 @@ public final class AL10 {
       }
     }
 
+    private int bufferOffset;
+
     @Override
     public void run() {
       while(true) {
         final AlBuffer buffer;
         final AudioTrack track;
         final long generation;
+        final int startOffset;
         synchronized(this) {
           // AudioTrack only blocks while it's playing. Before that, it accepts
           // buffers until it's full and then drops the rest without waiting.
-          while(!this.destroyed && (this.queue.isEmpty() || this.track == null || !this.playing)) {
+          while(!this.destroyed && (this.queue.isEmpty() || this.track == null || !this.playing || appPaused)) {
             try {
               this.wait();
             } catch(final InterruptedException ignored) { }
@@ -230,9 +245,10 @@ public final class AL10 {
           buffer = this.queue.peek();
           track = this.track;
           generation = this.trackGeneration;
+          startOffset = this.bufferOffset;
         }
 
-        int writtenBytes = 0;
+        int writtenBytes = startOffset;
         while(writtenBytes < buffer.data.length) {
           final int n;
           try {
@@ -259,15 +275,22 @@ public final class AL10 {
           // Commit only if the stream wasn't reset mid-write and this buffer
           // is still at the head of the queue.
           if(generation == this.trackGeneration && this.queue.peek() == buffer) {
-            this.queue.poll();
-            // Only what was accepted, or the playback head would never catch up
-            final int frames = writtenBytes / this.bytesPerFrame;
-            this.writtenFrames += frames;
-            // A buffer counts as processed as soon as the track has accepted
-            // it (blocking write() still paces the producer); head-based
-            // processing starves the small upstream buffer ring because the
-            // playback head advances in coarse mixer bursts.
-            this.completed.add(new Completed(buffer.id, frames));
+            final int prevFrames = startOffset / this.bytesPerFrame;
+            final int totalFrames = writtenBytes / this.bytesPerFrame;
+            this.writtenFrames += totalFrames - prevFrames;
+
+            if(writtenBytes < buffer.data.length && !this.destroyed && (!this.playing || appPaused)) {
+              // Preserved partial write so resuming picks up where it left off.
+              this.bufferOffset = writtenBytes;
+            } else {
+              this.queue.poll();
+              this.bufferOffset = 0;
+              // A buffer counts as processed as soon as the track has accepted
+              // it (blocking write() still paces the producer); head-based
+              // processing starves the small upstream buffer ring because the
+              // playback head advances in coarse mixer bursts.
+              this.completed.add(new Completed(buffer.id, totalFrames));
+            }
           }
         }
       }
@@ -331,6 +354,7 @@ public final class AL10 {
      */
     private void resetStream() {
       this.trackGeneration++;
+      this.bufferOffset = 0;
 
       AlBuffer buffer;
       while((buffer = this.queue.poll()) != null) {
@@ -464,6 +488,7 @@ public final class AL10 {
             Log.w(TAG, "resumeAll play failed for src " + entry.getValue().id, e);
           }
         }
+        entry.getValue().notifyAll();
       }
     }
     Log.d(TAG, "resumeAll: resumed " + resumed + " of " + snapshot.size() + " tracks");
@@ -548,19 +573,17 @@ public final class AL10 {
   }
 
   private static void setBufferData(final int bufferId, final int format, final byte[] data, final int sampleRate) {
-    final AlBuffer buffer;
     synchronized(AL10.class) {
-      buffer = buffers.get(bufferId);
-    }
+      final AlBuffer buffer = buffers.get(bufferId);
+      if(buffer == null) {
+        return;
+      }
 
-    if(buffer == null) {
-      return;
+      buffer.format = format;
+      buffer.rate = sampleRate;
+      buffer.data = data;
+      buffer.frames = data.length / bytesPerFrame(format);
     }
-
-    buffer.format = format;
-    buffer.rate = sampleRate;
-    buffer.data = data;
-    buffer.frames = data.length / bytesPerFrame(format);
   }
 
   private static int bytesPerFrame(final int format) {
@@ -637,7 +660,7 @@ public final class AL10 {
         default -> 0;
       };
     }
-    out.put(0, value);
+    out.put(out.position(), value);
   }
 
   public static float alGetSourcef(final int sourceId, final int param) {

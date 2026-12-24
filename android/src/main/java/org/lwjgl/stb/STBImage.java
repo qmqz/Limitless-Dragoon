@@ -54,9 +54,11 @@ public final class STBImage {
       return null;
     }
 
-    x.put(0, w);
-    y.put(0, h);
-    channels_in_file.put(0, 4);
+    x.put(x.position(), w);
+    y.put(y.position(), h);
+    if(channels_in_file != null) {
+      channels_in_file.put(channels_in_file.position(), 4);
+    }
 
     // ARGB_8888 is laid out as R, G, B, A bytes in memory. getPixels() isn't
     // used because it would premultiply/unpremultiply on the way out.

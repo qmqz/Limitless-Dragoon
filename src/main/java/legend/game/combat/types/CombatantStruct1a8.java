@@ -12,8 +12,7 @@ import legend.game.unpacker.FileData;
 
 import java.util.ArrayList;
 import java.util.List;
-
-import static legend.game.Scus94491BpeSegment_800b.loadingMonsterModels;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Data related to a combatant (player or enemy) */
 public class CombatantStruct1a8 {
@@ -54,6 +53,7 @@ public class CombatantStruct1a8 {
   public int _1a6;
 
   public PlayerBattleEntity playerBent;
+  public AtomicInteger pendingMonsterModels;
 
   public boolean isPlayer() {
     return (this.flags_19e & 0x4) != 0;
@@ -65,7 +65,7 @@ public class CombatantStruct1a8 {
 
   @Method(0x800c90b0L)
   public boolean isModelLoaded() {
-    return loadingMonsterModels.get() == 0 && (this.flags_19e & 0x20) == 0 && (this._1a4 >= 0 || this.mrg_00 != null && this.mrg_00.get(32).hasVirtualSize()) && this.isAssetLoaded(0);
+    return (this.pendingMonsterModels == null || this.pendingMonsterModels.get() == 0) && (this.flags_19e & 0x20) == 0 && (this._1a4 >= 0 || this.mrg_00 != null && this.mrg_00.get(32).hasVirtualSize()) && this.isAssetLoaded(0);
   }
 
   @Method(0x800ca054L)

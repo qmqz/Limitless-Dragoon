@@ -175,12 +175,21 @@ android {
 // ANGLE checkout (target_os="android"). Absent libs degrade the backend to
 // system GLES; the option is hidden in the Renderer config dropdown.
 def angleLibsSrc = findProperty('angleAndroidLibsDir') ?: '/Volumes/Storage/angle-build/out/Android'
+def angleX86LibsSrc = findProperty('angleAndroidX86LibsDir') ?: '/Volumes/Storage/angle-build/out/Android-x86_64'
 tasks.register('bundleAngleLibs', Copy) {
   from(angleLibsSrc) {
     include 'libEGL_angle.so'
     include 'libGLESv2_angle.so'
+    into 'angle/arm64-v8a'
   }
-  into "$buildDir/angle-assets/angle/arm64-v8a"
+  if(file(angleX86LibsSrc).isDirectory()) {
+    from(angleX86LibsSrc) {
+      include 'libEGL_angle.so'
+      include 'libGLESv2_angle.so'
+      into 'angle/x86_64'
+    }
+  }
+  into "$buildDir/angle-assets"
 }
 tasks.named('preBuild').configure { dependsOn 'bundleAngleLibs' }
 
@@ -499,17 +508,6 @@ def sharedLiteralTransforms = [
   'legend/game/combat/SEffe.java': [
     'StackWalker.StackFrame caller = DebugHelper.getCallerFrame();':
     'legend.game.android.JdkCompat.CallerFrame caller = DebugHelper.getCallerFrame();',
-  ],
-  'legend/game/saves/SeveredSavedCharacterV2.java': [
-    // Same missing-mod-content class as the mastery criterion: when a save's
-    // selectedAddition isn't registered, upstream falls back to the first
-    // unlocked addition — but a character whose entire addition set came from
-    // an unloaded/failed mod has none, so getFirst() throws
-    // IndexOutOfBoundsException during load. Guard the fallback.
-    '        character.selectedAddition_19 = character.getUnlockedAdditions().getFirst();':
-    '''        if(!character.getUnlockedAdditions().isEmpty()) {
-          character.selectedAddition_19 = character.getUnlockedAdditions().getFirst();
-        }''',
   ],
   'legend/game/characters/AdditionMasteryUnlockCriterion.java': [
     // Saves store RegistryIds for every addition the character has seen.
@@ -836,16 +834,6 @@ import java.awt.image.BufferedImage;
     // proves what the device actually gave us (see Graphics caps block).
     '      complete = true;':
     '      complete = true;\n      legend.game.android.GlesCompat.logDepthAttachment(name);',
-  ],
-  'legend/core/renderer/opengles/GlesTexture.java': [
-    // Unsized DEPTH_COMPONENT + FLOAT isn't a legal ES combo; Adreno accepts
-    // it but silently allocates a 16-bit depth buffer, which quantizes
-    // close surfaces to the same depth (interpenetrating polys, flickering
-    // shadows). DEPTH_COMPONENT32F is the legal sized pairing for FLOAT.
-    '''      case R_32_UINT -> GL_R32UI;
-      case DEPTH_COMPONENT -> GL_DEPTH_COMPONENT;''':
-    '''      case R_32_UINT -> GL_R32UI;
-      case DEPTH_COMPONENT -> org.lwjgl.opengles.GLES32.GL_DEPTH_COMPONENT32F;''',
   ],
   'legend/game/modding/coremod/config/TouchControlsOpacityConfigEntry.java': [
     // 65% by default — the touch overlay fights the 240p artwork at full

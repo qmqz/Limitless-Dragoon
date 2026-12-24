@@ -54,6 +54,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import static legend.core.GameEngine.CONFIG;
@@ -115,6 +116,7 @@ import static org.lwjgl.sdl.SDLKeyboard.SDL_GetKeyboardNameForID;
 import static org.lwjgl.sdl.SDLKeyboard.SDL_GetScancodeName;
 import static org.lwjgl.sdl.SDLMisc.SDL_OpenURL;
 import static org.lwjgl.sdl.SDLMouse.SDL_BUTTON_LEFT;
+import static org.lwjgl.sdl.SDLMouse.SDL_GetWindowRelativeMouseMode;
 import static org.lwjgl.sdl.SDLStdinc.SDL_free;
 import static org.lwjgl.sdl.SDLVideo.SDL_GL_GetCurrentContext;
 import static org.lwjgl.sdl.SDLVideo.SDL_GetDisplayName;
@@ -360,7 +362,7 @@ public class SdlPlatformManager extends PlatformManager {
       return magnitude >= inner ? 1.0f : 0.0f;
     }
 
-    return Math.min(1.0f, (magnitude - inner) / range);
+    return Math.clamp(0.0f, 1.0f, (magnitude - inner) / range);
   }
 
   @Override
@@ -388,6 +390,7 @@ public class SdlPlatformManager extends PlatformManager {
             final SdlWindow window = this.getWindow(this.event);
             if(window != null) {
               window.hasFocus = false;
+              window.mods.clear();
               window.events().onFocus(false);
             }
           }
@@ -581,7 +584,7 @@ public class SdlPlatformManager extends PlatformManager {
             if(window != null) {
               this.setWindowInputClass(window, InputClass.KEYBOARD);
 
-              final boolean relative = mouse.which() != 0;
+              final boolean relative = SDL_GetWindowRelativeMouseMode(window.getWindowPtr());
               window.events().onMouseMove(relative ? mouse.xrel() : mouse.x(), relative ? mouse.yrel() : mouse.y());
             }
           }
@@ -1054,7 +1057,7 @@ public class SdlPlatformManager extends PlatformManager {
       return "";
     }
 
-    return SDL_GetClipboardText();
+    return Objects.requireNonNullElse(SDL_GetClipboardText(), "");
   }
 
   private void logLastError() {

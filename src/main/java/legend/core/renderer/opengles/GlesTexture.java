@@ -57,6 +57,8 @@ import static org.lwjgl.opengles.GLES20.glTexImage2D;
 import static org.lwjgl.opengles.GLES20.glTexParameterf;
 import static org.lwjgl.opengles.GLES20.glTexParameteri;
 import static org.lwjgl.opengles.GLES20.glTexSubImage2D;
+import static org.lwjgl.opengles.GLES30.GL_DEPTH_COMPONENT24;
+import static org.lwjgl.opengles.GLES30.GL_DEPTH_COMPONENT32F;
 import static org.lwjgl.opengles.GLES30.GL_R16UI;
 import static org.lwjgl.opengles.GLES30.GL_R32UI;
 import static org.lwjgl.opengles.GLES30.GL_RED_INTEGER;
@@ -105,6 +107,11 @@ public final class GlesTexture extends Texture {
         glBindTexture(GL_TEXTURE_2D, 0);
       }
     }
+    maxUsedTextureUnit = -1;
+  }
+
+  static void resetCachedBindings() {
+    java.util.Arrays.fill(currentTextures, 0);
     maxUsedTextureUnit = -1;
   }
 
@@ -158,7 +165,11 @@ public final class GlesTexture extends Texture {
       case RGB_8 -> GL_RGB8;
       case RGBA_8 -> GL_RGBA8;
       case R_32_UINT -> GL_R32UI;
-      case DEPTH_COMPONENT -> GL_DEPTH_COMPONENT;
+      case DEPTH_COMPONENT -> switch(dataType) {
+        case FLOAT -> GL_DEPTH_COMPONENT32F;
+        case UINT -> GL_DEPTH_COMPONENT24;
+        default -> GL_DEPTH_COMPONENT;
+      };
     };
 
     if(buffer != null) {

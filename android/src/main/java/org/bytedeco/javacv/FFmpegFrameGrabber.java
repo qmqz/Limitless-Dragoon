@@ -1,6 +1,8 @@
 package org.bytedeco.javacv;
 
+import android.graphics.Rect;
 import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.Image;
@@ -33,9 +35,9 @@ public class FFmpegFrameGrabber implements AutoCloseable {
   }
 
   private static native void yuv2rgb(
-      ByteBuffer yBuf, int yRow, int yPix,
-      ByteBuffer uBuf, int uRow, int uPix,
-      ByteBuffer vBuf, int vRow, int vPix,
+      ByteBuffer yBuf, int yOff, int yRow, int yPix,
+      ByteBuffer uBuf, int uOff, int uRow, int uPix,
+      ByteBuffer vBuf, int vOff, int vRow, int vPix,
       ByteBuffer out, int width, int height);
 
   public static class Exception extends IOException {
@@ -136,7 +138,11 @@ public class FFmpegFrameGrabber implements AutoCloseable {
         this.audioDecoder.configure(audioFormat, null, null, 0);
         this.audioDecoder.start();
       }
-    } catch(final IOException e) {
+    } catch(final IOException | RuntimeException e) {
+      try {
+        this.release();
+      } catch(final Exception ignored) {
+      }
       throw new Exception("Failed to open " + this.file, e);
     }
   }
@@ -149,6 +155,7 @@ public class FFmpegFrameGrabber implements AutoCloseable {
     if(videoFormat.containsKey(MediaFormat.KEY_DURATION)) {
       this.lengthInTime = videoFormat.getLong(MediaFormat.KEY_DURATION);
     }
+    videoFormat.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
 
     this.videoDecoder = MediaCodec.createDecoderByType(videoFormat.getString(MediaFormat.KEY_MIME));
     this.videoDecoder.configure(videoFormat, null, null, 0);
@@ -216,16 +223,24 @@ public class FFmpegFrameGrabber implements AutoCloseable {
       return null;
     }
 
+    int eosRetries = 0;
     while(true) {
       this.pumpInput(this.audioDecoder, this.audioExtractor, this.audioInputDone);
 
       final int index = this.audioDecoder.dequeueOutputBuffer(this.audioInfo, TIMEOUT_US);
       if(index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+        final MediaFormat fmt = this.audioDecoder.getOutputFormat();
+        if(fmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+          this.sampleRate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+        }
+        if(fmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+          this.audioChannels = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+        }
         continue;
       }
 
       if(index == MediaCodec.INFO_TRY_AGAIN_LATER) {
-        if(this.audioInputDone) {
+        if(this.audioInputDone && ++eosRetries >= 50) {
           this.audioOutputDone = true;
           return null;
         }
@@ -236,38 +251,49 @@ public class FFmpegFrameGrabber implements AutoCloseable {
         continue;
       }
 
-      if((this.audioInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-        this.audioDecoder.releaseOutputBuffer(index, false);
+      eosRetries = 0;
+      final boolean eos = (this.audioInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
+      if(eos) {
         this.audioOutputDone = true;
-        if(this.audioInfo.size <= 0) {
-          return null;
-        }
       }
 
-      final ByteBuffer out = this.audioDecoder.getOutputBuffer(index);
-      if(out == null || this.audioInfo.size <= 0) {
+      try {
+        final int size = this.audioInfo.size;
+        if(size <= 0) {
+          if(eos) {
+            return null;
+          }
+          continue;
+        }
+
+        final ByteBuffer out = this.audioDecoder.getOutputBuffer(index);
+        if(out == null) {
+          if(eos) {
+            return null;
+          }
+          continue;
+        }
+
+        final ByteBuffer slice = out.duplicate();
+        slice.position(this.audioInfo.offset);
+        slice.limit(this.audioInfo.offset + size);
+
+        if(this.audioBuffer == null || this.audioBuffer.capacity() < size) {
+          this.audioBuffer = ByteBuffer.allocateDirect(size);
+        }
+        this.audioBuffer.clear();
+        this.audioBuffer.put(slice);
+        this.audioBuffer.flip();
+
+        final Frame frame = new Frame();
+        frame.timestamp = this.audioInfo.presentationTimeUs;
+        frame.audioChannels = this.audioChannels;
+        this.audioBuffer.order(ByteOrder.LITTLE_ENDIAN);
+        frame.samples = new java.nio.Buffer[] { this.audioBuffer.asShortBuffer() };
+        return frame;
+      } finally {
         this.audioDecoder.releaseOutputBuffer(index, false);
-        if(this.audioOutputDone) {
-          return null;
-        }
-        continue;
       }
-
-      final int size = this.audioInfo.size;
-      if(this.audioBuffer == null || this.audioBuffer.capacity() < size) {
-        this.audioBuffer = ByteBuffer.allocateDirect(size);
-      }
-      this.audioBuffer.clear();
-      this.audioBuffer.put(out);
-      this.audioBuffer.flip();
-      this.audioDecoder.releaseOutputBuffer(index, false);
-
-      final Frame frame = new Frame();
-      frame.timestamp = this.audioInfo.presentationTimeUs;
-      frame.audioChannels = this.audioChannels;
-      this.audioBuffer.order(ByteOrder.LITTLE_ENDIAN);
-      frame.samples = new java.nio.Buffer[] { this.audioBuffer.asShortBuffer() };
-      return frame;
     }
   }
 
@@ -281,16 +307,24 @@ public class FFmpegFrameGrabber implements AutoCloseable {
       return null;
     }
 
+    int eosRetries = 0;
     while(true) {
       this.pumpInput(this.videoDecoder, this.videoExtractor, this.videoInputDone);
 
       final int index = this.videoDecoder.dequeueOutputBuffer(this.videoInfo, TIMEOUT_US);
       if(index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+        final MediaFormat fmt = this.videoDecoder.getOutputFormat();
+        if(fmt.containsKey(MediaFormat.KEY_WIDTH)) {
+          this.imageWidth = fmt.getInteger(MediaFormat.KEY_WIDTH);
+        }
+        if(fmt.containsKey(MediaFormat.KEY_HEIGHT)) {
+          this.imageHeight = fmt.getInteger(MediaFormat.KEY_HEIGHT);
+        }
         continue;
       }
 
       if(index == MediaCodec.INFO_TRY_AGAIN_LATER) {
-        if(this.videoInputDone) {
+        if(this.videoInputDone && ++eosRetries >= 50) {
           this.videoOutputDone = true;
           return null;
         }
@@ -301,19 +335,25 @@ public class FFmpegFrameGrabber implements AutoCloseable {
         continue;
       }
 
-      if((this.videoInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-        this.videoDecoder.releaseOutputBuffer(index, false);
+      eosRetries = 0;
+      final boolean eos = (this.videoInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
+      if(eos) {
         this.videoOutputDone = true;
-        if(this.videoInfo.size <= 0) {
-          return null;
-        }
       }
 
-      final Image image = this.videoDecoder.getOutputImage(index);
+      Image image = null;
       try {
+        if(this.videoInfo.size <= 0) {
+          if(eos) {
+            return null;
+          }
+          continue;
+        }
+
+        image = this.videoDecoder.getOutputImage(index);
         if(image == null) {
           // Codec delivered a non-image (opaque) buffer; skip it.
-          if(this.videoOutputDone) {
+          if(eos) {
             return null;
           }
           continue;
@@ -323,33 +363,56 @@ public class FFmpegFrameGrabber implements AutoCloseable {
         frame.timestamp = this.videoInfo.presentationTimeUs;
 
         if(convert) {
-          this.toRgb24(image);
+          final int stride = this.toRgb24(image);
           frame.image = new java.nio.Buffer[] { this.rgbBuffer };
-          frame.imageStride = image.getWidth() * 3;
+          frame.imageStride = stride;
         }
 
         return frame;
       } finally {
+        if(image != null) {
+          image.close();
+        }
         this.videoDecoder.releaseOutputBuffer(index, false);
       }
     }
   }
 
-  /** YUV_420_888 -> tightly packed RGB24 via the native helper. */
-  private void toRgb24(final Image image) {
-    final int width = image.getWidth();
-    final int height = image.getHeight();
+  /** YUV_420_888 -> tightly packed RGB24 via the native helper. Returns row stride in bytes. */
+  private int toRgb24(final Image image) {
+    final Rect crop = image.getCropRect();
+    final int cropLeft = crop != null ? crop.left : 0;
+    final int cropTop = crop != null ? crop.top : 0;
+    final int width = crop != null ? crop.width() : image.getWidth();
+    final int height = crop != null ? crop.height() : image.getHeight();
+    final int totalBytes = width * height * 3;
 
-    if(this.rgbBuffer == null || this.rgbBuffer.capacity() < width * height * 3) {
-      this.rgbBuffer = ByteBuffer.allocateDirect(width * height * 3);
+    if(this.rgbBuffer == null || this.rgbBuffer.capacity() < totalBytes) {
+      this.rgbBuffer = ByteBuffer.allocateDirect(totalBytes);
     }
 
     final Image.Plane[] planes = image.getPlanes();
+    final ByteBuffer yBuf = planes[0].getBuffer();
+    final ByteBuffer uBuf = planes[1].getBuffer();
+    final ByteBuffer vBuf = planes[2].getBuffer();
+    final int yRow = planes[0].getRowStride();
+    final int yPix = planes[0].getPixelStride();
+    final int uRow = planes[1].getRowStride();
+    final int uPix = planes[1].getPixelStride();
+    final int vRow = planes[2].getRowStride();
+    final int vPix = planes[2].getPixelStride();
+
+    final int yOff = yBuf.position() + cropTop * yRow + cropLeft * yPix;
+    final int uOff = uBuf.position() + (cropTop >> 1) * uRow + (cropLeft >> 1) * uPix;
+    final int vOff = vBuf.position() + (cropTop >> 1) * vRow + (cropLeft >> 1) * vPix;
+
     yuv2rgb(
-      planes[0].getBuffer(), planes[0].getRowStride(), planes[0].getPixelStride(),
-      planes[1].getBuffer(), planes[1].getRowStride(), planes[1].getPixelStride(),
-      planes[2].getBuffer(), planes[2].getRowStride(), planes[2].getPixelStride(),
+      yBuf, yOff, yRow, yPix,
+      uBuf, uOff, uRow, uPix,
+      vBuf, vOff, vRow, vPix,
       this.rgbBuffer, width, height);
+    this.rgbBuffer.position(0).limit(totalBytes);
+    return width * 3;
   }
 
   /**

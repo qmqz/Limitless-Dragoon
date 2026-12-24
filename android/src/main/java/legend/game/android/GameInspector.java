@@ -262,6 +262,8 @@ public final class GameInspector {
           out.flush();
           socket.getOutputStream().write(bytes);
           socket.getOutputStream().flush();
+        } catch(final IOException ignored) {
+          // Single aborted client must not kill the inspector accept loop.
         }
       }
     } catch(final IOException ignored) { }

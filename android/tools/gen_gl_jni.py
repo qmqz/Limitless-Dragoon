@@ -94,19 +94,33 @@ SPECS = [
   ("glTexParameteri", "V", "glTexParameteri", [("i","t"),("i","p"),("i","v")]),
   ("glTexParameterf", "V", "glTexParameterf", [("i","t"),("i","p"),("f","v")]),
   ("glGetFloatv", "V", "glGetFloatv", [("i","p"),("b","d")]),
+  ("glGetFloatvA", "V", "glGetFloatv", [("i","p"),("Af","d")]),
+  ("glGetUniformfvA", "V", "glGetUniformfv", [("i","p"),("i","l"),("Af","d")]),
+  ("glGetUniformivA", "V", "glGetUniformiv", [("i","p"),("i","l"),("Ai","d")]),
+  ("glGetActiveUniformBlockivA", "V", "glGetActiveUniformBlockiv", [("i","p"),("i","idx"),("i","pn"),("Ai","d")]),
+  ("glGetActiveUniformBlockName", "S", "glGetActiveUniformBlockName", [("i","p"),("i","idx")], "BLOCKNAME", "jint, jint, jint, jint*, GLchar*"),
+  ("glIsEnabled", "I", "glIsEnabled", [("i","c")]),
+  ("glFrontFace", "V", "glFrontFace", [("i","m")]),
+  ("glClearBufferfvA", "V", "glClearBufferfv", [("i","b2"),("i","db"),("af","v")]),
+  ("glBlendEquationSeparate", "V", "glBlendEquationSeparate", [("i","mr"),("i","ma")]),
   ("glGenerateMipmap", "V", "glGenerateMipmap", [("i","t")]),
   ("glCompressedTexImage2D", "V", "glCompressedTexImage2D", [("i","t"),("i","l"),("i","if_"),("i","w"),("i","h"),("i","b2"),("i","sz"),("b","d")]),
   ("glTexStorage2D", "V", "glTexStorage2D", [("i","t"),("i","l"),("i","if_"),("i","w"),("i","h")]),
   ("glTexStorage2DMultisample", "V", "glTexStorage2DMultisample", [("i","t"),("i","s"),("i","if_"),("i","w"),("i","h"),("z","fx")]),
   ("glUniform1f", "V", "glUniform1f", [("i","l"),("f","v")]),
   ("glUniform1i", "V", "glUniform1i", [("i","l"),("i","v")]),
+  ("glUniform1ivA", "V", "glUniform1iv", [("i","l"),("i","c"),("ai","d")]),
+  ("glUniform2i", "V", "glUniform2i", [("i","l"),("i","v0"),("i","v1")]),
   ("glUniform2f", "V", "glUniform2f", [("i","l"),("f","v0"),("f","v1")]),
   ("glUniform2fv", "V", "glUniform2fv", [("i","l"),("i","c"),("b","d")]),
   ("glUniform3f", "V", "glUniform3f", [("i","l"),("f","v0"),("f","v1"),("f","v2")]),
   ("glUniform3fv", "V", "glUniform3fv", [("i","l"),("i","c"),("b","d")]),
+  ("glUniform3fvA", "V", "glUniform3fv", [("i","l"),("i","c"),("af","d")]),
   ("glUniform4f", "V", "glUniform4f", [("i","l"),("f","v0"),("f","v1"),("f","v2"),("f","v3")]),
   ("glUniform4fv", "V", "glUniform4fv", [("i","l"),("i","c"),("b","d")]),
+  ("glUniform4ivA", "V", "glUniform4iv", [("i","l"),("i","c"),("ai","d")]),
   ("glUniformMatrix4fv", "V", "glUniformMatrix4fv", [("i","l"),("i","c"),("z","t"),("b","d")]),
+  ("glUniformMatrix4fvA", "V", "glUniformMatrix4fv", [("i","l"),("i","c"),("z","t"),("af","d")]),
   ("glUseProgram", "V", "glUseProgram", [("i","p")]),
   ("glVertexAttribPointer", "V", "glVertexAttribPointer", [("i","idx"),("i","sz"),("i","t"),("z","n"),("i","st"),("l","p")]),
   ("glVertexAttribPointerB", "V", "glVertexAttribPointer", [("i","idx"),("i","sz"),("i","t"),("z","n"),("i","st"),("b","d")]),
@@ -130,11 +144,12 @@ IMPORTS = {
   "i": "int", "f": "float", "z": "boolean", "l": "long",
   "b": ("java.nio.Buffer", "int"),
   "s": "String",
-  "ai": "int[]", "Ai": "int[]", "af": "float[]", "as": "short[]", "ab": "byte[]",
+  "ai": "int[]", "Ai": "int[]", "af": "float[]", "Af": "float[]", "as": "short[]", "ab": "byte[]",
 }
-JTYPE = {"i":"jint","f":"jfloat","z":"jboolean","l":"jlong","b":"jobject","s":"jstring","ai":"jintArray","Ai":"jintArray","af":"jfloatArray","as":"jshortArray","ab":"jbyteArray"}
-CTYPE = {"i":"jint","f":"jfloat","z":"GLboolean","l":"const GLvoid*","b":"const void*","s":"const char*","ai":"const jint*","Ai":"jint*","af":"const jfloat*","as":"const jshort*","ab":"const jbyte*"}
-GET = {"ai":"jint","Ai":"jint","af":"jfloat","as":"jshort","ab":"jbyte"}
+JTYPE = {"i":"jint","f":"jfloat","z":"jboolean","l":"jlong","b":"jobject","s":"jstring","ai":"jintArray","Ai":"jintArray","af":"jfloatArray","Af":"jfloatArray","as":"jshortArray","ab":"jbyteArray"}
+CTYPE = {"i":"jint","f":"jfloat","z":"GLboolean","l":"const GLvoid*","b":"const void*","s":"const char*","ai":"const jint*","Ai":"jint*","af":"const jfloat*","Af":"jfloat*","as":"const jshort*","ab":"const jbyte*"}
+GET = {"ai":"jint","Ai":"jint","af":"jfloat","Af":"jfloat","as":"jshort","ab":"jbyte"}
+REGION_FN = {"ai":"Int","Ai":"Int","af":"Float","Af":"Float","as":"Short","ab":"Byte"}
 
 
 def java_sig(spec):
@@ -143,7 +158,7 @@ def java_sig(spec):
     t = IMPORTS[code]
     if code == "b":
       parts.append(f"java.nio.Buffer {name}, int {name}Off")
-    elif code in ("ai","Ai","af","as","ab"):
+    elif code in GET:
       parts.append(f"{t} {name}, int {name}Off")
     else:
       parts.append(f"{t} {name}")
@@ -155,42 +170,75 @@ def jni_sig(spec):
   for code, name in spec:
     if code == "b":
       parts.append(f"jobject {name}, jint {name}Off")
-    elif code in ("ai","Ai","af","as","ab"):
+    elif code in GET:
       parts.append(f"{JTYPE[code]} {name}, jint {name}Off")
     else:
       parts.append(f"{JTYPE[code]} {name}")
   return ", ".join(parts)
 
 
-def locals_for(spec):
-  # No JNI calls are allowed while a critical pin is held, so all
-  # GetArrayLength / GetDirectBufferAddress / GetStringUTFChars happen
-  # first, then all GetPrimitiveArrayCritical pins.
+def default_ret(ret):
+  return "return;" if ret == "V" else ("return 0;" if ret == "I" else 'return env->NewStringUTF("");')
+
+
+def locals_for(spec, ret, allow_null_arrays=False):
+  # Copy primitive arrays via Get*ArrayRegion / Set*ArrayRegion instead of
+  # GetPrimitiveArrayCritical so synchronous GL debug callbacks never invoke
+  # JNI while a critical pin is held.
   out = []
+  dret = default_ret(ret)
   for code, name in spec:
     if code == "b":
-      out.append(f"  void* {name}_p = {name} != NULL ? (void*)((char*)env->GetDirectBufferAddress({name}) + {name}Off) : NULL;")
+      out.append(f"  void* {name}_p = NULL;")
+      out.append(f"  if({name} != NULL) {{")
+      out.append(f"    void* {name}_base = env->GetDirectBufferAddress({name});")
+      out.append(f"    if({name}_base == NULL) {{")
+      out.append(f'      jclass iae = env->FindClass("java/lang/IllegalArgumentException");')
+      out.append(f'      if(iae != NULL) {{ env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }}')
+      out.append(f"      {dret}")
+      out.append(f"    }}")
+      out.append(f"    {name}_p = (void*)((char*){name}_base + {name}Off);")
+      out.append(f"  }}")
     elif code == "s":
+      out.append(f"  if({name} == NULL) {{ {dret} }}")
       out.append(f"  const char* {name}_str = env->GetStringUTFChars({name}, NULL);")
+      out.append(f"  if({name}_str == NULL) {{ {dret} }}")
       out.append(f"  const jsize {name}_len = env->GetStringUTFLength({name});")
     elif code in GET:
-      out.append(f"  const jsize {name}_len = env->GetArrayLength({name}) - {name}Off;")
-  for code, name in spec:
-    if code in GET:
-      out.append(f"  {GET[code]}* {name}_c = ({GET[code]}*)env->GetPrimitiveArrayCritical({name}, NULL);")
-      out.append(f"  {GET[code]}* {name}_e = {name}_c + {name}Off;")
+      ctype = GET[code]
+      rfn = REGION_FN[code]
+      out.append(f"  {ctype} {name}_stack[64];")
+      out.append(f"  {ctype}* {name}_e = NULL;")
+      out.append(f"  jsize {name}_len = 0;")
+      if allow_null_arrays:
+        out.append(f"  if({name} != NULL) {{")
+      else:
+        out.append(f"  if({name} == NULL) {{ {dret} }}")
+        out.append(f"  {{")
+      out.append(f"    const jsize {name}_total = env->GetArrayLength({name});")
+      out.append(f"    if({name}Off < 0 || {name}Off > {name}_total) {{ {dret} }}")
+      out.append(f"    {name}_len = {name}_total - {name}Off;")
+      out.append(f"    if({name}_len > 0) {{")
+      out.append(f"      {name}_e = {name}_len <= 64 ? {name}_stack : ({ctype}*)malloc((size_t){name}_len * sizeof({ctype}));")
+      out.append(f"      if({name}_e == NULL) {{ {dret} }}")
+      if code not in ("Ai", "Af"):
+        out.append(f"      env->Get{rfn}ArrayRegion({name}, {name}Off, {name}_len, {name}_e);")
+      out.append(f"    }}")
+      out.append(f"  }}")
   return out
 
 
 def releases_for(spec):
-  # Critical pins are released first (still inside the critical region no
-  # other JNI calls may run), then strings.
   out = []
   for code, name in spec:
-    if code == "Ai":
-      out.append(f"  env->ReleasePrimitiveArrayCritical({name}, {name}_c, 0);")
+    if code in ("Ai", "Af"):
+      rfn = REGION_FN[code]
+      out.append(f"  if({name}_e != NULL) {{")
+      out.append(f"    if(!env->ExceptionCheck()) {{ env->Set{rfn}ArrayRegion({name}, {name}Off, {name}_len, {name}_e); }}")
+      out.append(f"    if({name}_e != {name}_stack) {{ free({name}_e); }}")
+      out.append(f"  }}")
     elif code in GET:
-      out.append(f"  env->ReleasePrimitiveArrayCritical({name}, {name}_c, JNI_ABORT);")
+      out.append(f"  if({name}_e != NULL && {name}_e != {name}_stack) {{ free({name}_e); }}")
   for code, name in spec:
     if code == "s":
       out.append(f"  env->ReleaseStringUTFChars({name}, {name}_str);")
@@ -253,16 +301,15 @@ def main():
 
     if call is None:
       call = f"{glname}({c_call_args(params)})"
-    locals_ = "\n".join(locals_for(params))
+    allow_null_arrays = (jname == "glDebugMessageControl")
+    locals_ = "\n".join(locals_for(params, ret, allow_null_arrays=allow_null_arrays))
     rels = "\n".join(releases_for(params))
-    body_pre = locals_ + ("\n" if locals_ else "")
+    body_pre = f"  if(g_fn.{glname} == NULL) {{ {default_ret(ret)} }}\n" + locals_ + ("\n" if locals_ else "")
     body_post = ("\n" + rels if rels else "")
 
     if ret == "V":
       call_code = f"  g_fn.{call};"
       ret_stmt = ""
-      if rels:
-        call_code = f"  g_fn.{call};"
     elif ret == "I":
       call_code = f"  const jint r = (jint)g_fn.{call};"
       ret_stmt = "\n  return r;"
@@ -275,14 +322,32 @@ def main():
         pn = params[0][1]
         getiv = "glGetProgramiv" if "Program" in glname else "glGetShaderiv"
         call_code = (
+          f"  if(g_fn.{getiv} == NULL) {{ return env->NewStringUTF(\"\"); }}\n"
           f"  GLint len = 0;\n"
           f"  g_fn.{getiv}({pn}, GL_INFO_LOG_LENGTH, &len);\n"
           f"  if(len <= 0) {{ return env->NewStringUTF(\"\"); }}\n"
           f"  char* log = (char*)malloc((size_t)len + 1);\n"
+          f"  if(log == NULL) {{ return env->NewStringUTF(\"\"); }}\n"
           f"  g_fn.{glname}({pn}, len, NULL, log);\n"
           f"  log[len] = 0;\n"
           f"  jstring out = env->NewStringUTF(log);\n"
           f"  free(log);"
+        )
+        ret_stmt = "\n  return out;"
+      elif call == "BLOCKNAME":
+        pn, idx = params[0][1], params[1][1]
+        call_code = (
+          f"  if(g_fn.glGetActiveUniformBlockiv == NULL) {{ return env->NewStringUTF(\"\"); }}\n"
+          f"  GLint len = 0;\n"
+          f"  g_fn.glGetActiveUniformBlockiv({pn}, {idx}, GL_UNIFORM_BLOCK_NAME_LENGTH, &len);\n"
+          f"  if(len <= 0) {{ return env->NewStringUTF(\"\"); }}\n"
+          f"  char* buf = (char*)malloc((size_t)len + 1);\n"
+          f"  if(buf == NULL) {{ return env->NewStringUTF(\"\"); }}\n"
+          f"  GLint actual = 0;\n"
+          f"  g_fn.glGetActiveUniformBlockName({pn}, {idx}, len, &actual, buf);\n"
+          f"  buf[actual >= 0 && actual <= len ? actual : len] = 0;\n"
+          f"  jstring out = env->NewStringUTF(buf);\n"
+          f"  free(buf);"
         )
         ret_stmt = "\n  return out;"
       else:
@@ -428,13 +493,15 @@ static const char* err;
 extern "C" JNIEXPORT jstring JNICALL
 Java_legend_game_android_GlNative_init(JNIEnv* env, jclass cls, jstring angleDir, jboolean useAngle) {{
   memset(&g_fn, 0, sizeof(g_fn));
-  g_egl_lib = NULL;
-  g_gles_lib = NULL;
+  if(g_egl_lib != NULL) {{ dlclose(g_egl_lib); g_egl_lib = NULL; }}
+  if(g_gles_lib != NULL) {{ dlclose(g_gles_lib); g_gles_lib = NULL; }}
   g_getProcAddress = NULL;
   g_getCurrentContext = NULL;
 
+  if(angleDir == NULL) {{ return env->NewStringUTF("angleDir is null"); }}
   char dir[512];
   const char* d = env->GetStringUTFChars(angleDir, NULL);
+  if(d == NULL) {{ return env->NewStringUTF("GetStringUTFChars failed"); }}
   snprintf(dir, sizeof(dir), "%s", d);
   env->ReleaseStringUTFChars(angleDir, d);
 
@@ -450,9 +517,17 @@ Java_legend_game_android_GlNative_init(JNIEnv* env, jclass cls, jstring angleDir
   // Load GLES first so libEGL's DT_NEEDED on it resolves from the
   // already-loaded handle rather than the system search path.
   g_gles_lib = dlopen(gles_path, RTLD_NOW | RTLD_LOCAL);
-  if(g_gles_lib == NULL) {{ return env->NewStringUTF(dlerror()); }}
+  if(g_gles_lib == NULL) {{
+    const char* dlerr = dlerror();
+    return env->NewStringUTF(dlerr != NULL ? dlerr : "dlopen libGLESv2 failed");
+  }}
   g_egl_lib = dlopen(egl_path, RTLD_NOW | RTLD_LOCAL);
-  if(g_egl_lib == NULL) {{ return env->NewStringUTF(dlerror()); }}
+  if(g_egl_lib == NULL) {{
+    const char* dlerr = dlerror();
+    dlclose(g_gles_lib);
+    g_gles_lib = NULL;
+    return env->NewStringUTF(dlerr != NULL ? dlerr : "dlopen libEGL failed");
+  }}
 
   g_getProcAddress = (PFNEGLGETPROCADDRESS)dlsym(g_egl_lib, "eglGetProcAddress");
   g_getCurrentContext = (PFNEGLGETCURRENTCONTEXT)dlsym(g_egl_lib, "eglGetCurrentContext");
@@ -461,6 +536,10 @@ Java_legend_game_android_GlNative_init(JNIEnv* env, jclass cls, jstring angleDir
 {resolve_block}
 
   if(g_fn.glGetString == NULL || g_fn.glClear == NULL) {{
+    dlclose(g_egl_lib);
+    dlclose(g_gles_lib);
+    g_egl_lib = NULL;
+    g_gles_lib = NULL;
     return env->NewStringUTF("core GLES entry points missing");
   }}
 
@@ -476,15 +555,21 @@ Java_legend_game_android_GlNative_eglContextCurrent(JNIEnv* env, jclass cls) {{
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_legend_game_android_GlNative_eglGetProcAddress(JNIEnv* env, jclass cls, jstring name) {{
+  if(name == NULL) {{ return 0; }}
   const char* n = env->GetStringUTFChars(name, NULL);
-  void* p = g_getProcAddress != NULL ? g_getProcAddress(n) : NULL;
-  if(p == NULL) {{ p = dlsym(g_gles_lib, n); }}
+  if(n == NULL) {{ return 0; }}
+  void* p = NULL;
+  if(!(g_angle_mode && g_display == EGL_NO_DISPLAY) && g_getProcAddress != NULL) {{
+    p = g_getProcAddress(n);
+  }}
+  if(p == NULL && g_gles_lib != NULL) {{ p = dlsym(g_gles_lib, n); }}
   env->ReleaseStringUTFChars(name, n);
   return (jlong)(uintptr_t)p;
 }}
 
 extern "C" JNIEXPORT jint JNICALL
 Java_legend_game_android_GlNative_eglInitAngle(JNIEnv* env, jclass cls, jboolean debug) {{
+  if(g_egl_lib == NULL) {{ return -1; }}
   PFNEGLGETPLATFORMDISPLAY getPlatformDisplay = (PFNEGLGETPLATFORMDISPLAY)dlsym(g_egl_lib, "eglGetPlatformDisplay");
   if(getPlatformDisplay == NULL) {{ return -1; }}
 
@@ -502,6 +587,13 @@ Java_legend_game_android_GlNative_eglInitAngle(JNIEnv* env, jclass cls, jboolean
   eglQueryString_p = (PFNEGLQUERYSTRING)dlsym(g_egl_lib, "eglQueryString");
   eglGetError_p = (PFNEGLGETERROR)dlsym(g_egl_lib, "eglGetError");
 
+  if(eglInitialize_p == NULL || eglChooseConfig_p == NULL || eglCreateContext_p == NULL
+    || eglCreateWindowSurface_p == NULL || eglCreatePbufferSurface_p == NULL
+    || eglMakeCurrent_p == NULL || eglSwapBuffers_p == NULL || eglDestroySurface_p == NULL
+    || eglDestroyContext_p == NULL || eglTerminate_p == NULL) {{
+    return -1;
+  }}
+
   // eglGetPlatformDisplay takes EGLAttrib (64-bit) pairs, not EGLint —
   // a 32-bit array reads as garbage platform attrs and segfaults ANGLE.
   const EGLAttrib platformAttribs[] = {{
@@ -511,7 +603,11 @@ Java_legend_game_android_GlNative_eglInitAngle(JNIEnv* env, jclass cls, jboolean
   }};
   g_display = getPlatformDisplay(EGL_PLATFORM_ANGLE_ANGLE, (void*)EGL_DEFAULT_DISPLAY, platformAttribs);
   if(g_display == EGL_NO_DISPLAY) {{ return -2; }}
-  if(!eglInitialize_p(g_display, NULL, NULL)) {{ return eglGetError_p != NULL ? eglGetError_p() : -3; }}
+  if(!eglInitialize_p(g_display, NULL, NULL)) {{
+    const jint errCode = eglGetError_p != NULL ? eglGetError_p() : -3;
+    g_display = EGL_NO_DISPLAY;
+    return errCode;
+  }}
 
   const EGLint cfg[] = {{
     EGL_RENDERABLE_TYPE, 0x40 /* EGL_OPENGL_ES3_BIT_KHR */,
@@ -521,20 +617,41 @@ Java_legend_game_android_GlNative_eglInitAngle(JNIEnv* env, jclass cls, jboolean
     EGL_NONE,
   }};
   EGLint num = 0;
-  if(!eglChooseConfig_p(g_display, cfg, &g_config, 1, &num) || num == 0) {{ return -4; }}
+  if(!eglChooseConfig_p(g_display, cfg, &g_config, 1, &num) || num == 0) {{
+    eglTerminate_p(g_display);
+    g_display = EGL_NO_DISPLAY;
+    return -4;
+  }}
 
   const EGLint ctx[] = {{ EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE }};
   g_context = eglCreateContext_p(g_display, g_config, EGL_NO_CONTEXT, ctx);
-  if(g_context == EGL_NO_CONTEXT) {{ return eglGetError_p != NULL ? eglGetError_p() : -5; }}
+  if(g_context == EGL_NO_CONTEXT) {{
+    const jint errCode = eglGetError_p != NULL ? eglGetError_p() : -5;
+    eglTerminate_p(g_display);
+    g_display = EGL_NO_DISPLAY;
+    return errCode;
+  }}
 
   const EGLint pb[] = {{ EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE }};
   g_pbuffer = eglCreatePbufferSurface_p(g_display, g_config, pb);
-  if(g_pbuffer == EGL_NO_SURFACE) {{ return eglGetError_p != NULL ? eglGetError_p() : -6; }}
+  if(g_pbuffer == EGL_NO_SURFACE) {{
+    const jint errCode = eglGetError_p != NULL ? eglGetError_p() : -6;
+    eglDestroyContext_p(g_display, g_context);
+    g_context = EGL_NO_CONTEXT;
+    eglTerminate_p(g_display);
+    g_display = EGL_NO_DISPLAY;
+    return errCode;
+  }}
   return 0;
 }}
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_legend_game_android_GlNative_eglCreateWindowSurface(JNIEnv* env, jclass cls, jobject surface) {{
+  if(surface == NULL || g_display == EGL_NO_DISPLAY || eglCreateWindowSurface_p == NULL) {{ return JNI_FALSE; }}
+  if(g_surface != EGL_NO_SURFACE && eglDestroySurface_p != NULL) {{
+    eglDestroySurface_p(g_display, g_surface);
+    g_surface = EGL_NO_SURFACE;
+  }}
   ANativeWindow* win = ANativeWindow_fromSurface(env, surface);
   if(win == NULL) {{ return JNI_FALSE; }}
   const EGLint attribs[] = {{ EGL_NONE }};
@@ -545,7 +662,7 @@ Java_legend_game_android_GlNative_eglCreateWindowSurface(JNIEnv* env, jclass cls
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_eglDestroyWindowSurface(JNIEnv* env, jclass cls) {{
-  if(g_surface != EGL_NO_SURFACE) {{
+  if(g_display != EGL_NO_DISPLAY && g_surface != EGL_NO_SURFACE && eglDestroySurface_p != NULL) {{
     eglDestroySurface_p(g_display, g_surface);
     g_surface = EGL_NO_SURFACE;
   }}
@@ -553,37 +670,44 @@ Java_legend_game_android_GlNative_eglDestroyWindowSurface(JNIEnv* env, jclass cl
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_eglMakeCurrentPbuffer(JNIEnv* env, jclass cls) {{
-  eglMakeCurrent_p(g_display, g_pbuffer, g_pbuffer, g_context);
+  if(g_display != EGL_NO_DISPLAY && eglMakeCurrent_p != NULL) {{
+    eglMakeCurrent_p(g_display, g_pbuffer, g_pbuffer, g_context);
+  }}
 }}
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_legend_game_android_GlNative_eglMakeCurrentWindow(JNIEnv* env, jclass cls) {{
+  if(g_display == EGL_NO_DISPLAY || eglMakeCurrent_p == NULL) {{ return JNI_FALSE; }}
   return eglMakeCurrent_p(g_display, g_surface, g_surface, g_context) ? JNI_TRUE : JNI_FALSE;
 }}
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_legend_game_android_GlNative_eglSwapBuffers(JNIEnv* env, jclass cls) {{
+  if(g_display == EGL_NO_DISPLAY || g_surface == EGL_NO_SURFACE || eglSwapBuffers_p == NULL) {{ return JNI_FALSE; }}
   return eglSwapBuffers_p(g_display, g_surface) ? JNI_TRUE : JNI_FALSE;
 }}
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_eglSwapInterval(JNIEnv* env, jclass cls, jint interval) {{
-  eglSwapInterval_p(g_display, interval);
+  if(g_display != EGL_NO_DISPLAY && eglSwapInterval_p != NULL) {{
+    eglSwapInterval_p(g_display, interval);
+  }}
 }}
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_legend_game_android_GlNative_eglQueryString(JNIEnv* env, jclass cls, jint name) {{
-  const char* s = eglQueryString_p != NULL ? eglQueryString_p(g_display, name) : NULL;
+  const char* s = (g_display != EGL_NO_DISPLAY && eglQueryString_p != NULL) ? eglQueryString_p(g_display, name) : NULL;
   return s != NULL ? env->NewStringUTF(s) : env->NewStringUTF("");
 }}
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_eglTerminate(JNIEnv* env, jclass cls) {{
+  if(g_display == EGL_NO_DISPLAY) {{ return; }}
   if(eglMakeCurrent_p == NULL || eglTerminate_p == NULL) {{ g_display = EGL_NO_DISPLAY; return; }}
   eglMakeCurrent_p(g_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-  if(g_surface != EGL_NO_SURFACE) {{ eglDestroySurface_p(g_display, g_surface); g_surface = EGL_NO_SURFACE; }}
-  if(g_pbuffer != EGL_NO_SURFACE) {{ eglDestroySurface_p(g_display, g_pbuffer); g_pbuffer = EGL_NO_SURFACE; }}
-  if(g_context != EGL_NO_CONTEXT) {{ eglDestroyContext_p(g_display, g_context); g_context = EGL_NO_CONTEXT; }}
+  if(g_surface != EGL_NO_SURFACE && eglDestroySurface_p != NULL) {{ eglDestroySurface_p(g_display, g_surface); g_surface = EGL_NO_SURFACE; }}
+  if(g_pbuffer != EGL_NO_SURFACE && eglDestroySurface_p != NULL) {{ eglDestroySurface_p(g_display, g_pbuffer); g_pbuffer = EGL_NO_SURFACE; }}
+  if(g_context != EGL_NO_CONTEXT && eglDestroyContext_p != NULL) {{ eglDestroyContext_p(g_display, g_context); g_context = EGL_NO_CONTEXT; }}
   eglTerminate_p(g_display);
   g_display = EGL_NO_DISPLAY;
 }}

@@ -253,7 +253,7 @@ public final class LegacySerializer {
       }
     }
 
-    savedGame.charIndices.removeIf(i -> i >= savedGame.characters.length);
+    savedGame.charIndices.removeIf(i -> i < 0 || i >= savedGame.characters.length);
 
     if(version.ordinal() < SaveVersion.V3.ordinal()) {
       final RetailSavedGame.SavedCharacter charData = savedGame.characters[savedGame.charIndices.getInt(0)];

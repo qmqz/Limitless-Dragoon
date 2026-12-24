@@ -413,21 +413,22 @@ public class UpdaterApplication extends Application {
 
       final HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
 
-      if(response.statusCode() / 100 != 2) {
-        throw new IOException("Download failed with HTTP " + response.statusCode());
-      }
+      try(final InputStream in = response.body()) {
+        if(response.statusCode() / 100 != 2) {
+          throw new IOException("Download failed with HTTP " + response.statusCode());
+        }
 
-      if(totalSize <= 0) {
-        totalSize = response.headers().firstValueAsLong("Content-Length").orElse(-1);
-      }
+        if(totalSize <= 0) {
+          totalSize = response.headers().firstValueAsLong("Content-Length").orElse(-1);
+        }
 
-      long downloaded = 0;
-      long lastReportedPct = -1;
-      long lastUpdateNanos = 0L;
-      boolean hasReported = false;
-      try(final InputStream in = response.body(); final var out = Files.newOutputStream(destination)) {
-        final byte[] buffer = new byte[0x1_0000];
-        int bytesRead;
+        long downloaded = 0;
+        long lastReportedPct = -1;
+        long lastUpdateNanos = 0L;
+        boolean hasReported = false;
+        try(final var out = Files.newOutputStream(destination)) {
+          final byte[] buffer = new byte[0x1_0000];
+          int bytesRead;
 
         while((bytesRead = in.read(buffer)) != -1) {
           out.write(buffer, 0, bytesRead);
@@ -448,12 +449,13 @@ public class UpdaterApplication extends Application {
             throw new InterruptedException("Update cancelled");
           }
         }
-      }
+        }
 
-      if(totalSize > 0) {
-        final long finalPct = Math.min(100L, downloaded * 100L / totalSize);
-        if(finalPct != lastReportedPct) {
-          setStatus("Downloading... %d%% (%d/%d MB)", finalPct, downloaded / 0x10_0000, totalSize / 0x10_0000);
+        if(totalSize > 0) {
+          final long finalPct = Math.min(100L, downloaded * 100L / totalSize);
+          if(finalPct != lastReportedPct) {
+            setStatus("Downloading... %d%% (%d/%d MB)", finalPct, downloaded / 0x10_0000, totalSize / 0x10_0000);
+          }
         }
       }
 

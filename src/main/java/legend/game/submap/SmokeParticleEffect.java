@@ -128,7 +128,8 @@ public class SmokeParticleEffect {
 
       this.smokeEffectData.add(inst);
 
-      this.particles = new SmokeParticleInstance3c[inst.countTicksParticleLifecycle_06 / inst.countTicksParticleInstantiationInterval_04 + 1];
+      final int interval = Math.max(1, inst.countTicksParticleInstantiationInterval_04);
+      this.particles = new SmokeParticleInstance3c[inst.countTicksParticleLifecycle_06 / interval + 1];
       Arrays.setAll(this.particles, val -> new SmokeParticleInstance3c());
 
       this.particle = new QuadBuilder("SmokeCloudParticle")
@@ -163,14 +164,15 @@ public class SmokeParticleEffect {
     }
 
     //LAB_800f13f0
+    final int lifecycle = Math.max(1, script.params_20[1].get());
     inst.tick_02 = 0;
     inst.countTicksParticleInstantiationInterval_04 = script.params_20[0].get();
-    inst.countTicksParticleLifecycle_06 = script.params_20[1].get();
+    inst.countTicksParticleLifecycle_06 = lifecycle;
     inst.countTicksInstantiationDelay_08 = script.params_20[2].get();
     inst.maxTicks_0a = 0;
-    inst.stepOffsetY_0c = (float)((script.params_20[6].get() << 16) / script.params_20[1].get());
+    inst.stepOffsetY_0c = (float)((script.params_20[6].get() << 16) / lifecycle);
     inst.size_10 = script.params_20[8].get();
-    inst.stepSize_14 = (float)((script.params_20[9].get() << 16) / script.params_20[1].get());
+    inst.stepSize_14 = (float)((script.params_20[9].get() << 16) / lifecycle);
     inst.offsetRandomX_18 = script.params_20[7].get();
     inst.offsetBaseX_1c = screenspace.x;
     inst.offsetBaseY_20 = screenspace.y;
@@ -180,7 +182,8 @@ public class SmokeParticleEffect {
 
     this.smokeEffectData.add(inst);
 
-    this.particles = new SmokeParticleInstance3c[(inst.countTicksParticleLifecycle_06 / inst.countTicksParticleInstantiationInterval_04 + 1) * 4];
+    final int interval = Math.max(1, inst.countTicksParticleInstantiationInterval_04);
+    this.particles = new SmokeParticleInstance3c[(inst.countTicksParticleLifecycle_06 / interval + 1) * 4];
     Arrays.setAll(this.particles, val -> new SmokeParticleInstance3c());
 
     this.particle = new QuadBuilder("UnusedSmokeParticle")
@@ -243,8 +246,9 @@ public class SmokeParticleEffect {
     //LAB_800f3ce8
     for(int i = 0; i < this.smokeEffectData.size(); i++) {
       final SmokeEffectData34 dataInst = this.smokeEffectData.get(i);
+      final int plumeInterval = dataInst.countTicksParticleInstantiationInterval_04 * (3 - vsyncMode_8007a3b8);
       if(dataInst.countTicksInstantiationDelay_08 == 0) {
-        if(dataInst.tick_02 % (dataInst.countTicksParticleInstantiationInterval_04 * (3 - vsyncMode_8007a3b8)) == 0) {
+        if(this.particles.length > 0 && plumeInterval > 0 && dataInst.tick_02 % plumeInterval == 0) {
           final SmokeParticleInstance3c effectInst = this.particles[this.firstEmptyIndex];
 
           effectInst.tick_02 = 0;
@@ -253,10 +257,10 @@ public class SmokeParticleEffect {
           effectInst.initialScreenOffsetY_0e = dataInst.screenOffsetY_28;
           effectInst.offsetX_10 = dataInst.offsetBaseX_1c - (simpleRand() * dataInst.offsetRandomX_18 >> 16);
           effectInst.offsetY_14 = dataInst.offsetBaseY_20;
-          effectInst.stepOffsetY_1c = 8.0f / dataInst.stepOffsetY_0c;
-          effectInst.stepSize_20 = dataInst.stepSize_14 / dataInst.countTicksParticleLifecycle_06;
+          effectInst.stepOffsetY_1c = dataInst.stepOffsetY_0c != 0.0f ? 8.0f / dataInst.stepOffsetY_0c : 0.0f;
+          effectInst.stepSize_20 = dataInst.countTicksParticleLifecycle_06 != 0 ? dataInst.stepSize_14 / dataInst.countTicksParticleLifecycle_06 : 0.0f;
           effectInst.size_28 = dataInst.size_10;
-          effectInst.stepBrightness_2c = 0.5f / effectInst.countTicksParticleLifecycle_06;
+          effectInst.stepBrightness_2c = effectInst.countTicksParticleLifecycle_06 != 0 ? 0.5f / effectInst.countTicksParticleLifecycle_06 : 0.0f;
           effectInst.brightness_30 = 0.5f;
           effectInst.z_34 = dataInst.sz3_2c;
           this.firstEmptyIndex++;
@@ -268,7 +272,7 @@ public class SmokeParticleEffect {
       } else {
         //LAB_800f3e08
         if(dataInst.tick_02 >= dataInst.countTicksInstantiationDelay_08 * (2.0f / vsyncMode_8007a3b8)) {
-          if(dataInst.tick_02 % (dataInst.countTicksParticleInstantiationInterval_04 * (3 - vsyncMode_8007a3b8)) == 0) {
+          if(this.particles.length > 0 && plumeInterval > 0 && dataInst.tick_02 % plumeInterval == 0) {
             final SmokeParticleInstance3c effectInst = this.particles[this.firstEmptyIndex];
 
             effectInst.tick_02 = 0;
@@ -277,10 +281,10 @@ public class SmokeParticleEffect {
             effectInst.initialScreenOffsetY_0e = dataInst.screenOffsetY_28;
             effectInst.offsetX_10 = dataInst.offsetBaseX_1c - (simpleRand() * dataInst.offsetRandomX_18 >> 16);
             effectInst.offsetY_14 = dataInst.offsetBaseY_20;
-            effectInst.stepOffsetY_1c = 8.0f / dataInst.stepOffsetY_0c;
-            effectInst.stepSize_20 = dataInst.stepSize_14 / dataInst.countTicksParticleLifecycle_06;
+            effectInst.stepOffsetY_1c = dataInst.stepOffsetY_0c != 0.0f ? 8.0f / dataInst.stepOffsetY_0c : 0.0f;
+            effectInst.stepSize_20 = dataInst.countTicksParticleLifecycle_06 != 0 ? dataInst.stepSize_14 / dataInst.countTicksParticleLifecycle_06 : 0.0f;
             effectInst.size_28 = dataInst.size_10;
-            effectInst.stepBrightness_2c = 0.5f / effectInst.countTicksParticleLifecycle_06;
+            effectInst.stepBrightness_2c = effectInst.countTicksParticleLifecycle_06 != 0 ? 0.5f / effectInst.countTicksParticleLifecycle_06 : 0.0f;
             effectInst.brightness_30 = 0.5f;
             effectInst.z_34 = dataInst.sz3_2c;
             this.firstEmptyIndex++;
@@ -335,7 +339,8 @@ public class SmokeParticleEffect {
       for(int i = 0; i < this.smokeEffectData.size(); i++) {
         final SmokeEffectData34 dataInst = this.smokeEffectData.get(i);
         if(dataInst.countTicksInstantiationDelay_08 * (2.0f / vsyncMode_8007a3b8) >= dataInst.tick_02) {
-          if(dataInst.tick_02 % (dataInst.countTicksParticleInstantiationInterval_04 * (3 - vsyncMode_8007a3b8)) == 0) {
+          final int cloudInterval = dataInst.countTicksParticleInstantiationInterval_04 * (3 - vsyncMode_8007a3b8);
+          if(this.particles.length > 0 && cloudInterval > 0 && dataInst.tick_02 % cloudInterval == 0) {
             //LAB_800f0148
             for(int j = 0; j < 4; j++) {
               final SmokeParticleInstance3c effectInst = this.particles[this.firstEmptyIndex];
@@ -348,7 +353,7 @@ public class SmokeParticleEffect {
               effectInst.stepOffsetY_1c = -dataInst.stepOffsetY_0c;
               effectInst.stepSize_20 = dataInst.stepSize_14;
               effectInst.size_28 = dataInst.size_10;
-              effectInst.stepBrightness_2c = 0.5f / effectInst.countTicksParticleLifecycle_06;
+              effectInst.stepBrightness_2c = effectInst.countTicksParticleLifecycle_06 != 0 ? 0.5f / effectInst.countTicksParticleLifecycle_06 : 0.0f;
               effectInst.brightness_30 = 0.5f;
               this.firstEmptyIndex++;
               this.firstEmptyIndex %= this.particles.length;
@@ -369,10 +374,11 @@ public class SmokeParticleEffect {
     }
 
     //LAB_800f023c
-    if(this.smokeCloudState == SmokeCloudState.TICK) {
+    if(this.smokeCloudState == SmokeCloudState.TICK && !this.smokeEffectData.isEmpty()) {
       final SmokeEffectData34 dataInst = this.smokeEffectData.get(0);
+      final int cloudInterval = dataInst.countTicksParticleInstantiationInterval_04 * (3 - vsyncMode_8007a3b8);
 
-      if(dataInst.tick_02 % (dataInst.countTicksParticleInstantiationInterval_04 * (3 - vsyncMode_8007a3b8)) == 0) {
+      if(this.particles.length > 0 && cloudInterval > 0 && dataInst.tick_02 % cloudInterval == 0) {
         //LAB_800f0284
         final SmokeParticleInstance3c effectInst = this.particles[this.firstEmptyIndex];
         effectInst.tick_02 = 0;
@@ -384,7 +390,7 @@ public class SmokeParticleEffect {
         effectInst.stepOffsetY_1c = -dataInst.stepOffsetY_0c;
         effectInst.stepSize_20 = dataInst.stepSize_14;
         effectInst.size_28 = dataInst.size_10;
-        effectInst.stepBrightness_2c = 0.5f / effectInst.countTicksParticleLifecycle_06;
+        effectInst.stepBrightness_2c = effectInst.countTicksParticleLifecycle_06 != 0 ? 0.5f / effectInst.countTicksParticleLifecycle_06 : 0.0f;
         effectInst.brightness_30 = 0.5f;
         this.firstEmptyIndex++;
         this.firstEmptyIndex %= this.particles.length;

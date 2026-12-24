@@ -35,6 +35,7 @@ public class BattleStateEf4 {
   private boolean turnOrderSeedInitialized;
   private final Random turnOrderRng = new Random();
   private volatile AtomicBoolean assetLoadToken = new AtomicBoolean(false);
+  private final int[] assetSlotGenerations = new int[0x100];
 
   public static int getBattleFlags() {
     synchronized(BATTLE_FLAGS_LOCK) {
@@ -429,8 +430,10 @@ public class BattleStateEf4 {
   }
 
   public void clear() {
-    this.assetLoadToken.set(true);
-    this.assetLoadToken = new AtomicBoolean(false);
+    synchronized(this.assets_580) {
+      this.assetLoadToken.set(true);
+      this.assetLoadToken = new AtomicBoolean(false);
+    }
     this.turnOrderSeed = 0L;
     this.turnOrderSeedInitialized = false;
     this.monsterCount_800c6768 = 0;
@@ -786,6 +789,10 @@ public class BattleStateEf4 {
 
   @Method(0x800ca31cL)
   public TmdAnimationFile getAnimationGlobalAsset(final CombatantStruct1a8 combatant, final int animIndex) {
+    if(combatant == null || animIndex < 0 || animIndex >= combatant.assets_14.length) {
+      return null;
+    }
+
     final CombatantAsset0c asset = combatant.assets_14[animIndex];
 
     if(asset instanceof final CombatantAsset0c.AnimType animType) {
@@ -793,12 +800,14 @@ public class BattleStateEf4 {
     }
 
     if(asset instanceof final CombatantAsset0c.GlobalAssetType globalAssetType) {
-      return new TmdAnimationFile(this.getGlobalAsset(globalAssetType.assetIndex_00).data_00);
+      final BattleAsset08 globalAsset = this.getGlobalAsset(globalAssetType.assetIndex_00);
+      return globalAsset != null && globalAsset.data_00 != null ? new TmdAnimationFile(globalAsset.data_00) : null;
     }
 
     if(asset instanceof CombatantAsset0c.BpeType || asset instanceof CombatantAsset0c.TimType) {
       if(asset.isLoaded_0b && asset.assetIndex_04 >= 0) {
-        return new TmdAnimationFile(this.getGlobalAsset(asset.assetIndex_04).data_00);
+        final BattleAsset08 globalAsset = this.getGlobalAsset(asset.assetIndex_04);
+        return globalAsset != null && globalAsset.data_00 != null ? new TmdAnimationFile(globalAsset.data_00) : null;
       }
     }
 
@@ -814,6 +823,7 @@ public class BattleStateEf4 {
 
       //LAB_800ca9d8
       for(int assetIndex = 0; assetIndex < 0x100; assetIndex++) {
+        this.assetSlotGenerations[assetIndex]++;
         final BattleAsset08 asset = this.assets_580[assetIndex];
         if(asset.state_04 != 0) {
           asset.data_00 = null;
@@ -839,6 +849,7 @@ public class BattleStateEf4 {
         if(asset.state_04 == 0) {
           //LAB_800caacc
           this.currentAssetIndex_800c66b4 = i;
+          this.assetSlotGenerations[i]++;
           asset.data_00 = null;
           asset.state_04 = 1;
           return i;
@@ -853,6 +864,7 @@ public class BattleStateEf4 {
         if(asset.state_04 == 0) {
           //LAB_800caacc
           this.currentAssetIndex_800c66b4 = i;
+          this.assetSlotGenerations[i]++;
           asset.data_00 = null;
           asset.state_04 = 1;
           return i;
@@ -881,9 +893,11 @@ public class BattleStateEf4 {
   @Method(0x800cac38L)
   public int loadGlobalAsset(final int drgnIndex, final int fileIndex) {
     final int index;
+    final int slotGen;
     final AtomicBoolean token;
     synchronized(this.assets_580) {
       index = this.getFreeGlobalAssetIndex();
+      slotGen = this.assetSlotGenerations[index];
       token = this.assetLoadToken;
     }
 
@@ -892,7 +906,7 @@ public class BattleStateEf4 {
         return;
       }
 
-      this.globalAssetLoaded(data, index);
+      this.globalAssetLoaded(data, index, slotGen);
     });
 
     //LAB_800cac98
@@ -917,8 +931,31 @@ public class BattleStateEf4 {
     //LAB_800cad04
   }
 
+  private void globalAssetLoaded(final FileData data, final int assetIndex, final int expectedSlotGen) {
+    if(assetIndex < 0 || assetIndex >= this.assets_580.length) {
+      return;
+    }
+
+    synchronized(this.assets_580) {
+      if(this.assetSlotGenerations[assetIndex] != expectedSlotGen) {
+        return;
+      }
+
+      final BattleAsset08 asset = this.assets_580[assetIndex];
+
+      if(asset.state_04 == 1) {
+        asset.data_00 = data;
+        asset.state_04 = 2;
+      }
+    }
+  }
+
   @Method(0x800cad50L)
   public BattleAsset08 getGlobalAsset(final int assetIndex) {
+    if(assetIndex < 0 || assetIndex >= this.assets_580.length) {
+      return null;
+    }
+
     synchronized(this.assets_580) {
       return this.assets_580[assetIndex];
     }
@@ -931,6 +968,7 @@ public class BattleStateEf4 {
     }
 
     synchronized(this.assets_580) {
+      this.assetSlotGenerations[assetIndex]++;
       final BattleAsset08 asset = this.assets_580[assetIndex];
 
       if(asset.state_04 != 1) {

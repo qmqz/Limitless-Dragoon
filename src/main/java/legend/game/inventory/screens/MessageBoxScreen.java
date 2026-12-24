@@ -203,9 +203,11 @@ public class MessageBoxScreen extends MenuScreen {
     }
 
     if(this.messageBox.type_15 == MessageBoxType.ALERT) {
-      playMenuSound(2);
-      this.result = MessageBoxResult.YES;
-      this.messageBox.state_0c = 4;
+      if((action == INPUT_ACTION_MENU_CONFIRM.get() || action == INPUT_ACTION_MENU_BACK.get()) && !repeat) {
+        playMenuSound(2);
+        this.result = MessageBoxResult.YES;
+        this.messageBox.state_0c = 4;
+      }
       return InputPropagation.HANDLED;
     }
 

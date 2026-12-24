@@ -82,18 +82,29 @@ struct GlTable {
   void (APIENTRY *glTexParameteri)(jint, jint, jint);
   void (APIENTRY *glTexParameterf)(jint, jint, jfloat);
   void (APIENTRY *glGetFloatv)(jint, const void*);
+  void (APIENTRY *glGetUniformfv)(jint, jint, jfloat*);
+  void (APIENTRY *glGetUniformiv)(jint, jint, jint*);
+  void (APIENTRY *glGetActiveUniformBlockiv)(jint, jint, jint, jint*);
+  const GLchar* (APIENTRY *glGetActiveUniformBlockName)(jint, jint, jint, jint*, GLchar*);
+  GLint (APIENTRY *glIsEnabled)(jint);
+  void (APIENTRY *glFrontFace)(jint);
+  void (APIENTRY *glClearBufferfv)(jint, jint, const jfloat*);
+  void (APIENTRY *glBlendEquationSeparate)(jint, jint);
   void (APIENTRY *glGenerateMipmap)(jint);
   void (APIENTRY *glCompressedTexImage2D)(jint, jint, jint, jint, jint, jint, jint, const void*);
   void (APIENTRY *glTexStorage2D)(jint, jint, jint, jint, jint);
   void (APIENTRY *glTexStorage2DMultisample)(jint, jint, jint, jint, jint, GLboolean);
   void (APIENTRY *glUniform1f)(jint, jfloat);
   void (APIENTRY *glUniform1i)(jint, jint);
+  void (APIENTRY *glUniform1iv)(jint, jint, const jint*);
+  void (APIENTRY *glUniform2i)(jint, jint, jint);
   void (APIENTRY *glUniform2f)(jint, jfloat, jfloat);
   void (APIENTRY *glUniform2fv)(jint, jint, const void*);
   void (APIENTRY *glUniform3f)(jint, jfloat, jfloat, jfloat);
   void (APIENTRY *glUniform3fv)(jint, jint, const void*);
   void (APIENTRY *glUniform4f)(jint, jfloat, jfloat, jfloat, jfloat);
   void (APIENTRY *glUniform4fv)(jint, jint, const void*);
+  void (APIENTRY *glUniform4iv)(jint, jint, const jint*);
   void (APIENTRY *glUniformMatrix4fv)(jint, jint, GLboolean, const void*);
   void (APIENTRY *glUseProgram)(jint);
   void (APIENTRY *glVertexAttribPointer)(jint, jint, jint, GLboolean, jint, const void*);
@@ -181,13 +192,15 @@ static const char* err;
 extern "C" JNIEXPORT jstring JNICALL
 Java_legend_game_android_GlNative_init(JNIEnv* env, jclass cls, jstring angleDir, jboolean useAngle) {
   memset(&g_fn, 0, sizeof(g_fn));
-  g_egl_lib = NULL;
-  g_gles_lib = NULL;
+  if(g_egl_lib != NULL) { dlclose(g_egl_lib); g_egl_lib = NULL; }
+  if(g_gles_lib != NULL) { dlclose(g_gles_lib); g_gles_lib = NULL; }
   g_getProcAddress = NULL;
   g_getCurrentContext = NULL;
 
+  if(angleDir == NULL) { return env->NewStringUTF("angleDir is null"); }
   char dir[512];
   const char* d = env->GetStringUTFChars(angleDir, NULL);
+  if(d == NULL) { return env->NewStringUTF("GetStringUTFChars failed"); }
   snprintf(dir, sizeof(dir), "%s", d);
   env->ReleaseStringUTFChars(angleDir, d);
 
@@ -203,9 +216,17 @@ Java_legend_game_android_GlNative_init(JNIEnv* env, jclass cls, jstring angleDir
   // Load GLES first so libEGL's DT_NEEDED on it resolves from the
   // already-loaded handle rather than the system search path.
   g_gles_lib = dlopen(gles_path, RTLD_NOW | RTLD_LOCAL);
-  if(g_gles_lib == NULL) { return env->NewStringUTF(dlerror()); }
+  if(g_gles_lib == NULL) {
+    const char* dlerr = dlerror();
+    return env->NewStringUTF(dlerr != NULL ? dlerr : "dlopen libGLESv2 failed");
+  }
   g_egl_lib = dlopen(egl_path, RTLD_NOW | RTLD_LOCAL);
-  if(g_egl_lib == NULL) { return env->NewStringUTF(dlerror()); }
+  if(g_egl_lib == NULL) {
+    const char* dlerr = dlerror();
+    dlclose(g_gles_lib);
+    g_gles_lib = NULL;
+    return env->NewStringUTF(dlerr != NULL ? dlerr : "dlopen libEGL failed");
+  }
 
   g_getProcAddress = (PFNEGLGETPROCADDRESS)dlsym(g_egl_lib, "eglGetProcAddress");
   g_getCurrentContext = (PFNEGLGETCURRENTCONTEXT)dlsym(g_egl_lib, "eglGetCurrentContext");
@@ -275,18 +296,29 @@ Java_legend_game_android_GlNative_init(JNIEnv* env, jclass cls, jstring angleDir
   RESOLVE(glTexParameteri);
   RESOLVE(glTexParameterf);
   RESOLVE(glGetFloatv);
+  RESOLVE(glGetUniformfv);
+  RESOLVE(glGetUniformiv);
+  RESOLVE(glGetActiveUniformBlockiv);
+  RESOLVE(glGetActiveUniformBlockName);
+  RESOLVE(glIsEnabled);
+  RESOLVE(glFrontFace);
+  RESOLVE(glClearBufferfv);
+  RESOLVE(glBlendEquationSeparate);
   RESOLVE(glGenerateMipmap);
   RESOLVE(glCompressedTexImage2D);
   RESOLVE(glTexStorage2D);
   RESOLVE(glTexStorage2DMultisample);
   RESOLVE(glUniform1f);
   RESOLVE(glUniform1i);
+  RESOLVE(glUniform1iv);
+  RESOLVE(glUniform2i);
   RESOLVE(glUniform2f);
   RESOLVE(glUniform2fv);
   RESOLVE(glUniform3f);
   RESOLVE(glUniform3fv);
   RESOLVE(glUniform4f);
   RESOLVE(glUniform4fv);
+  RESOLVE(glUniform4iv);
   RESOLVE(glUniformMatrix4fv);
   RESOLVE(glUseProgram);
   RESOLVE(glVertexAttribPointer);
@@ -303,6 +335,10 @@ Java_legend_game_android_GlNative_init(JNIEnv* env, jclass cls, jstring angleDir
   RESOLVE(glObjectLabel);
 
   if(g_fn.glGetString == NULL || g_fn.glClear == NULL) {
+    dlclose(g_egl_lib);
+    dlclose(g_gles_lib);
+    g_egl_lib = NULL;
+    g_gles_lib = NULL;
     return env->NewStringUTF("core GLES entry points missing");
   }
 
@@ -318,15 +354,21 @@ Java_legend_game_android_GlNative_eglContextCurrent(JNIEnv* env, jclass cls) {
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_legend_game_android_GlNative_eglGetProcAddress(JNIEnv* env, jclass cls, jstring name) {
+  if(name == NULL) { return 0; }
   const char* n = env->GetStringUTFChars(name, NULL);
-  void* p = g_getProcAddress != NULL ? g_getProcAddress(n) : NULL;
-  if(p == NULL) { p = dlsym(g_gles_lib, n); }
+  if(n == NULL) { return 0; }
+  void* p = NULL;
+  if(!(g_angle_mode && g_display == EGL_NO_DISPLAY) && g_getProcAddress != NULL) {
+    p = g_getProcAddress(n);
+  }
+  if(p == NULL && g_gles_lib != NULL) { p = dlsym(g_gles_lib, n); }
   env->ReleaseStringUTFChars(name, n);
   return (jlong)(uintptr_t)p;
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_legend_game_android_GlNative_eglInitAngle(JNIEnv* env, jclass cls, jboolean debug) {
+  if(g_egl_lib == NULL) { return -1; }
   PFNEGLGETPLATFORMDISPLAY getPlatformDisplay = (PFNEGLGETPLATFORMDISPLAY)dlsym(g_egl_lib, "eglGetPlatformDisplay");
   if(getPlatformDisplay == NULL) { return -1; }
 
@@ -344,6 +386,13 @@ Java_legend_game_android_GlNative_eglInitAngle(JNIEnv* env, jclass cls, jboolean
   eglQueryString_p = (PFNEGLQUERYSTRING)dlsym(g_egl_lib, "eglQueryString");
   eglGetError_p = (PFNEGLGETERROR)dlsym(g_egl_lib, "eglGetError");
 
+  if(eglInitialize_p == NULL || eglChooseConfig_p == NULL || eglCreateContext_p == NULL
+    || eglCreateWindowSurface_p == NULL || eglCreatePbufferSurface_p == NULL
+    || eglMakeCurrent_p == NULL || eglSwapBuffers_p == NULL || eglDestroySurface_p == NULL
+    || eglDestroyContext_p == NULL || eglTerminate_p == NULL) {
+    return -1;
+  }
+
   // eglGetPlatformDisplay takes EGLAttrib (64-bit) pairs, not EGLint —
   // a 32-bit array reads as garbage platform attrs and segfaults ANGLE.
   const EGLAttrib platformAttribs[] = {
@@ -353,7 +402,11 @@ Java_legend_game_android_GlNative_eglInitAngle(JNIEnv* env, jclass cls, jboolean
   };
   g_display = getPlatformDisplay(EGL_PLATFORM_ANGLE_ANGLE, (void*)EGL_DEFAULT_DISPLAY, platformAttribs);
   if(g_display == EGL_NO_DISPLAY) { return -2; }
-  if(!eglInitialize_p(g_display, NULL, NULL)) { return eglGetError_p != NULL ? eglGetError_p() : -3; }
+  if(!eglInitialize_p(g_display, NULL, NULL)) {
+    const jint errCode = eglGetError_p != NULL ? eglGetError_p() : -3;
+    g_display = EGL_NO_DISPLAY;
+    return errCode;
+  }
 
   const EGLint cfg[] = {
     EGL_RENDERABLE_TYPE, 0x40 /* EGL_OPENGL_ES3_BIT_KHR */,
@@ -363,20 +416,41 @@ Java_legend_game_android_GlNative_eglInitAngle(JNIEnv* env, jclass cls, jboolean
     EGL_NONE,
   };
   EGLint num = 0;
-  if(!eglChooseConfig_p(g_display, cfg, &g_config, 1, &num) || num == 0) { return -4; }
+  if(!eglChooseConfig_p(g_display, cfg, &g_config, 1, &num) || num == 0) {
+    eglTerminate_p(g_display);
+    g_display = EGL_NO_DISPLAY;
+    return -4;
+  }
 
   const EGLint ctx[] = { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE };
   g_context = eglCreateContext_p(g_display, g_config, EGL_NO_CONTEXT, ctx);
-  if(g_context == EGL_NO_CONTEXT) { return eglGetError_p != NULL ? eglGetError_p() : -5; }
+  if(g_context == EGL_NO_CONTEXT) {
+    const jint errCode = eglGetError_p != NULL ? eglGetError_p() : -5;
+    eglTerminate_p(g_display);
+    g_display = EGL_NO_DISPLAY;
+    return errCode;
+  }
 
   const EGLint pb[] = { EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE };
   g_pbuffer = eglCreatePbufferSurface_p(g_display, g_config, pb);
-  if(g_pbuffer == EGL_NO_SURFACE) { return eglGetError_p != NULL ? eglGetError_p() : -6; }
+  if(g_pbuffer == EGL_NO_SURFACE) {
+    const jint errCode = eglGetError_p != NULL ? eglGetError_p() : -6;
+    eglDestroyContext_p(g_display, g_context);
+    g_context = EGL_NO_CONTEXT;
+    eglTerminate_p(g_display);
+    g_display = EGL_NO_DISPLAY;
+    return errCode;
+  }
   return 0;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_legend_game_android_GlNative_eglCreateWindowSurface(JNIEnv* env, jclass cls, jobject surface) {
+  if(surface == NULL || g_display == EGL_NO_DISPLAY || eglCreateWindowSurface_p == NULL) { return JNI_FALSE; }
+  if(g_surface != EGL_NO_SURFACE && eglDestroySurface_p != NULL) {
+    eglDestroySurface_p(g_display, g_surface);
+    g_surface = EGL_NO_SURFACE;
+  }
   ANativeWindow* win = ANativeWindow_fromSurface(env, surface);
   if(win == NULL) { return JNI_FALSE; }
   const EGLint attribs[] = { EGL_NONE };
@@ -387,7 +461,7 @@ Java_legend_game_android_GlNative_eglCreateWindowSurface(JNIEnv* env, jclass cls
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_eglDestroyWindowSurface(JNIEnv* env, jclass cls) {
-  if(g_surface != EGL_NO_SURFACE) {
+  if(g_display != EGL_NO_DISPLAY && g_surface != EGL_NO_SURFACE && eglDestroySurface_p != NULL) {
     eglDestroySurface_p(g_display, g_surface);
     g_surface = EGL_NO_SURFACE;
   }
@@ -395,462 +469,873 @@ Java_legend_game_android_GlNative_eglDestroyWindowSurface(JNIEnv* env, jclass cl
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_eglMakeCurrentPbuffer(JNIEnv* env, jclass cls) {
-  eglMakeCurrent_p(g_display, g_pbuffer, g_pbuffer, g_context);
+  if(g_display != EGL_NO_DISPLAY && eglMakeCurrent_p != NULL) {
+    eglMakeCurrent_p(g_display, g_pbuffer, g_pbuffer, g_context);
+  }
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_legend_game_android_GlNative_eglMakeCurrentWindow(JNIEnv* env, jclass cls) {
+  if(g_display == EGL_NO_DISPLAY || eglMakeCurrent_p == NULL) { return JNI_FALSE; }
   return eglMakeCurrent_p(g_display, g_surface, g_surface, g_context) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_legend_game_android_GlNative_eglSwapBuffers(JNIEnv* env, jclass cls) {
+  if(g_display == EGL_NO_DISPLAY || g_surface == EGL_NO_SURFACE || eglSwapBuffers_p == NULL) { return JNI_FALSE; }
   return eglSwapBuffers_p(g_display, g_surface) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_eglSwapInterval(JNIEnv* env, jclass cls, jint interval) {
-  eglSwapInterval_p(g_display, interval);
+  if(g_display != EGL_NO_DISPLAY && eglSwapInterval_p != NULL) {
+    eglSwapInterval_p(g_display, interval);
+  }
 }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_legend_game_android_GlNative_eglQueryString(JNIEnv* env, jclass cls, jint name) {
-  const char* s = eglQueryString_p != NULL ? eglQueryString_p(g_display, name) : NULL;
+  const char* s = (g_display != EGL_NO_DISPLAY && eglQueryString_p != NULL) ? eglQueryString_p(g_display, name) : NULL;
   return s != NULL ? env->NewStringUTF(s) : env->NewStringUTF("");
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_eglTerminate(JNIEnv* env, jclass cls) {
+  if(g_display == EGL_NO_DISPLAY) { return; }
   if(eglMakeCurrent_p == NULL || eglTerminate_p == NULL) { g_display = EGL_NO_DISPLAY; return; }
   eglMakeCurrent_p(g_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-  if(g_surface != EGL_NO_SURFACE) { eglDestroySurface_p(g_display, g_surface); g_surface = EGL_NO_SURFACE; }
-  if(g_pbuffer != EGL_NO_SURFACE) { eglDestroySurface_p(g_display, g_pbuffer); g_pbuffer = EGL_NO_SURFACE; }
-  if(g_context != EGL_NO_CONTEXT) { eglDestroyContext_p(g_display, g_context); g_context = EGL_NO_CONTEXT; }
+  if(g_surface != EGL_NO_SURFACE && eglDestroySurface_p != NULL) { eglDestroySurface_p(g_display, g_surface); g_surface = EGL_NO_SURFACE; }
+  if(g_pbuffer != EGL_NO_SURFACE && eglDestroySurface_p != NULL) { eglDestroySurface_p(g_display, g_pbuffer); g_pbuffer = EGL_NO_SURFACE; }
+  if(g_context != EGL_NO_CONTEXT && eglDestroyContext_p != NULL) { eglDestroyContext_p(g_display, g_context); g_context = EGL_NO_CONTEXT; }
   eglTerminate_p(g_display);
   g_display = EGL_NO_DISPLAY;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glActiveTexture(JNIEnv* env, jclass cls, jint texture) {
+  if(g_fn.glActiveTexture == NULL) { return; }
   g_fn.glActiveTexture(texture);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glAttachShader(JNIEnv* env, jclass cls, jint program, jint shader) {
+  if(g_fn.glAttachShader == NULL) { return; }
   g_fn.glAttachShader(program, shader);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBindBuffer(JNIEnv* env, jclass cls, jint target, jint buffer) {
+  if(g_fn.glBindBuffer == NULL) { return; }
   g_fn.glBindBuffer(target, buffer);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBindFramebuffer(JNIEnv* env, jclass cls, jint target, jint fb) {
+  if(g_fn.glBindFramebuffer == NULL) { return; }
   g_fn.glBindFramebuffer(target, fb);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBindTexture(JNIEnv* env, jclass cls, jint target, jint tex) {
+  if(g_fn.glBindTexture == NULL) { return; }
   g_fn.glBindTexture(target, tex);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBindBufferBase(JNIEnv* env, jclass cls, jint t, jint idx, jint b) {
+  if(g_fn.glBindBufferBase == NULL) { return; }
   g_fn.glBindBufferBase(t, idx, b);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBindVertexArray(JNIEnv* env, jclass cls, jint a) {
+  if(g_fn.glBindVertexArray == NULL) { return; }
   g_fn.glBindVertexArray(a);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBlendEquation(JNIEnv* env, jclass cls, jint m) {
+  if(g_fn.glBlendEquation == NULL) { return; }
   g_fn.glBlendEquation(m);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBlendFunc(JNIEnv* env, jclass cls, jint s, jint d) {
+  if(g_fn.glBlendFunc == NULL) { return; }
   g_fn.glBlendFunc(s, d);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBufferData(JNIEnv* env, jclass cls, jint t, jint sz, jobject d, jint dOff, jint u) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glBufferData == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glBufferData(t, sz, d_p, u);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBufferDataF(JNIEnv* env, jclass cls, jint t, jint sz, jfloatArray d, jint dOff, jint u) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jfloat* d_c = (jfloat*)env->GetPrimitiveArrayCritical(d, NULL);
-  jfloat* d_e = d_c + dOff;
+  if(g_fn.glBufferData == NULL) { return; }
+  jfloat d_stack[64];
+  jfloat* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jfloat*)malloc((size_t)d_len * sizeof(jfloat));
+      if(d_e == NULL) { return; }
+      env->GetFloatArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
   g_fn.glBufferData(t, sz, d_e, u);
-  env->ReleasePrimitiveArrayCritical(d, d_c, JNI_ABORT);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBufferDataI(JNIEnv* env, jclass cls, jint t, jint sz, jintArray d, jint dOff, jint u) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glBufferData == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+      env->GetIntArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
   g_fn.glBufferData(t, sz, d_e, u);
-  env->ReleasePrimitiveArrayCritical(d, d_c, JNI_ABORT);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBufferDataS(JNIEnv* env, jclass cls, jint t, jint sz, jshortArray d, jint dOff, jint u) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jshort* d_c = (jshort*)env->GetPrimitiveArrayCritical(d, NULL);
-  jshort* d_e = d_c + dOff;
+  if(g_fn.glBufferData == NULL) { return; }
+  jshort d_stack[64];
+  jshort* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jshort*)malloc((size_t)d_len * sizeof(jshort));
+      if(d_e == NULL) { return; }
+      env->GetShortArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
   g_fn.glBufferData(t, sz, d_e, u);
-  env->ReleasePrimitiveArrayCritical(d, d_c, JNI_ABORT);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBufferDataB(JNIEnv* env, jclass cls, jint t, jint sz, jbyteArray d, jint dOff, jint u) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jbyte* d_c = (jbyte*)env->GetPrimitiveArrayCritical(d, NULL);
-  jbyte* d_e = d_c + dOff;
+  if(g_fn.glBufferData == NULL) { return; }
+  jbyte d_stack[64];
+  jbyte* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jbyte*)malloc((size_t)d_len * sizeof(jbyte));
+      if(d_e == NULL) { return; }
+      env->GetByteArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
   g_fn.glBufferData(t, sz, d_e, u);
-  env->ReleasePrimitiveArrayCritical(d, d_c, JNI_ABORT);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBufferSubData(JNIEnv* env, jclass cls, jint t, jint o, jint sz, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glBufferSubData == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glBufferSubData(t, o, sz, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBufferSubDataF(JNIEnv* env, jclass cls, jint t, jint o, jint sz, jfloatArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jfloat* d_c = (jfloat*)env->GetPrimitiveArrayCritical(d, NULL);
-  jfloat* d_e = d_c + dOff;
+  if(g_fn.glBufferSubData == NULL) { return; }
+  jfloat d_stack[64];
+  jfloat* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jfloat*)malloc((size_t)d_len * sizeof(jfloat));
+      if(d_e == NULL) { return; }
+      env->GetFloatArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
   g_fn.glBufferSubData(t, o, sz, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, JNI_ABORT);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBufferSubDataI(JNIEnv* env, jclass cls, jint t, jint o, jint sz, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glBufferSubData == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+      env->GetIntArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
   g_fn.glBufferSubData(t, o, sz, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, JNI_ABORT);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_legend_game_android_GlNative_glCheckFramebufferStatus(JNIEnv* env, jclass cls, jint t) {
+  if(g_fn.glCheckFramebufferStatus == NULL) { return 0; }
   const jint r = (jint)g_fn.glCheckFramebufferStatus(t);
   return r;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glClear(JNIEnv* env, jclass cls, jint m) {
+  if(g_fn.glClear == NULL) { return; }
   g_fn.glClear(m);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glClearColor(JNIEnv* env, jclass cls, jfloat r, jfloat g, jfloat b2, jfloat a) {
+  if(g_fn.glClearColor == NULL) { return; }
   g_fn.glClearColor(r, g, b2, a);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glCompileShader(JNIEnv* env, jclass cls, jint s) {
+  if(g_fn.glCompileShader == NULL) { return; }
   g_fn.glCompileShader(s);
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_legend_game_android_GlNative_glCreateProgram(JNIEnv* env, jclass cls) {
+  if(g_fn.glCreateProgram == NULL) { return 0; }
   const jint r = (jint)g_fn.glCreateProgram();
   return r;
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_legend_game_android_GlNative_glCreateShader(JNIEnv* env, jclass cls, jint t) {
+  if(g_fn.glCreateShader == NULL) { return 0; }
   const jint r = (jint)g_fn.glCreateShader(t);
   return r;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDeleteBuffers(JNIEnv* env, jclass cls, jint n, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glDeleteBuffers == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glDeleteBuffers(n, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDeleteBuffersA(JNIEnv* env, jclass cls, jint n, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glDeleteBuffers == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+      env->GetIntArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
   g_fn.glDeleteBuffers(n, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, JNI_ABORT);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDeleteFramebuffersA(JNIEnv* env, jclass cls, jint n, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glDeleteFramebuffers == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+      env->GetIntArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
   g_fn.glDeleteFramebuffers(n, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, JNI_ABORT);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDeleteProgram(JNIEnv* env, jclass cls, jint p) {
+  if(g_fn.glDeleteProgram == NULL) { return; }
   g_fn.glDeleteProgram(p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDeleteShader(JNIEnv* env, jclass cls, jint s) {
+  if(g_fn.glDeleteShader == NULL) { return; }
   g_fn.glDeleteShader(s);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDeleteTextures(JNIEnv* env, jclass cls, jint n, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glDeleteTextures == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glDeleteTextures(n, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDeleteTexturesA(JNIEnv* env, jclass cls, jint n, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glDeleteTextures == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+      env->GetIntArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
   g_fn.glDeleteTextures(n, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, JNI_ABORT);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDeleteVertexArraysA(JNIEnv* env, jclass cls, jint n, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glDeleteVertexArrays == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+      env->GetIntArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
   g_fn.glDeleteVertexArrays(n, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, JNI_ABORT);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDeleteRenderbuffersA(JNIEnv* env, jclass cls, jint n, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glDeleteRenderbuffers == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+      env->GetIntArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
   g_fn.glDeleteRenderbuffers(n, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, JNI_ABORT);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDepthFunc(JNIEnv* env, jclass cls, jint f) {
+  if(g_fn.glDepthFunc == NULL) { return; }
   g_fn.glDepthFunc(f);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDepthMask(JNIEnv* env, jclass cls, jboolean f) {
+  if(g_fn.glDepthMask == NULL) { return; }
   g_fn.glDepthMask(f);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDisable(JNIEnv* env, jclass cls, jint c) {
+  if(g_fn.glDisable == NULL) { return; }
   g_fn.glDisable(c);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDrawArrays(JNIEnv* env, jclass cls, jint m, jint f, jint c) {
+  if(g_fn.glDrawArrays == NULL) { return; }
   g_fn.glDrawArrays(m, f, c);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDrawElements(JNIEnv* env, jclass cls, jint m, jint c, jint t, jlong p) {
+  if(g_fn.glDrawElements == NULL) { return; }
   g_fn.glDrawElements(m, c, t, (const GLvoid*)(uintptr_t)p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDrawElementsB(JNIEnv* env, jclass cls, jint m, jint c, jint t, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glDrawElements == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glDrawElements(m, c, t, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDrawRangeElements(JNIEnv* env, jclass cls, jint m, jint s, jint e, jint c, jint t, jlong p) {
+  if(g_fn.glDrawRangeElements == NULL) { return; }
   g_fn.glDrawRangeElements(m, s, e, c, t, (const GLvoid*)(uintptr_t)p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDrawRangeElementsB(JNIEnv* env, jclass cls, jint m, jint s, jint e, jint c, jint t, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glDrawRangeElements == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glDrawRangeElements(m, s, e, c, t, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glEnable(JNIEnv* env, jclass cls, jint c) {
+  if(g_fn.glEnable == NULL) { return; }
   g_fn.glEnable(c);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glEnableVertexAttribArray(JNIEnv* env, jclass cls, jint i) {
+  if(g_fn.glEnableVertexAttribArray == NULL) { return; }
   g_fn.glEnableVertexAttribArray(i);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDisableVertexAttribArray(JNIEnv* env, jclass cls, jint i) {
+  if(g_fn.glDisableVertexAttribArray == NULL) { return; }
   g_fn.glDisableVertexAttribArray(i);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glCopyTexSubImage2D(JNIEnv* env, jclass cls, jint t, jint l, jint xo, jint yo, jint x, jint y, jint w, jint h) {
+  if(g_fn.glCopyTexSubImage2D == NULL) { return; }
   g_fn.glCopyTexSubImage2D(t, l, xo, yo, x, y, w, h);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glFramebufferTexture2D(JNIEnv* env, jclass cls, jint t, jint a, jint tt, jint tx, jint l) {
+  if(g_fn.glFramebufferTexture2D == NULL) { return; }
   g_fn.glFramebufferTexture2D(t, a, tt, tx, l);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glFramebufferRenderbuffer(JNIEnv* env, jclass cls, jint t, jint a, jint rt, jint rb) {
+  if(g_fn.glFramebufferRenderbuffer == NULL) { return; }
   g_fn.glFramebufferRenderbuffer(t, a, rt, rb);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glFramebufferTexture(JNIEnv* env, jclass cls, jint t, jint a, jint tx, jint l) {
+  if(g_fn.glFramebufferTexture == NULL) { return; }
   g_fn.glFramebufferTexture(t, a, tx, l);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGenBuffers(JNIEnv* env, jclass cls, jint n, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glGenBuffers == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glGenBuffers(n, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGenBuffersA(JNIEnv* env, jclass cls, jint n, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glGenBuffers == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+    }
+  }
   g_fn.glGenBuffers(n, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, 0);
+  if(d_e != NULL) {
+    if(!env->ExceptionCheck()) { env->SetIntArrayRegion(d, dOff, d_len, d_e); }
+    if(d_e != d_stack) { free(d_e); }
+  }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGenFramebuffers(JNIEnv* env, jclass cls, jint n, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glGenFramebuffers == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glGenFramebuffers(n, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGenFramebuffersA(JNIEnv* env, jclass cls, jint n, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glGenFramebuffers == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+    }
+  }
   g_fn.glGenFramebuffers(n, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, 0);
+  if(d_e != NULL) {
+    if(!env->ExceptionCheck()) { env->SetIntArrayRegion(d, dOff, d_len, d_e); }
+    if(d_e != d_stack) { free(d_e); }
+  }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGenTextures(JNIEnv* env, jclass cls, jint n, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glGenTextures == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glGenTextures(n, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGenTexturesA(JNIEnv* env, jclass cls, jint n, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glGenTextures == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+    }
+  }
   g_fn.glGenTextures(n, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, 0);
+  if(d_e != NULL) {
+    if(!env->ExceptionCheck()) { env->SetIntArrayRegion(d, dOff, d_len, d_e); }
+    if(d_e != d_stack) { free(d_e); }
+  }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGenVertexArrays(JNIEnv* env, jclass cls, jint n, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glGenVertexArrays == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glGenVertexArrays(n, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGenVertexArraysA(JNIEnv* env, jclass cls, jint n, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glGenVertexArrays == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+    }
+  }
   g_fn.glGenVertexArrays(n, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, 0);
+  if(d_e != NULL) {
+    if(!env->ExceptionCheck()) { env->SetIntArrayRegion(d, dOff, d_len, d_e); }
+    if(d_e != d_stack) { free(d_e); }
+  }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGenRenderbuffersA(JNIEnv* env, jclass cls, jint n, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glGenRenderbuffers == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+    }
+  }
   g_fn.glGenRenderbuffers(n, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, 0);
+  if(d_e != NULL) {
+    if(!env->ExceptionCheck()) { env->SetIntArrayRegion(d, dOff, d_len, d_e); }
+    if(d_e != d_stack) { free(d_e); }
+  }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBindRenderbuffer(JNIEnv* env, jclass cls, jint t, jint rb) {
+  if(g_fn.glBindRenderbuffer == NULL) { return; }
   g_fn.glBindRenderbuffer(t, rb);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glRenderbufferStorage(JNIEnv* env, jclass cls, jint t, jint if_, jint w, jint h) {
+  if(g_fn.glRenderbufferStorage == NULL) { return; }
   g_fn.glRenderbufferStorage(t, if_, w, h);
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_legend_game_android_GlNative_glGetError(JNIEnv* env, jclass cls) {
+  if(g_fn.glGetError == NULL) { return 0; }
   const jint r = (jint)g_fn.glGetError();
   return r;
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGetIntegerv(JNIEnv* env, jclass cls, jint p, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glGetIntegerv == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glGetIntegerv(p, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGetIntegervA(JNIEnv* env, jclass cls, jint p, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glGetIntegerv == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+    }
+  }
   g_fn.glGetIntegerv(p, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, 0);
+  if(d_e != NULL) {
+    if(!env->ExceptionCheck()) { env->SetIntArrayRegion(d, dOff, d_len, d_e); }
+    if(d_e != d_stack) { free(d_e); }
+  }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGetProgramivA(JNIEnv* env, jclass cls, jint p, jint pn, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glGetProgramiv == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+    }
+  }
   g_fn.glGetProgramiv(p, pn, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, 0);
+  if(d_e != NULL) {
+    if(!env->ExceptionCheck()) { env->SetIntArrayRegion(d, dOff, d_len, d_e); }
+    if(d_e != d_stack) { free(d_e); }
+  }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGetShaderivA(JNIEnv* env, jclass cls, jint s, jint pn, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glGetShaderiv == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+    }
+  }
   g_fn.glGetShaderiv(s, pn, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, 0);
+  if(d_e != NULL) {
+    if(!env->ExceptionCheck()) { env->SetIntArrayRegion(d, dOff, d_len, d_e); }
+    if(d_e != d_stack) { free(d_e); }
+  }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGetFramebufferAttachmentParameterivA(JNIEnv* env, jclass cls, jint t, jint a, jint pn, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glGetFramebufferAttachmentParameteriv == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+    }
+  }
   g_fn.glGetFramebufferAttachmentParameteriv(t, a, pn, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, 0);
+  if(d_e != NULL) {
+    if(!env->ExceptionCheck()) { env->SetIntArrayRegion(d, dOff, d_len, d_e); }
+    if(d_e != d_stack) { free(d_e); }
+  }
 }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_legend_game_android_GlNative_glGetProgramInfoLog(JNIEnv* env, jclass cls, jint p) {
+  if(g_fn.glGetProgramInfoLog == NULL) { return env->NewStringUTF(""); }
+  if(g_fn.glGetProgramiv == NULL) { return env->NewStringUTF(""); }
   GLint len = 0;
   g_fn.glGetProgramiv(p, GL_INFO_LOG_LENGTH, &len);
   if(len <= 0) { return env->NewStringUTF(""); }
   char* log = (char*)malloc((size_t)len + 1);
+  if(log == NULL) { return env->NewStringUTF(""); }
   g_fn.glGetProgramInfoLog(p, len, NULL, log);
   log[len] = 0;
   jstring out = env->NewStringUTF(log);
@@ -860,10 +1345,13 @@ Java_legend_game_android_GlNative_glGetProgramInfoLog(JNIEnv* env, jclass cls, j
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_legend_game_android_GlNative_glGetShaderInfoLog(JNIEnv* env, jclass cls, jint s) {
+  if(g_fn.glGetShaderInfoLog == NULL) { return env->NewStringUTF(""); }
+  if(g_fn.glGetShaderiv == NULL) { return env->NewStringUTF(""); }
   GLint len = 0;
   g_fn.glGetShaderiv(s, GL_INFO_LOG_LENGTH, &len);
   if(len <= 0) { return env->NewStringUTF(""); }
   char* log = (char*)malloc((size_t)len + 1);
+  if(log == NULL) { return env->NewStringUTF(""); }
   g_fn.glGetShaderInfoLog(s, len, NULL, log);
   log[len] = 0;
   jstring out = env->NewStringUTF(log);
@@ -873,13 +1361,17 @@ Java_legend_game_android_GlNative_glGetShaderInfoLog(JNIEnv* env, jclass cls, ji
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_legend_game_android_GlNative_glGetString(JNIEnv* env, jclass cls, jint n) {
+  if(g_fn.glGetString == NULL) { return env->NewStringUTF(""); }
   const GLchar* s = g_fn.glGetString(n);
   return s != NULL ? env->NewStringUTF((const char*)s) : env->NewStringUTF("");
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_legend_game_android_GlNative_glGetUniformLocation(JNIEnv* env, jclass cls, jint p, jstring n) {
+  if(g_fn.glGetUniformLocation == NULL) { return 0; }
+  if(n == NULL) { return 0; }
   const char* n_str = env->GetStringUTFChars(n, NULL);
+  if(n_str == NULL) { return 0; }
   const jsize n_len = env->GetStringUTFLength(n);
   const jint r = (jint)g_fn.glGetUniformLocation(p, n_str);
   env->ReleaseStringUTFChars(n, n_str);
@@ -888,33 +1380,50 @@ Java_legend_game_android_GlNative_glGetUniformLocation(JNIEnv* env, jclass cls, 
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glLineWidth(JNIEnv* env, jclass cls, jfloat w) {
+  if(g_fn.glLineWidth == NULL) { return; }
   g_fn.glLineWidth(w);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glLinkProgram(JNIEnv* env, jclass cls, jint p) {
+  if(g_fn.glLinkProgram == NULL) { return; }
   g_fn.glLinkProgram(p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glPixelStorei(JNIEnv* env, jclass cls, jint p, jint v) {
+  if(g_fn.glPixelStorei == NULL) { return; }
   g_fn.glPixelStorei(p, v);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glReadPixels(JNIEnv* env, jclass cls, jint x, jint y, jint w, jint h, jint f, jint t, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glReadPixels == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glReadPixels(x, y, w, h, f, t, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glScissor(JNIEnv* env, jclass cls, jint x, jint y, jint w, jint h) {
+  if(g_fn.glScissor == NULL) { return; }
   g_fn.glScissor(x, y, w, h);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glShaderSource(JNIEnv* env, jclass cls, jint sh, jstring src) {
+  if(g_fn.glShaderSource == NULL) { return; }
+  if(src == NULL) { return; }
   const char* src_str = env->GetStringUTFChars(src, NULL);
+  if(src_str == NULL) { return; }
   const jsize src_len = env->GetStringUTFLength(src);
   g_fn.glShaderSource(sh, 1, &src_str, NULL);
   env->ReleaseStringUTFChars(src, src_str);
@@ -922,160 +1431,541 @@ Java_legend_game_android_GlNative_glShaderSource(JNIEnv* env, jclass cls, jint s
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glTexImage2D(JNIEnv* env, jclass cls, jint t, jint l, jint if_, jint w, jint h, jint b2, jint f, jint ty, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glTexImage2D == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glTexImage2D(t, l, if_, w, h, b2, f, ty, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glTexSubImage2D(JNIEnv* env, jclass cls, jint t, jint l, jint xo, jint yo, jint w, jint h, jint f, jint ty, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glTexSubImage2D == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glTexSubImage2D(t, l, xo, yo, w, h, f, ty, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glTexSubImage2DI(JNIEnv* env, jclass cls, jint t, jint l, jint xo, jint yo, jint w, jint h, jint f, jint ty, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glTexSubImage2D == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+      env->GetIntArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
   g_fn.glTexSubImage2D(t, l, xo, yo, w, h, f, ty, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, JNI_ABORT);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glTexParameteri(JNIEnv* env, jclass cls, jint t, jint p, jint v) {
+  if(g_fn.glTexParameteri == NULL) { return; }
   g_fn.glTexParameteri(t, p, v);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glTexParameterf(JNIEnv* env, jclass cls, jint t, jint p, jfloat v) {
+  if(g_fn.glTexParameterf == NULL) { return; }
   g_fn.glTexParameterf(t, p, v);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGetFloatv(JNIEnv* env, jclass cls, jint p, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glGetFloatv == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glGetFloatv(p, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_legend_game_android_GlNative_glGetFloatvA(JNIEnv* env, jclass cls, jint p, jfloatArray d, jint dOff) {
+  if(g_fn.glGetFloatv == NULL) { return; }
+  jfloat d_stack[64];
+  jfloat* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jfloat*)malloc((size_t)d_len * sizeof(jfloat));
+      if(d_e == NULL) { return; }
+    }
+  }
+  g_fn.glGetFloatv(p, d_e);
+  if(d_e != NULL) {
+    if(!env->ExceptionCheck()) { env->SetFloatArrayRegion(d, dOff, d_len, d_e); }
+    if(d_e != d_stack) { free(d_e); }
+  }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_legend_game_android_GlNative_glGetUniformfvA(JNIEnv* env, jclass cls, jint p, jint l, jfloatArray d, jint dOff) {
+  if(g_fn.glGetUniformfv == NULL) { return; }
+  jfloat d_stack[64];
+  jfloat* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jfloat*)malloc((size_t)d_len * sizeof(jfloat));
+      if(d_e == NULL) { return; }
+    }
+  }
+  g_fn.glGetUniformfv(p, l, d_e);
+  if(d_e != NULL) {
+    if(!env->ExceptionCheck()) { env->SetFloatArrayRegion(d, dOff, d_len, d_e); }
+    if(d_e != d_stack) { free(d_e); }
+  }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_legend_game_android_GlNative_glGetUniformivA(JNIEnv* env, jclass cls, jint p, jint l, jintArray d, jint dOff) {
+  if(g_fn.glGetUniformiv == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+    }
+  }
+  g_fn.glGetUniformiv(p, l, d_e);
+  if(d_e != NULL) {
+    if(!env->ExceptionCheck()) { env->SetIntArrayRegion(d, dOff, d_len, d_e); }
+    if(d_e != d_stack) { free(d_e); }
+  }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_legend_game_android_GlNative_glGetActiveUniformBlockivA(JNIEnv* env, jclass cls, jint p, jint idx, jint pn, jintArray d, jint dOff) {
+  if(g_fn.glGetActiveUniformBlockiv == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+    }
+  }
+  g_fn.glGetActiveUniformBlockiv(p, idx, pn, d_e);
+  if(d_e != NULL) {
+    if(!env->ExceptionCheck()) { env->SetIntArrayRegion(d, dOff, d_len, d_e); }
+    if(d_e != d_stack) { free(d_e); }
+  }
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_legend_game_android_GlNative_glGetActiveUniformBlockName(JNIEnv* env, jclass cls, jint p, jint idx) {
+  if(g_fn.glGetActiveUniformBlockName == NULL) { return env->NewStringUTF(""); }
+  if(g_fn.glGetActiveUniformBlockiv == NULL) { return env->NewStringUTF(""); }
+  GLint len = 0;
+  g_fn.glGetActiveUniformBlockiv(p, idx, GL_UNIFORM_BLOCK_NAME_LENGTH, &len);
+  if(len <= 0) { return env->NewStringUTF(""); }
+  char* buf = (char*)malloc((size_t)len + 1);
+  if(buf == NULL) { return env->NewStringUTF(""); }
+  GLint actual = 0;
+  g_fn.glGetActiveUniformBlockName(p, idx, len, &actual, buf);
+  buf[actual >= 0 && actual <= len ? actual : len] = 0;
+  jstring out = env->NewStringUTF(buf);
+  free(buf);
+  return out;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_legend_game_android_GlNative_glIsEnabled(JNIEnv* env, jclass cls, jint c) {
+  if(g_fn.glIsEnabled == NULL) { return 0; }
+  const jint r = (jint)g_fn.glIsEnabled(c);
+  return r;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_legend_game_android_GlNative_glFrontFace(JNIEnv* env, jclass cls, jint m) {
+  if(g_fn.glFrontFace == NULL) { return; }
+  g_fn.glFrontFace(m);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_legend_game_android_GlNative_glClearBufferfvA(JNIEnv* env, jclass cls, jint b2, jint db, jfloatArray v, jint vOff) {
+  if(g_fn.glClearBufferfv == NULL) { return; }
+  jfloat v_stack[64];
+  jfloat* v_e = NULL;
+  jsize v_len = 0;
+  if(v == NULL) { return; }
+  {
+    const jsize v_total = env->GetArrayLength(v);
+    if(vOff < 0 || vOff > v_total) { return; }
+    v_len = v_total - vOff;
+    if(v_len > 0) {
+      v_e = v_len <= 64 ? v_stack : (jfloat*)malloc((size_t)v_len * sizeof(jfloat));
+      if(v_e == NULL) { return; }
+      env->GetFloatArrayRegion(v, vOff, v_len, v_e);
+    }
+  }
+  g_fn.glClearBufferfv(b2, db, v_e);
+  if(v_e != NULL && v_e != v_stack) { free(v_e); }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_legend_game_android_GlNative_glBlendEquationSeparate(JNIEnv* env, jclass cls, jint mr, jint ma) {
+  if(g_fn.glBlendEquationSeparate == NULL) { return; }
+  g_fn.glBlendEquationSeparate(mr, ma);
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGenerateMipmap(JNIEnv* env, jclass cls, jint t) {
+  if(g_fn.glGenerateMipmap == NULL) { return; }
   g_fn.glGenerateMipmap(t);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glCompressedTexImage2D(JNIEnv* env, jclass cls, jint t, jint l, jint if_, jint w, jint h, jint b2, jint sz, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glCompressedTexImage2D == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glCompressedTexImage2D(t, l, if_, w, h, b2, sz, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glTexStorage2D(JNIEnv* env, jclass cls, jint t, jint l, jint if_, jint w, jint h) {
+  if(g_fn.glTexStorage2D == NULL) { return; }
   g_fn.glTexStorage2D(t, l, if_, w, h);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glTexStorage2DMultisample(JNIEnv* env, jclass cls, jint t, jint s, jint if_, jint w, jint h, jboolean fx) {
+  if(g_fn.glTexStorage2DMultisample == NULL) { return; }
   g_fn.glTexStorage2DMultisample(t, s, if_, w, h, fx);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glUniform1f(JNIEnv* env, jclass cls, jint l, jfloat v) {
+  if(g_fn.glUniform1f == NULL) { return; }
   g_fn.glUniform1f(l, v);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glUniform1i(JNIEnv* env, jclass cls, jint l, jint v) {
+  if(g_fn.glUniform1i == NULL) { return; }
   g_fn.glUniform1i(l, v);
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_legend_game_android_GlNative_glUniform1ivA(JNIEnv* env, jclass cls, jint l, jint c, jintArray d, jint dOff) {
+  if(g_fn.glUniform1iv == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+      env->GetIntArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
+  g_fn.glUniform1iv(l, c, d_e);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_legend_game_android_GlNative_glUniform2i(JNIEnv* env, jclass cls, jint l, jint v0, jint v1) {
+  if(g_fn.glUniform2i == NULL) { return; }
+  g_fn.glUniform2i(l, v0, v1);
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glUniform2f(JNIEnv* env, jclass cls, jint l, jfloat v0, jfloat v1) {
+  if(g_fn.glUniform2f == NULL) { return; }
   g_fn.glUniform2f(l, v0, v1);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glUniform2fv(JNIEnv* env, jclass cls, jint l, jint c, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glUniform2fv == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glUniform2fv(l, c, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glUniform3f(JNIEnv* env, jclass cls, jint l, jfloat v0, jfloat v1, jfloat v2) {
+  if(g_fn.glUniform3f == NULL) { return; }
   g_fn.glUniform3f(l, v0, v1, v2);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glUniform3fv(JNIEnv* env, jclass cls, jint l, jint c, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glUniform3fv == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glUniform3fv(l, c, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_legend_game_android_GlNative_glUniform3fvA(JNIEnv* env, jclass cls, jint l, jint c, jfloatArray d, jint dOff) {
+  if(g_fn.glUniform3fv == NULL) { return; }
+  jfloat d_stack[64];
+  jfloat* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jfloat*)malloc((size_t)d_len * sizeof(jfloat));
+      if(d_e == NULL) { return; }
+      env->GetFloatArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
+  g_fn.glUniform3fv(l, c, d_e);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glUniform4f(JNIEnv* env, jclass cls, jint l, jfloat v0, jfloat v1, jfloat v2, jfloat v3) {
+  if(g_fn.glUniform4f == NULL) { return; }
   g_fn.glUniform4f(l, v0, v1, v2, v3);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glUniform4fv(JNIEnv* env, jclass cls, jint l, jint c, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glUniform4fv == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glUniform4fv(l, c, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_legend_game_android_GlNative_glUniform4ivA(JNIEnv* env, jclass cls, jint l, jint c, jintArray d, jint dOff) {
+  if(g_fn.glUniform4iv == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+      env->GetIntArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
+  g_fn.glUniform4iv(l, c, d_e);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glUniformMatrix4fv(JNIEnv* env, jclass cls, jint l, jint c, jboolean t, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glUniformMatrix4fv == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glUniformMatrix4fv(l, c, t, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_legend_game_android_GlNative_glUniformMatrix4fvA(JNIEnv* env, jclass cls, jint l, jint c, jboolean t, jfloatArray d, jint dOff) {
+  if(g_fn.glUniformMatrix4fv == NULL) { return; }
+  jfloat d_stack[64];
+  jfloat* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jfloat*)malloc((size_t)d_len * sizeof(jfloat));
+      if(d_e == NULL) { return; }
+      env->GetFloatArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
+  g_fn.glUniformMatrix4fv(l, c, t, d_e);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
+}
+
+extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glUseProgram(JNIEnv* env, jclass cls, jint p) {
+  if(g_fn.glUseProgram == NULL) { return; }
   g_fn.glUseProgram(p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glVertexAttribPointer(JNIEnv* env, jclass cls, jint idx, jint sz, jint t, jboolean n, jint st, jlong p) {
+  if(g_fn.glVertexAttribPointer == NULL) { return; }
   g_fn.glVertexAttribPointer(idx, sz, t, n, st, (const GLvoid*)(uintptr_t)p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glVertexAttribPointerB(JNIEnv* env, jclass cls, jint idx, jint sz, jint t, jboolean n, jint st, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glVertexAttribPointer == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glVertexAttribPointer(idx, sz, t, n, st, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glViewport(JNIEnv* env, jclass cls, jint x, jint y, jint w, jint h) {
+  if(g_fn.glViewport == NULL) { return; }
   g_fn.glViewport(x, y, w, h);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDrawBuffersA(JNIEnv* env, jclass cls, jint n, jintArray d, jint dOff) {
-  const jsize d_len = env->GetArrayLength(d) - dOff;
-  jint* d_c = (jint*)env->GetPrimitiveArrayCritical(d, NULL);
-  jint* d_e = d_c + dOff;
+  if(g_fn.glDrawBuffers == NULL) { return; }
+  jint d_stack[64];
+  jint* d_e = NULL;
+  jsize d_len = 0;
+  if(d == NULL) { return; }
+  {
+    const jsize d_total = env->GetArrayLength(d);
+    if(dOff < 0 || dOff > d_total) { return; }
+    d_len = d_total - dOff;
+    if(d_len > 0) {
+      d_e = d_len <= 64 ? d_stack : (jint*)malloc((size_t)d_len * sizeof(jint));
+      if(d_e == NULL) { return; }
+      env->GetIntArrayRegion(d, dOff, d_len, d_e);
+    }
+  }
   g_fn.glDrawBuffers(n, d_e);
-  env->ReleasePrimitiveArrayCritical(d, d_c, JNI_ABORT);
+  if(d_e != NULL && d_e != d_stack) { free(d_e); }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDrawBuffers(JNIEnv* env, jclass cls, jint n, jobject d, jint dOff) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glDrawBuffers == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glDrawBuffers(n, d_p);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glBlitFramebuffer(JNIEnv* env, jclass cls, jint a, jint b2, jint c, jint d, jint e, jint f, jint g, jint h, jint m, jint fl) {
+  if(g_fn.glBlitFramebuffer == NULL) { return; }
   g_fn.glBlitFramebuffer(a, b2, c, d, e, f, g, h, m, fl);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glReadBuffer(JNIEnv* env, jclass cls, jint s) {
+  if(g_fn.glReadBuffer == NULL) { return; }
   g_fn.glReadBuffer(s);
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_legend_game_android_GlNative_glGetUniformBlockIndex(JNIEnv* env, jclass cls, jint p, jstring n) {
+  if(g_fn.glGetUniformBlockIndex == NULL) { return 0; }
+  if(n == NULL) { return 0; }
   const char* n_str = env->GetStringUTFChars(n, NULL);
+  if(n_str == NULL) { return 0; }
   const jsize n_len = env->GetStringUTFLength(n);
   const jint r = (jint)g_fn.glGetUniformBlockIndex(p, n_str);
   env->ReleaseStringUTFChars(n, n_str);
@@ -1084,46 +1974,108 @@ Java_legend_game_android_GlNative_glGetUniformBlockIndex(JNIEnv* env, jclass cls
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glUniformBlockBinding(JNIEnv* env, jclass cls, jint p, jint idx, jint b) {
+  if(g_fn.glUniformBlockBinding == NULL) { return; }
   g_fn.glUniformBlockBinding(p, idx, b);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glProgramParameteri(JNIEnv* env, jclass cls, jint p, jint pn, jint v) {
+  if(g_fn.glProgramParameteri == NULL) { return; }
   g_fn.glProgramParameteri(p, pn, v);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glProgramBinary(JNIEnv* env, jclass cls, jint p, jint bf, jobject d, jint dOff, jint len) {
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
+  if(g_fn.glProgramBinary == NULL) { return; }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glProgramBinary(p, bf, d_p, len);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glGetProgramBinary(JNIEnv* env, jclass cls, jint p, jint sz, jintArray len, jint lenOff, jintArray fmt, jint fmtOff, jobject d, jint dOff) {
-  const jsize len_len = env->GetArrayLength(len) - lenOff;
-  const jsize fmt_len = env->GetArrayLength(fmt) - fmtOff;
-  void* d_p = d != NULL ? (void*)((char*)env->GetDirectBufferAddress(d) + dOff) : NULL;
-  jint* len_c = (jint*)env->GetPrimitiveArrayCritical(len, NULL);
-  jint* len_e = len_c + lenOff;
-  jint* fmt_c = (jint*)env->GetPrimitiveArrayCritical(fmt, NULL);
-  jint* fmt_e = fmt_c + fmtOff;
+  if(g_fn.glGetProgramBinary == NULL) { return; }
+  jint len_stack[64];
+  jint* len_e = NULL;
+  jsize len_len = 0;
+  if(len == NULL) { return; }
+  {
+    const jsize len_total = env->GetArrayLength(len);
+    if(lenOff < 0 || lenOff > len_total) { return; }
+    len_len = len_total - lenOff;
+    if(len_len > 0) {
+      len_e = len_len <= 64 ? len_stack : (jint*)malloc((size_t)len_len * sizeof(jint));
+      if(len_e == NULL) { return; }
+    }
+  }
+  jint fmt_stack[64];
+  jint* fmt_e = NULL;
+  jsize fmt_len = 0;
+  if(fmt == NULL) { return; }
+  {
+    const jsize fmt_total = env->GetArrayLength(fmt);
+    if(fmtOff < 0 || fmtOff > fmt_total) { return; }
+    fmt_len = fmt_total - fmtOff;
+    if(fmt_len > 0) {
+      fmt_e = fmt_len <= 64 ? fmt_stack : (jint*)malloc((size_t)fmt_len * sizeof(jint));
+      if(fmt_e == NULL) { return; }
+    }
+  }
+  void* d_p = NULL;
+  if(d != NULL) {
+    void* d_base = env->GetDirectBufferAddress(d);
+    if(d_base == NULL) {
+      jclass iae = env->FindClass("java/lang/IllegalArgumentException");
+      if(iae != NULL) { env->ThrowNew(iae, "buffer is not direct"); env->DeleteLocalRef(iae); }
+      return;
+    }
+    d_p = (void*)((char*)d_base + dOff);
+  }
   g_fn.glGetProgramBinary(p, sz, len_e, fmt_e, d_p);
-  env->ReleasePrimitiveArrayCritical(len, len_c, 0);
-  env->ReleasePrimitiveArrayCritical(fmt, fmt_c, 0);
+  if(len_e != NULL) {
+    if(!env->ExceptionCheck()) { env->SetIntArrayRegion(len, lenOff, len_len, len_e); }
+    if(len_e != len_stack) { free(len_e); }
+  }
+  if(fmt_e != NULL) {
+    if(!env->ExceptionCheck()) { env->SetIntArrayRegion(fmt, fmtOff, fmt_len, fmt_e); }
+    if(fmt_e != fmt_stack) { free(fmt_e); }
+  }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glDebugMessageControl(JNIEnv* env, jclass cls, jint so, jint ty, jint sv, jintArray ids, jint idsOff, jboolean e) {
-  const jsize ids_len = env->GetArrayLength(ids) - idsOff;
-  jint* ids_c = (jint*)env->GetPrimitiveArrayCritical(ids, NULL);
-  jint* ids_e = ids_c + idsOff;
+  if(g_fn.glDebugMessageControl == NULL) { return; }
+  jint ids_stack[64];
+  jint* ids_e = NULL;
+  jsize ids_len = 0;
+  if(ids != NULL) {
+    const jsize ids_total = env->GetArrayLength(ids);
+    if(idsOff < 0 || idsOff > ids_total) { return; }
+    ids_len = ids_total - idsOff;
+    if(ids_len > 0) {
+      ids_e = ids_len <= 64 ? ids_stack : (jint*)malloc((size_t)ids_len * sizeof(jint));
+      if(ids_e == NULL) { return; }
+      env->GetIntArrayRegion(ids, idsOff, ids_len, ids_e);
+    }
+  }
   g_fn.glDebugMessageControl(so, ty, sv, ids_len, ids_e, e);
-  env->ReleasePrimitiveArrayCritical(ids, ids_c, JNI_ABORT);
+  if(ids_e != NULL && ids_e != ids_stack) { free(ids_e); }
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_legend_game_android_GlNative_glObjectLabel(JNIEnv* env, jclass cls, jint id, jint nm, jstring l) {
+  if(g_fn.glObjectLabel == NULL) { return; }
+  if(l == NULL) { return; }
   const char* l_str = env->GetStringUTFChars(l, NULL);
+  if(l_str == NULL) { return; }
   const jsize l_len = env->GetStringUTFLength(l);
   g_fn.glObjectLabel(id, nm, l_len, l_str);
   env->ReleaseStringUTFChars(l, l_str);

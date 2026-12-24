@@ -130,7 +130,8 @@ public class SeveredSavedCharacterV1 implements SavedCharacter {
       if(REGISTRIES.additions.hasEntry(this.selectedAddition)) {
         character.selectedAddition_19 = this.selectedAddition;
       } else {
-        character.selectedAddition_19 = character.getUnlockedAdditions().getFirst();
+        final var unlocked = character.getUnlockedAdditions();
+        character.selectedAddition_19 = unlocked.isEmpty() ? null : unlocked.get(0);
       }
     }
 
@@ -172,7 +173,7 @@ public class SeveredSavedCharacterV1 implements SavedCharacter {
   private void updateAddition(final CharacterData2c character, final int timestamp, final RegistryId id, final AdditionInfo saveAdditionInfo) {
     final CharacterAdditionInfo charAdditionInfo = character.getAdditionInfo(id);
 
-    if(charAdditionInfo != null) {
+    if(charAdditionInfo != null && saveAdditionInfo != null) {
       charAdditionInfo.level = saveAdditionInfo.level;
       charAdditionInfo.xp = saveAdditionInfo.xp;
 

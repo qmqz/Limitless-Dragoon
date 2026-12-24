@@ -197,6 +197,8 @@ public class GlesApi extends GlCommonBase {
     }
     this.freeDebugCallback();
     this.debugEnabled = false;
+    GlesMesh.clearTrackedResources();
+    GlesTexture.resetCachedBindings();
     this.resetCachedBindings();
   }
 

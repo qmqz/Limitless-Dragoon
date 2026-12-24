@@ -43,23 +43,25 @@ final class OpusTags {
   byte[] toBytes() {
     final ByteArrayOutputStream bos = new ByteArrayOutputStream();
 
+    final byte[] vendorBytes = this.vendorString.getBytes(StandardCharsets.UTF_8);
     bos.writeBytes(MAGIC_SIGNATURE);
-    bos.write(this.vendorString.length());
-    bos.write(this.vendorString.length() >>> 8);
-    bos.write(this.vendorString.length() >>> 16);
-    bos.write(this.vendorString.length() >>> 24);
-    bos.writeBytes(this.vendorString.getBytes(StandardCharsets.UTF_8));
+    bos.write(vendorBytes.length);
+    bos.write(vendorBytes.length >>> 8);
+    bos.write(vendorBytes.length >>> 16);
+    bos.write(vendorBytes.length >>> 24);
+    bos.writeBytes(vendorBytes);
 
     bos.write(this.comments.size());
     bos.write(this.comments.size() >>> 8);
     bos.write(this.comments.size() >>> 16);
     bos.write(this.comments.size() >>> 24);
     for(final String comment : this.comments) {
-      bos.write(comment.length());
-      bos.write(comment.length() >>> 8);
-      bos.write(comment.length() >>> 16);
-      bos.write(comment.length() >>> 24);
-      bos.writeBytes(comment.getBytes(StandardCharsets.UTF_8));
+      final byte[] commentBytes = comment.getBytes(StandardCharsets.UTF_8);
+      bos.write(commentBytes.length);
+      bos.write(commentBytes.length >>> 8);
+      bos.write(commentBytes.length >>> 16);
+      bos.write(commentBytes.length >>> 24);
+      bos.writeBytes(commentBytes);
     }
 
     return bos.toByteArray();

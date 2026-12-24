@@ -9,8 +9,8 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
-  <!-- Shared log files in Documents/Limitless Dragoon/logs (API 26-28 only; 29+ uses MediaStore) -->
-  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+  <!-- Shared log files in Documents/Limitless Dragoon/logs (API 26-29; 30+ uses MediaStore/MANAGE_EXTERNAL_STORAGE) -->
+  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
   <!-- User-managed Documents/Limitless Dragoon ISOs and Saves folders -->
   <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
   <application
@@ -21,6 +21,7 @@
       android:largeHeap="true"
       android:appCategory="game"
       android:allowBackup="false"
+      android:requestLegacyExternalStorage="true"
       android:networkSecurityConfig="@xml/network_security_config">
     <!-- Crash-relay endpoint/key for CrashReporter; empty URL disables uploads -->
     <meta-data android:name="sc.crash_relay_url" android:value="${crashRelayUrl}" />

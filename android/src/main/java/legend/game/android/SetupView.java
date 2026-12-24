@@ -107,6 +107,12 @@ public final class SetupView extends ScrollView {
 
   private volatile boolean cancelImport;
   private Thread importThread;
+  private final java.util.concurrent.atomic.AtomicBoolean scanInFlight = new java.util.concurrent.atomic.AtomicBoolean(false);
+  private final java.util.concurrent.ExecutorService scanExecutor = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+    final Thread t = new Thread(r, "setup-rescan");
+    t.setDaemon(true);
+    return t;
+  });
 
   /** Re-scan isos/ periodically so files dropped in by other means show up. */
   private final Runnable rescanTick = new Runnable() {
@@ -404,6 +410,7 @@ public final class SetupView extends ScrollView {
   protected void onDetachedFromWindow() {
     this.removeCallbacks(this.rescanTick);
     this.removeCallbacks(this.hdTick);
+    this.scanExecutor.shutdownNow();
     super.onDetachedFromWindow();
   }
 
@@ -833,7 +840,11 @@ public final class SetupView extends ScrollView {
       .addCategory(Intent.CATEGORY_OPENABLE)
       .setType("*/*")
       .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-    this.activity.startActivityForResult(intent, PICK_ISOS);
+    try {
+      this.activity.startActivityForResult(intent, PICK_ISOS);
+    } catch(final ActivityNotFoundException e) {
+      AndroidEnv.toast("No file picker available on this device.");
+    }
   }
 
   /** Called from MainActivity.onActivityResult while this view is showing. */
@@ -995,118 +1006,156 @@ public final class SetupView extends ScrollView {
   // ------------------------------------------------------------------
 
   private void rescan() {
-    this.refreshStorageCard();
+    if(this.scanExecutor.isShutdown() || !this.scanInFlight.compareAndSet(false, true)) {
+      return;
+    }
 
-    final File[] discs = new File[4];
-    final DiscImage.Info[] infos = new DiscImage.Info[4];
-    final List<String> other = new ArrayList<>();
-    int found = 0;
-    final List<java.nio.file.Path> dirs = AndroidEnv.isoDirs();
-    final Set<String> volumeIds = new HashSet<>();
+    final String prevSaveLocKey = this.saveLocKey;
+    final String prevSaveLocPath = this.saveLocPath;
+    final File filesDir = this.activity.getFilesDir();
 
-    for(final File file : LanguageDiscs.files()) {
-      final DiscImage.Info info = DiscImage.detect(file.toPath());
-      final int slot = info.disc() - 1;
+    this.scanExecutor.execute(() -> {
+      try {
+        final boolean granted = AndroidEnv.hasSharedStorageAccess();
+        final File sdRoot = AndroidEnv.sdCardRoot();
+        final String saveLoc = AndroidEnv.saveLocation();
+        final String key = saveLoc + "|" + granted + "|" + (sdRoot != null ? sdRoot.getAbsolutePath() : "-");
+        final String resolvedSavePath = !key.equals(prevSaveLocKey) ? AndroidEnv.savesPath().toString() : prevSaveLocPath;
 
-      if(info.volumeId() != null) {
-        volumeIds.add(info.volumeId());
-      }
+        final File[] discs = new File[4];
+        final DiscImage.Info[] infos = new DiscImage.Info[4];
+        final List<String> other = new ArrayList<>();
+        int found = 0;
+        final List<java.nio.file.Path> dirs = AndroidEnv.isoDirs();
+        final Set<String> volumeIds = new HashSet<>();
 
-      // Only language discs can be in a folder of their own
-      if(info.kind() == DiscImage.Kind.LANGUAGE || !dirs.contains(file.getParentFile().toPath())) {
-        continue;
-      }
+        for(final File file : LanguageDiscs.files()) {
+          final DiscImage.Info info = DiscImage.detect(file.toPath());
+          final int slot = info.disc() - 1;
 
-      if(info.kind() == DiscImage.Kind.US && slot >= 0 && (discs[slot] == null || infos[slot].kind() == DiscImage.Kind.OTHER_REGION)) {
-        // A US disc displaces a wrong-region file claiming its slot
-        if(discs[slot] != null) {
-          other.add(discs[slot].getName());
+          if(info.volumeId() != null) {
+            volumeIds.add(info.volumeId());
+          }
+
+          // Only language discs can be in a folder of their own
+          if(info.kind() == DiscImage.Kind.LANGUAGE || !dirs.contains(file.getParentFile().toPath())) {
+            continue;
+          }
+
+          if(info.kind() == DiscImage.Kind.US && slot >= 0 && (discs[slot] == null || infos[slot].kind() == DiscImage.Kind.OTHER_REGION)) {
+            // A US disc displaces a wrong-region file claiming its slot
+            if(discs[slot] != null) {
+              other.add(discs[slot].getName());
+            }
+            discs[slot] = file;
+            infos[slot] = info;
+          } else if(info.kind() == DiscImage.Kind.OTHER_REGION && slot >= 0 && discs[slot] == null) {
+            // Occupies the slot so the user sees which disc it is, but flags the region
+            discs[slot] = file;
+            infos[slot] = info;
+          } else {
+            other.add(file.getName());
+          }
         }
-        discs[slot] = file;
-        infos[slot] = info;
-      } else if(info.kind() == DiscImage.Kind.OTHER_REGION && slot >= 0 && discs[slot] == null) {
-        // Occupies the slot so the user sees which disc it is, but flags the region
-        discs[slot] = file;
-        infos[slot] = info;
-      } else {
-        other.add(file.getName());
-      }
-    }
 
-    for(final DiscImage.Info info : infos) {
-      if(info != null && info.kind() == DiscImage.Kind.US) {
-        found++;
-      }
-    }
-
-    this.discsFound = found;
-    this.languageSpace = LanguageDiscs.neededSpace(volumeIds);
-    for(final LanguageCard card : this.languageCards) {
-      this.updateLanguageCard(card, volumeIds);
-    }
-    this.rescanHdArt();
-
-    // The same file can be visible in both scanned dirs (internal + public);
-    // don't list names already claimed by a disc slot as unrecognized.
-    other.removeIf(name -> {
-      for(final File disc : discs) {
-        if(disc != null && disc.getName().equals(name)) {
-          return true;
+        for(final DiscImage.Info info : infos) {
+          if(info != null && info.kind() == DiscImage.Kind.US) {
+            found++;
+          }
         }
+
+        // The same file can be visible in both scanned dirs (internal + public);
+        // don't list names already claimed by a disc slot as unrecognized.
+        other.removeIf(name -> {
+          for(final File disc : discs) {
+            if(disc != null && disc.getName().equals(name)) {
+              return true;
+            }
+          }
+          return false;
+        });
+
+        final long neededLanguageSpace = LanguageDiscs.neededSpace(volumeIds);
+        final boolean unpacked = AndroidEnv.gameUnpacked();
+        final boolean hdDownloadIdle = HdArtService.download() == null;
+        final boolean scannedHdInstalled = hdDownloadIdle && HdArtService.installed();
+        final long scannedHdSaved = hdDownloadIdle && !scannedHdInstalled
+          ? new HdArtDownload(HdArtService.source(), filesDir).done()
+          : 0;
+        final long availBytes = new StatFs(filesDir.getAbsolutePath()).getAvailableBytes();
+        final int finalFound = found;
+
+        this.post(() -> {
+          if(!this.isAttachedToWindow()) {
+            return;
+          }
+
+          if(granted != this.storageGranted) {
+            this.storageGranted = granted;
+            this.updateStorageCard();
+          }
+          this.saveLocKey = key;
+          this.saveLocPath = resolvedSavePath;
+          this.applySaveLocationCardText(saveLoc, sdRoot);
+
+          this.discsFound = finalFound;
+          this.languageSpace = neededLanguageSpace;
+          for(final LanguageCard card : this.languageCards) {
+            this.updateLanguageCard(card, volumeIds);
+          }
+
+          if(hdDownloadIdle) {
+            this.hdInstalled = scannedHdInstalled;
+            this.hdSaved = scannedHdSaved;
+          }
+          String spaceText = "Free space: " + HdArtService.gb(availBytes) + " GB.";
+          if(!unpacked) {
+            spaceText += " The game needs about " + HdArtService.gb(this.discSpace() + GAME_DATA_SIZE + this.languageSpace) + " GB.";
+          }
+          if(!this.hdInstalled) {
+            final HdArtDownload download = HdArtService.download();
+            final long done = download != null ? download.done() : this.hdSaved;
+            spaceText += " HD art needs " + (done > 0 ? "another " : "") + HdArtService.gb(HdArtService.source().total() - done) + " GB, if you want it.";
+          }
+          this.freeSpace.setText(spaceText);
+
+          for(int i = 0; i < 4; i++) {
+            final DiscCard card = this.discCards[i];
+            if(discs[i] == null) {
+              card.badge.setTextColor(COLOUR_DIM);
+              card.sub.setText("Not provided — tap to choose");
+              card.sub.setTextColor(COLOUR_DIM);
+            } else if(infos[i].kind() == DiscImage.Kind.US) {
+              card.badge.setTextColor(COLOUR_OK);
+              card.sub.setText(discs[i].getName());
+              card.sub.setTextColor(COLOUR_DIM);
+            } else {
+              card.badge.setTextColor(COLOUR_ERR);
+              card.sub.setText(discs[i].getName() + " — wrong region (" + infos[i].region() + ")");
+              card.sub.setTextColor(COLOUR_ERR);
+            }
+          }
+
+          if(other.isEmpty()) {
+            this.unrecognized.setVisibility(GONE);
+          } else {
+            this.unrecognized.setText("Unrecognized files: " + String.join(", ", other));
+            this.unrecognized.setVisibility(VISIBLE);
+          }
+
+          this.startButton.setText(finalFound == 4 || unpacked ? "Start" : "Continue anyway");
+        });
+      } finally {
+        this.scanInFlight.set(false);
       }
-      return false;
     });
-
-    for(int i = 0; i < 4; i++) {
-      final DiscCard card = this.discCards[i];
-      if(discs[i] == null) {
-        card.badge.setTextColor(COLOUR_DIM);
-        card.sub.setText("Not provided — tap to choose");
-        card.sub.setTextColor(COLOUR_DIM);
-      } else if(infos[i].kind() == DiscImage.Kind.US) {
-        card.badge.setTextColor(COLOUR_OK);
-        card.sub.setText(discs[i].getName());
-        card.sub.setTextColor(COLOUR_DIM);
-      } else {
-        card.badge.setTextColor(COLOUR_ERR);
-        card.sub.setText(discs[i].getName() + " — wrong region (" + infos[i].region() + ")");
-        card.sub.setTextColor(COLOUR_ERR);
-      }
-    }
-
-    if(other.isEmpty()) {
-      this.unrecognized.setVisibility(GONE);
-    } else {
-      this.unrecognized.setText("Unrecognized files: " + String.join(", ", other));
-      this.unrecognized.setVisibility(VISIBLE);
-    }
-
-    this.startButton.setText(found == 4 || AndroidEnv.gameUnpacked() ? "Start" : "Continue anyway");
   }
 
-  /** Updates the storage card when the grant state changes (e.g. on return from Settings). */
-  private void refreshStorageCard() {
-    final boolean granted = AndroidEnv.hasSharedStorageAccess();
-    if(granted != this.storageGranted) {
-      this.storageGranted = granted;
-      this.updateStorageCard();
-    }
-    this.updateSaveLocationCard();
-  }
-
-  private void updateSaveLocationCard() {
+  private void applySaveLocationCardText(final String saveLoc, final File root) {
     if(this.saveLocSub == null) {
       return;
     }
-    // savesPath() may write-probe the SD — only recompute when the chosen
-    // location or mounted root changes, not on every rescan tick.
-    final File root = AndroidEnv.sdCardRoot();
-    final String key = AndroidEnv.saveLocation() + "|" + this.storageGranted + "|" + (root != null ? root.getAbsolutePath() : "-");
-    if(!key.equals(this.saveLocKey)) {
-      this.saveLocKey = key;
-      this.saveLocPath = AndroidEnv.savesPath().toString();
-    }
-    final String name = switch(AndroidEnv.saveLocation()) {
+    final String name = switch(saveLoc) {
       case "internal" -> "internal app storage";
       case "sd" -> "the SD card";
       case "documents" -> "shared storage";
@@ -1114,10 +1163,18 @@ public final class SetupView extends ScrollView {
     };
     // An unavailable SD falls back to the default root — say so rather
     // than showing a path that doesn't match the chosen name.
-    final String note = "sd".equals(AndroidEnv.saveLocation())
+    final String note = "sd".equals(saveLoc)
       && (root == null || !this.saveLocPath.startsWith(root.getAbsolutePath()))
       ? " (SD unavailable — using fallback)" : "";
     this.saveLocSub.setText("Saves go to " + name + note + " (" + this.saveLocPath + "). Applies on next launch; existing saves are not moved.");
+  }
+
+  private void updateSaveLocationCard() {
+    if(this.saveLocSub == null) {
+      return;
+    }
+    this.saveLocKey = null;
+    this.rescan();
   }
 
   /** Radio picker for where saves live. SD/Documents entries only appear

@@ -208,6 +208,7 @@ public final class Menus {
 
     renderables.sort(renderableDepthComparator);
 
+    try {
     //LAB_80023c8c
     for(int i = 0; i < renderables.size(); i++) {
       final Renderable58 renderable = renderables.get(i);
@@ -435,9 +436,10 @@ public final class Menus {
         unloadRenderable(renderable);
       }
     }
-
-    //LAB_800242b8
-    renderables.clear();
+    } finally {
+      //LAB_800242b8
+      renderables.clear();
+    }
   }
 
   @Method(0x800242e8L)

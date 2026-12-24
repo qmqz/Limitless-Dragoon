@@ -16,10 +16,11 @@ public final class STBImageWrite {
     // Keep colour under alpha 0 (see STBImage); premultiplying would erase it
     bitmap.setPremultiplied(false);
 
+    final int base = data.position();
     final int[] argb = new int[w * h];
     for(int y = 0; y < h; y++) {
       for(int x = 0; x < w; x++) {
-        final int offset = y * stride_in_bytes + x * comp;
+        final int offset = base + y * stride_in_bytes + x * comp;
         final int r = data.get(offset) & 0xff;
         final int g = comp > 1 ? data.get(offset + 1) & 0xff : r;
         final int b = comp > 2 ? data.get(offset + 2) & 0xff : r;

@@ -182,8 +182,16 @@ public class GlMesh implements Mesh {
     glBufferSubData(GL_ARRAY_BUFFER, 0L, this.vertexData);
   }
 
+  static void clearTrackedResources() {
+    usedVaos.clear();
+    usedVbos.clear();
+  }
+
   @Override
   public void delete() {
+    if(this.deleted) {
+      return;
+    }
     this.deleted = true;
 
     if(this.ebo != -1) {

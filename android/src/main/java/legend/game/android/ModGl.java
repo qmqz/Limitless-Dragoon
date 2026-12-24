@@ -1,6 +1,5 @@
 package legend.game.android;
 
-import android.opengl.GLES30;
 import legend.core.renderer.ShaderManager;
 import legend.core.renderer.ShaderStage;
 import legend.core.renderer.opengles.GlesShader;
@@ -77,6 +76,14 @@ public final class ModGl {
   public static final int GL_VERTEX_SHADER = 0x8B31;
   public static final int GL_VIEWPORT = 0x0BA2;
 
+  private static final int GL_EXTENSIONS = 0x1F03;
+  private static final int GL_R8 = 0x8229;
+  private static final int GL_RED = 0x1903;
+  private static final int GL_REPEAT = 0x2901;
+  private static final int GL_TEXTURE_SWIZZLE_G = 0x8E43;
+  private static final int GL_TEXTURE_SWIZZLE_B = 0x8E44;
+  private static final int GL_UNPACK_ALIGNMENT = 0x0CF5;
+
   private static final ThreadLocal<int[]> INTS = ThreadLocal.withInitial(() -> new int[1]);
   private static final ThreadLocal<float[]> FLOATS = ThreadLocal.withInitial(() -> new float[16]);
 
@@ -130,6 +137,9 @@ public final class ModGl {
         shaders[i++] = name;
       }
     }
+    if(count != null && count.length > 0) {
+      count[0] = i;
+    }
   }
 
   public static String glGetShaderSource(final int shader) {
@@ -145,18 +155,18 @@ public final class ModGl {
 
   public static void glAttachShader(final int program, final int shader) {
     if(shader >= 0) {
-      GLES30.glAttachShader(program, shader);
+      GlNative.glAttachShader(program, shader);
       return;
     }
     final int copy = glCreateShader(STAGE_TYPES.get(shader));
     glShaderSource(copy, glGetShaderSource(shader));
     glCompileShader(copy);
-    GLES30.glAttachShader(program, copy);
+    GlNative.glAttachShader(program, copy);
     glDeleteShader(copy); // Released with the program
   }
 
   // ---- shaders and programs ----
-  public static int glCreateShader(final int type) { return GLES30.glCreateShader(type); }
+  public static int glCreateShader(final int type) { return GlNative.glCreateShader(type); }
 
   public static void glShaderSource(final int shader, final String source) {
     glShaderSource(shader, source, code -> code);
@@ -170,14 +180,14 @@ public final class ModGl {
       default -> ShaderStage.FRAGMENT;
     };
     SOURCES.put(shader, source);
-    GLES30.glShaderSource(shader, patch.apply(ShaderManager.transpileShader(source, stage, null)));
+    GlNative.glShaderSource(shader, patch.apply(ShaderManager.transpileShader(source, stage, null)));
   }
 
-  public static void glCompileShader(final int shader) { GLES30.glCompileShader(shader); }
+  public static void glCompileShader(final int shader) { GlNative.glCompileShader(shader); }
 
   public static void glDeleteShader(final int shader) {
     SOURCES.remove(shader);
-    GLES30.glDeleteShader(shader);
+    GlNative.glDeleteShader(shader);
   }
 
   public static int glGetShaderi(final int shader, final int name) {
@@ -185,154 +195,154 @@ public final class ModGl {
       return STAGE_TYPES.get(shader);
     }
     final int[] out = INTS.get();
-    GLES30.glGetShaderiv(shader, name, out, 0);
+    GlNative.glGetShaderivA(shader, name, out, 0);
     return out[0];
   }
 
-  public static String glGetShaderInfoLog(final int shader) { return GLES30.glGetShaderInfoLog(shader); }
-  public static int glCreateProgram() { return GLES30.glCreateProgram(); }
-  public static void glLinkProgram(final int program) { GLES30.glLinkProgram(program); }
-  public static int glGetError() { return GLES30.glGetError(); }
-  public static void glUseProgram(final int program) { GLES30.glUseProgram(program); }
-  public static void glDeleteProgram(final int program) { GLES30.glDeleteProgram(program); }
-  public static String glGetProgramInfoLog(final int program) { return GLES30.glGetProgramInfoLog(program); }
+  public static String glGetShaderInfoLog(final int shader) { return GlNative.glGetShaderInfoLog(shader); }
+  public static int glCreateProgram() { return GlNative.glCreateProgram(); }
+  public static void glLinkProgram(final int program) { GlNative.glLinkProgram(program); }
+  public static int glGetError() { return GlNative.glGetError(); }
+  public static void glUseProgram(final int program) { GlNative.glUseProgram(program); }
+  public static void glDeleteProgram(final int program) { GlNative.glDeleteProgram(program); }
+  public static String glGetProgramInfoLog(final int program) { return GlNative.glGetProgramInfoLog(program); }
 
   public static int glGetProgrami(final int program, final int name) {
     if(name == GL_ATTACHED_SHADERS) {
       return stages(program).size();
     }
     final int[] out = INTS.get();
-    GLES30.glGetProgramiv(program, name, out, 0);
+    GlNative.glGetProgramivA(program, name, out, 0);
     return out[0];
   }
 
-  public static int glGetUniformLocation(final int program, final String name) { return GLES30.glGetUniformLocation(program, name); }
-  public static int glGetUniformBlockIndex(final int program, final String name) { return GLES30.glGetUniformBlockIndex(program, name); }
-  public static String glGetActiveUniformBlockName(final int program, final int index) { return GLES30.glGetActiveUniformBlockName(program, index); }
-  public static void glUniformBlockBinding(final int program, final int index, final int binding) { GLES30.glUniformBlockBinding(program, index, binding); }
+  public static int glGetUniformLocation(final int program, final String name) { return GlNative.glGetUniformLocation(program, name); }
+  public static int glGetUniformBlockIndex(final int program, final String name) { return GlNative.glGetUniformBlockIndex(program, name); }
+  public static String glGetActiveUniformBlockName(final int program, final int index) { return GlNative.glGetActiveUniformBlockName(program, index); }
+  public static void glUniformBlockBinding(final int program, final int index, final int binding) { GlNative.glUniformBlockBinding(program, index, binding); }
 
   public static int glGetActiveUniformBlocki(final int program, final int index, final int name) {
     final int[] out = INTS.get();
-    GLES30.glGetActiveUniformBlockiv(program, index, name, out, 0);
+    GlNative.glGetActiveUniformBlockivA(program, index, name, out, 0);
     return out[0];
   }
 
   public static float glGetUniformf(final int program, final int location) {
     final float[] out = FLOATS.get();
-    GLES30.glGetUniformfv(program, location, out, 0);
+    GlNative.glGetUniformfvA(program, location, out, 0);
     return out[0];
   }
 
-  public static void glGetUniformfv(final int program, final int location, final float[] out) { GLES30.glGetUniformfv(program, location, out, 0); }
+  public static void glGetUniformfv(final int program, final int location, final float[] out) { GlNative.glGetUniformfvA(program, location, out, 0); }
 
   public static int glGetUniformi(final int program, final int location) {
     final int[] out = INTS.get();
-    GLES30.glGetUniformiv(program, location, out, 0);
+    GlNative.glGetUniformivA(program, location, out, 0);
     return out[0];
   }
 
-  public static void glUniform1f(final int location, final float a) { GLES30.glUniform1f(location, a); }
-  public static void glUniform1i(final int location, final int a) { GLES30.glUniform1i(location, a); }
-  public static void glUniform2i(final int location, final int a, final int b) { GLES30.glUniform2i(location, a, b); }
-  public static void glUniform2f(final int location, final float a, final float b) { GLES30.glUniform2f(location, a, b); }
-  public static void glUniform3f(final int location, final float a, final float b, final float c) { GLES30.glUniform3f(location, a, b, c); }
-  public static void glUniform3fv(final int location, final float[] values) { GLES30.glUniform3fv(location, values.length / 3, values, 0); }
-  public static void glUniform4f(final int location, final float a, final float b, final float c, final float d) { GLES30.glUniform4f(location, a, b, c, d); }
-  public static void glUniform1iv(final int location, final int[] values) { GLES30.glUniform1iv(location, values.length, values, 0); }
-  public static void glUniform4iv(final int location, final int[] values) { GLES30.glUniform4iv(location, values.length / 4, values, 0); }
-  public static void glUniformMatrix4fv(final int location, final boolean transpose, final float[] values) { GLES30.glUniformMatrix4fv(location, values.length / 16, transpose, values, 0); }
+  public static void glUniform1f(final int location, final float a) { GlNative.glUniform1f(location, a); }
+  public static void glUniform1i(final int location, final int a) { GlNative.glUniform1i(location, a); }
+  public static void glUniform2i(final int location, final int a, final int b) { GlNative.glUniform2i(location, a, b); }
+  public static void glUniform2f(final int location, final float a, final float b) { GlNative.glUniform2f(location, a, b); }
+  public static void glUniform3f(final int location, final float a, final float b, final float c) { GlNative.glUniform3f(location, a, b, c); }
+  public static void glUniform3fv(final int location, final float[] values) { GlNative.glUniform3fvA(location, values.length / 3, values, 0); }
+  public static void glUniform4f(final int location, final float a, final float b, final float c, final float d) { GlNative.glUniform4f(location, a, b, c, d); }
+  public static void glUniform1iv(final int location, final int[] values) { GlNative.glUniform1ivA(location, values.length, values, 0); }
+  public static void glUniform4iv(final int location, final int[] values) { GlNative.glUniform4ivA(location, values.length / 4, values, 0); }
+  public static void glUniformMatrix4fv(final int location, final boolean transpose, final float[] values) { GlNative.glUniformMatrix4fvA(location, values.length / 16, transpose, values, 0); }
 
   // ---- state ----
   public static int glGetInteger(final int name) {
     final int[] out = INTS.get();
-    GLES30.glGetIntegerv(name, out, 0);
+    GlNative.glGetIntegervA(name, out, 0);
     return out[0];
   }
 
-  public static void glGetIntegerv(final int name, final int[] out) { GLES30.glGetIntegerv(name, out, 0); }
+  public static void glGetIntegerv(final int name, final int[] out) { GlNative.glGetIntegervA(name, out, 0); }
   public static boolean glGetBoolean(final int name) { return glGetInteger(name) != 0; }
 
   public static float glGetFloat(final int name) {
     final float[] out = FLOATS.get();
-    GLES30.glGetFloatv(name, out, 0);
+    GlNative.glGetFloatvA(name, out, 0);
     return out[0];
   }
 
-  public static boolean glIsEnabled(final int name) { return GLES30.glIsEnabled(name); }
-  public static void glEnable(final int name) { GLES30.glEnable(name); }
-  public static void glDisable(final int name) { GLES30.glDisable(name); }
-  public static void glDepthFunc(final int function) { GLES30.glDepthFunc(function); }
-  public static void glDepthMask(final boolean write) { GLES30.glDepthMask(write); }
-  public static void glFrontFace(final int mode) { GLES30.glFrontFace(mode); }
-  public static void glViewport(final int x, final int y, final int w, final int h) { GLES30.glViewport(x, y, w, h); }
-  public static void glClearBufferfv(final int buffer, final int index, final float[] value) { GLES30.glClearBufferfv(buffer, index, value, 0); }
-  public static void glBlendEquation(final int mode) { GLES30.glBlendEquation(mode); }
-  public static void glBlendEquationSeparate(final int modeRGB, final int modeAlpha) { GLES30.glBlendEquationSeparate(modeRGB, modeAlpha); }
-  public static void glDrawArrays(final int mode, final int first, final int count) { GLES30.glDrawArrays(mode, first, count); }
+  public static boolean glIsEnabled(final int name) { return GlNative.glIsEnabled(name) != 0; }
+  public static void glEnable(final int name) { GlNative.glEnable(name); }
+  public static void glDisable(final int name) { GlNative.glDisable(name); }
+  public static void glDepthFunc(final int function) { GlNative.glDepthFunc(function); }
+  public static void glDepthMask(final boolean write) { GlNative.glDepthMask(write); }
+  public static void glFrontFace(final int mode) { GlNative.glFrontFace(mode); }
+  public static void glViewport(final int x, final int y, final int w, final int h) { GlNative.glViewport(x, y, w, h); }
+  public static void glClearBufferfv(final int buffer, final int index, final float[] value) { GlNative.glClearBufferfvA(buffer, index, value, 0); }
+  public static void glBlendEquation(final int mode) { GlNative.glBlendEquation(mode); }
+  public static void glBlendEquationSeparate(final int modeRGB, final int modeAlpha) { GlNative.glBlendEquationSeparate(modeRGB, modeAlpha); }
+  public static void glDrawArrays(final int mode, final int first, final int count) { GlNative.glDrawArrays(mode, first, count); }
   public static int glGenVertexArrays() {
     final int[] out = INTS.get();
-    GLES30.glGenVertexArrays(1, out, 0);
+    GlNative.glGenVertexArraysA(1, out, 0);
     return out[0];
   }
-  public static void glDeleteVertexArrays(final int array) { GLES30.glDeleteVertexArrays(1, new int[] {array}, 0); }
-  public static void glBindVertexArray(final int array) { GLES30.glBindVertexArray(array); }
+  public static void glDeleteVertexArrays(final int array) { GlNative.glDeleteVertexArraysA(1, new int[] {array}, 0); }
+  public static void glBindVertexArray(final int array) { GlNative.glBindVertexArray(array); }
 
   // ---- textures and framebuffers ----
-  public static void glActiveTexture(final int unit) { GLES30.glActiveTexture(unit); }
-  public static void glBindTexture(final int target, final int texture) { GLES30.glBindTexture(target, texture); }
-  public static void glTexParameteri(final int target, final int name, final int value) { GLES30.glTexParameteri(target, name, value); }
-  public static void glTexParameterf(final int target, final int name, final float value) { GLES30.glTexParameterf(target, name, value); }
+  public static void glActiveTexture(final int unit) { GlNative.glActiveTexture(unit); }
+  public static void glBindTexture(final int target, final int texture) { GlNative.glBindTexture(target, texture); }
+  public static void glTexParameteri(final int target, final int name, final int value) { GlNative.glTexParameteri(target, name, value); }
+  public static void glTexParameterf(final int target, final int name, final float value) { GlNative.glTexParameterf(target, name, value); }
   /** Uploads one channel to the bound texture, which reads as grey */
   public static void glTexBrightness(final int w, final int h, final ByteBuffer pixels, final boolean repeat) {
-    GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1);
-    GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_R8, w, h, 0, GLES30.GL_RED, GLES30.GL_UNSIGNED_BYTE, pixels);
-    GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4);
-    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_SWIZZLE_G, GLES30.GL_RED);
-    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_SWIZZLE_B, GLES30.GL_RED);
+    GlNative.glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    GlNative.glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, w, h, 0, GL_RED, GL_UNSIGNED_BYTE, pixels, pixels != null ? pixels.position() : 0);
+    GlNative.glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    GlNative.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, GL_RED);
+    GlNative.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
     if(repeat) {
-      GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_REPEAT);
-      GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_REPEAT);
+      GlNative.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+      GlNative.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     }
   }
 
-  public static void glGenerateMipmap(final int target) { GLES30.glGenerateMipmap(target); }
+  public static void glGenerateMipmap(final int target) { GlNative.glGenerateMipmap(target); }
 
   public static void glTexImage2D(final int target, final int level, final int internal, final int w, final int h, final int border, final int format, final int type, final long none) {
-    GLES30.glTexImage2D(target, level, internal, w, h, border, format, type, null);
+    GlNative.glTexImage2D(target, level, internal, w, h, border, format, type, null, 0);
   }
 
   public static boolean anisotropic() {
-    final String extensions = GLES30.glGetString(GLES30.GL_EXTENSIONS);
+    final String extensions = GlNative.glGetString(GL_EXTENSIONS);
     return extensions != null && extensions.contains("GL_EXT_texture_filter_anisotropic");
   }
 
   public static int glGenTextures() {
     final int[] out = INTS.get();
-    GLES30.glGenTextures(1, out, 0);
+    GlNative.glGenTexturesA(1, out, 0);
     return out[0];
   }
 
-  public static void glDeleteTextures(final int texture) { GLES30.glDeleteTextures(1, new int[] {texture}, 0); }
+  public static void glDeleteTextures(final int texture) { GlNative.glDeleteTexturesA(1, new int[] {texture}, 0); }
 
   public static int glGenRenderbuffers() {
     final int[] out = INTS.get();
-    GLES30.glGenRenderbuffers(1, out, 0);
+    GlNative.glGenRenderbuffersA(1, out, 0);
     return out[0];
   }
 
-  public static void glDeleteRenderbuffers(final int buffer) { GLES30.glDeleteRenderbuffers(1, new int[] {buffer}, 0); }
-  public static void glBindRenderbuffer(final int target, final int buffer) { GLES30.glBindRenderbuffer(target, buffer); }
-  public static void glRenderbufferStorage(final int target, final int format, final int w, final int h) { GLES30.glRenderbufferStorage(target, format, w, h); }
+  public static void glDeleteRenderbuffers(final int buffer) { GlNative.glDeleteRenderbuffersA(1, new int[] {buffer}, 0); }
+  public static void glBindRenderbuffer(final int target, final int buffer) { GlNative.glBindRenderbuffer(target, buffer); }
+  public static void glRenderbufferStorage(final int target, final int format, final int w, final int h) { GlNative.glRenderbufferStorage(target, format, w, h); }
 
   public static int glGenFramebuffers() {
     final int[] out = INTS.get();
-    GLES30.glGenFramebuffers(1, out, 0);
+    GlNative.glGenFramebuffersA(1, out, 0);
     return out[0];
   }
 
-  public static void glDeleteFramebuffers(final int buffer) { GLES30.glDeleteFramebuffers(1, new int[] {buffer}, 0); }
-  public static void glBindFramebuffer(final int target, final int buffer) { GLES30.glBindFramebuffer(target, buffer); }
-  public static void glFramebufferTexture2D(final int target, final int attachment, final int textureTarget, final int texture, final int level) { GLES30.glFramebufferTexture2D(target, attachment, textureTarget, texture, level); }
-  public static void glFramebufferRenderbuffer(final int target, final int attachment, final int bufferTarget, final int buffer) { GLES30.glFramebufferRenderbuffer(target, attachment, bufferTarget, buffer); }
-  public static int glCheckFramebufferStatus(final int target) { return GLES30.glCheckFramebufferStatus(target); }
+  public static void glDeleteFramebuffers(final int buffer) { GlNative.glDeleteFramebuffersA(1, new int[] {buffer}, 0); }
+  public static void glBindFramebuffer(final int target, final int buffer) { GlNative.glBindFramebuffer(target, buffer); }
+  public static void glFramebufferTexture2D(final int target, final int attachment, final int textureTarget, final int texture, final int level) { GlNative.glFramebufferTexture2D(target, attachment, textureTarget, texture, level); }
+  public static void glFramebufferRenderbuffer(final int target, final int attachment, final int bufferTarget, final int buffer) { GlNative.glFramebufferRenderbuffer(target, attachment, bufferTarget, buffer); }
+  public static int glCheckFramebufferStatus(final int target) { return GlNative.glCheckFramebufferStatus(target); }
 }

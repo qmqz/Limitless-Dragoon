@@ -194,6 +194,12 @@ public class GlApi extends GlCommonBase {
   }
 
   @Override
+  protected void resetCachedBindings() {
+    super.resetCachedBindings();
+    this.wireframeEnabled = false;
+  }
+
+  @Override
   public void shutdown() {
     if(this.copyFbo != 0) {
       try {
@@ -205,6 +211,8 @@ public class GlApi extends GlCommonBase {
     }
     this.freeDebugCallback();
     this.debugEnabled = false;
+    GlMesh.clearTrackedResources();
+    GlTexture.resetCachedBindings();
     this.resetCachedBindings();
   }
 

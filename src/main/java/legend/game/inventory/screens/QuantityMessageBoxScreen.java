@@ -19,6 +19,11 @@ public class QuantityMessageBoxScreen extends CycleMessageBoxScreen {
   }
 
   @Override
+  protected int getCurrentResultValue() {
+    return this.currentIndex + this.minValue;
+  }
+
+  @Override
   protected void menuSelect() {
     super.menuSelect();
 

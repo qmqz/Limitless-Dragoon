@@ -26,6 +26,9 @@ public class CharacterCard extends Control {
   private boolean dontSelect;
 
   private @Nullable Equipment equipmentComparison;
+  private int previewMaxHp;
+  private int previewMaxMp;
+  private int previewMaxSp;
 
   private final Glyph background;
   private final Glyph overlay;
@@ -78,6 +81,8 @@ public class CharacterCard extends Control {
     if(visible) {
       this.name.setText(this.character.getName());
     }
+
+    this.updateEquipmentPreview();
   }
 
   public void setDontSelect(final boolean dontSelect) {
@@ -86,6 +91,26 @@ public class CharacterCard extends Control {
 
   public void setEquipmentComparison(@Nullable final Equipment equipment) {
     this.equipmentComparison = equipment;
+    this.updateEquipmentPreview();
+  }
+
+  private void updateEquipmentPreview() {
+    if(this.character == null) {
+      return;
+    }
+
+    if(this.equipmentComparison != null) {
+      final CharacterData2c preview = this.character.template.make(this.character.gameState);
+      preview.set(this.character);
+      preview.equip(this.equipmentComparison.slot, this.equipmentComparison);
+      this.previewMaxHp = preview.stats.getStat(HP_STAT.get()).getMax();
+      this.previewMaxMp = preview.stats.getStat(MP_STAT.get()).getMax();
+      this.previewMaxSp = preview.stats.getStat(SP_STAT.get()).getMax();
+    } else {
+      this.previewMaxHp = this.character.stats.getStat(HP_STAT.get()).getMax();
+      this.previewMaxMp = this.character.stats.getStat(MP_STAT.get()).getMax();
+      this.previewMaxSp = this.character.stats.getStat(SP_STAT.get()).getMax();
+    }
   }
 
   @Override
@@ -97,24 +122,8 @@ public class CharacterCard extends Control {
 
       final int oldHp = hp.getMax();
       final int oldMp = mp.getMax();
-      final int oldSp = sp.getMax();
-      final int newHp;
-      final int newMp;
-      final int newSp;
-
-      if(this.equipmentComparison != null) {
-        final Equipment old = this.character.equip(this.equipmentComparison.slot, this.equipmentComparison);
-
-        newHp = hp.getMax();
-        newMp = mp.getMax();
-        newSp = sp.getMax();
-
-        this.character.equip(this.equipmentComparison.slot, old);
-      } else {
-        newHp = oldHp;
-        newMp = oldMp;
-        newSp = oldSp;
-      }
+      final int newHp = this.equipmentComparison != null ? this.previewMaxHp : oldHp;
+      final int newMp = this.equipmentComparison != null ? this.previewMaxMp : oldMp;
 
       renderRightAlignedNumber(x + this.getWidth(), y + 6, this.character.level_12);
       renderFraction(x + this.getWidth(), y + 28, hp.getCurrent(), newHp, getClutForHp(hp.getCurrent(), newHp), getStatComparisonClut(oldHp, newHp));

@@ -37,8 +37,8 @@ public final class AngleLibs {
 
     final File dir = new File(context.getFilesDir(), "angle/" + abi);
     final File stamp = new File(dir, ".version");
-    final long version = versionCode(context);
-    if(stamp.isFile() && readStamp(stamp) == version && new File(dir, LIBS[0]).isFile()) {
+    final String version = versionStamp(context);
+    if(stamp.isFile() && version.equals(readStamp(stamp)) && allLibsPresent(dir)) {
       return dir;
     }
 
@@ -49,11 +49,17 @@ public final class AngleLibs {
         if(!dir.isDirectory() && !dir.mkdirs()) {
           return null;
         }
+        if(out.exists()) {
+          //noinspection ResultOfMethodCallIgnored
+          out.setWritable(true, true);
+        }
         try(final FileOutputStream fos = new FileOutputStream(out)) {
           in.transferTo(fos);
         }
         //noinspection ResultOfMethodCallIgnored
         out.setExecutable(true, true);
+        //noinspection ResultOfMethodCallIgnored
+        out.setReadOnly();
       } catch(final IOException e) {
         if(out.exists()) {
           //noinspection ResultOfMethodCallIgnored
@@ -69,12 +75,21 @@ public final class AngleLibs {
     }
 
     try(final FileOutputStream fos = new FileOutputStream(stamp)) {
-      fos.write(Long.toString(version).getBytes());
+      fos.write(version.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     } catch(final IOException e) {
       return null;
     }
     Log.i(TAG, "ANGLE libs ready in " + dir);
     return dir;
+  }
+
+  private static boolean allLibsPresent(final File dir) {
+    for(final String lib : LIBS) {
+      if(!new File(dir, lib).isFile()) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private static String abi() {
@@ -86,20 +101,21 @@ public final class AngleLibs {
     return null;
   }
 
-  private static long versionCode(final Context context) {
+  private static String versionStamp(final Context context) {
     try {
       final android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
-      return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+      final long code = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+      return code + "-" + info.lastUpdateTime;
     } catch(final PackageManager.NameNotFoundException e) {
-      return 0;
+      return "0-0";
     }
   }
 
-  private static long readStamp(final File stamp) {
+  private static String readStamp(final File stamp) {
     try {
-      return Long.parseLong(new String(java.nio.file.Files.readAllBytes(stamp.toPath())).trim());
-    } catch(final IOException | NumberFormatException e) {
-      return -1;
+      return new String(java.nio.file.Files.readAllBytes(stamp.toPath()), java.nio.charset.StandardCharsets.UTF_8).trim();
+    } catch(final IOException e) {
+      return "";
     }
   }
 }

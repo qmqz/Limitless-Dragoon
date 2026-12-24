@@ -326,7 +326,10 @@ public class Dropdown<T> extends Control {
 
       if(action == INPUT_ACTION_MENU_UP.get()) {
         final int optionCount = Dropdown.this.options.size();
-        if(Dropdown.this.hoverIndex != 0) {
+        if(optionCount == 0) {
+          return InputPropagation.HANDLED;
+        }
+        if(Dropdown.this.hoverIndex > 0) {
           this.hover(Dropdown.this.hoverIndex - 1);
         } else if(optionCount > 1 && Dropdown.this.allowWrapY) {
           this.hover(optionCount - 1);
@@ -337,7 +340,10 @@ public class Dropdown<T> extends Control {
 
       if(action == INPUT_ACTION_MENU_DOWN.get()) {
         final int optionCount = Dropdown.this.options.size();
-        if(Dropdown.this.hoverIndex != optionCount - 1) {
+        if(optionCount == 0) {
+          return InputPropagation.HANDLED;
+        }
+        if(Dropdown.this.hoverIndex < optionCount - 1) {
           this.hover(Dropdown.this.hoverIndex + 1);
         } else if(optionCount > 1 && Dropdown.this.allowWrapY) {
           this.hover(0);
@@ -347,7 +353,9 @@ public class Dropdown<T> extends Control {
       }
 
       if(action == INPUT_ACTION_MENU_CONFIRM.get() && !repeat) {
-        Dropdown.this.select(Dropdown.this.hoverIndex);
+        if(Dropdown.this.hoverIndex >= 0 && Dropdown.this.hoverIndex < Dropdown.this.options.size()) {
+          Dropdown.this.select(Dropdown.this.hoverIndex);
+        }
         this.getStack().popScreen();
         return InputPropagation.HANDLED;
       }

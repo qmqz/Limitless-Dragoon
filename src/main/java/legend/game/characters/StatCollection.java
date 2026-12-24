@@ -8,6 +8,7 @@ import legend.core.tags.Tag;
 import legend.game.combat.bent.BattleEntity27c;
 import legend.game.unpacker.FileData;
 import org.jetbrains.annotations.NotNull;
+import org.legendofdragoon.modloader.registries.RegistryDelegate;
 import org.legendofdragoon.modloader.registries.RegistryId;
 
 import java.util.Iterator;
@@ -54,7 +55,11 @@ public class StatCollection implements Iterable<RegistryId> {
 
     for(int i = 0; i < count; i++) {
       final RegistryId statTypeId = data.readRegistryId(offset);
-      final StatType statType = REGISTRIES.statTypes.getEntry(statTypeId).get();
+      final RegistryDelegate<StatType<?>> delegate = REGISTRIES.statTypes.getEntry(statTypeId);
+      if(!delegate.isValid()) {
+        continue;
+      }
+      final StatType statType = delegate.get();
       final Stat stat = statType.make(stats);
       statType.deserialize(stat, data, offset);
       stats.stats.put(statTypeId, stat);
@@ -66,7 +71,11 @@ public class StatCollection implements Iterable<RegistryId> {
   public void serialize(final ListTag tags) {
     for(final var entry : this.stats.entrySet()) {
       final RegistryId statTypeId = entry.getKey();
-      final StatType statType = REGISTRIES.statTypes.getEntry(statTypeId).get();
+      final RegistryDelegate<StatType<?>> delegate = REGISTRIES.statTypes.getEntry(statTypeId);
+      if(!delegate.isValid()) {
+        continue;
+      }
+      final StatType statType = delegate.get();
       final Stat stat = entry.getValue();
 
       final MapTag statTag = new MapTag();
@@ -82,7 +91,11 @@ public class StatCollection implements Iterable<RegistryId> {
     for(final Tag tag : tags) {
       final MapTag statTag = tag.asMap();
       final RegistryId statTypeId = statTag.get("statTypeId").asRegistryId().get();
-      final StatType statType = REGISTRIES.statTypes.getEntry(statTypeId).get();
+      final RegistryDelegate<StatType<?>> delegate = REGISTRIES.statTypes.getEntry(statTypeId);
+      if(!delegate.isValid()) {
+        continue;
+      }
+      final StatType statType = delegate.get();
       final Stat stat = statType.make(stats);
       statType.deserialize(stat, statTag);
       stats.stats.put(statTypeId, stat);

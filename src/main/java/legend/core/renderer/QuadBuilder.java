@@ -157,7 +157,9 @@ public class QuadBuilder {
 
   public QuadBuilder rgb(final Vector3f colour) {
     this.addFirstQuad();
-    Arrays.fill(this.current.colour, colour);
+    for(int i = 0; i < this.current.colour.length; i++) {
+      this.current.colour[i].set(colour);
+    }
     this.flags |= TmdObjLoader.COLOURED_FLAG;
     return this;
   }

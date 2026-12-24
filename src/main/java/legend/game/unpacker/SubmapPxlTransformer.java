@@ -134,6 +134,7 @@ public final class SubmapPxlTransformer {
 
     final int clutW = highRes ? 32 : 16;
     final int clutSize = clutW * 16 * 2;
+    final int imageDataSize = tileRect.w * (tileRect.h - 16) * 2;
 
     final FileData newData = new FileData(new byte[
       4 + // 0 ID
@@ -143,7 +144,7 @@ public final class SubmapPxlTransformer {
       clutSize + // 14 CLUT data
       4 + // clutSize + 14 Image segment size
       8 + // clutSize + 18 Image rect
-      tileRect.w * tileRect.h * 2 // 220 Image data
+      imageDataSize // 220 Image data
     ]);
 
     newData.writeInt(0x0, 0x10);
@@ -153,7 +154,7 @@ public final class SubmapPxlTransformer {
     newData.writeShort(0xe, tileRect.h - 16); // CLUT rect Y
     newData.writeShort(0x10, clutW); // CLUT rect W (high-res aren't actually 32 wide, there are two columns of CLUTs)
     newData.writeShort(0x12, 16); // CLUT rect H
-    newData.writeInt(clutSize + 0x14, tileRect.w * tileRect.h * 2); // Image segment size
+    newData.writeInt(clutSize + 0x14, 0x0c + imageDataSize); // Image segment size
     newData.writeShort(clutSize + 0x18, 0); // Image rect X
     newData.writeShort(clutSize + 0x1a, 0); // Image rect Y
     newData.writeShort(clutSize + 0x1c, tileRect.w); // Image rect W

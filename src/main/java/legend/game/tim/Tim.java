@@ -25,11 +25,19 @@ public class Tim {
     }
 
     final int magic = data.readInt(0x0);
-    if(magic != MAGIC && magic != PXL_MAGIC && magic != CLT_MAGIC) {
+    if(!isValidMagic(magic)) {
       throw new IllegalArgumentException("Invalid TIM/PXL/CLT magic: 0x%08x (expected 0x%08x, 0x%08x, or 0x%08x)".formatted(magic, MAGIC, PXL_MAGIC, CLT_MAGIC));
     }
 
     this.data = data;
+  }
+
+  public static boolean isValidMagic(final int magic) {
+    return magic == MAGIC || magic == PXL_MAGIC || magic == CLT_MAGIC;
+  }
+
+  public static boolean hasValidHeader(final FileData data) {
+    return data != null && data.size() >= MIN_HEADER_SIZE && isValidMagic(data.readInt(0x0));
   }
 
   public FileData getData() {

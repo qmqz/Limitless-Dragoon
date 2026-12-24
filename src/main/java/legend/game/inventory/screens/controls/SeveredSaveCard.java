@@ -122,7 +122,8 @@ public class SeveredSaveCard extends BlankSaveCard {
       if(this.obj == null) {
         final QuadBuilder builder = new QuadBuilder("Save card " + this.savedGame.saveName);
 
-        for(int i = 0; i < this.savedGame.characters.size(); i++) {
+        final int count = Math.min(this.savedGame.characters.size(), this.savedGame.charPortraits.size());
+        for(int i = 0; i < count; i++) {
           if(!this.charIndices.contains(i) && this.savedGame.characters.get(i).inParty()) {
             this.charIndices.add(i);
           }
@@ -144,12 +145,14 @@ public class SeveredSaveCard extends BlankSaveCard {
       for(int i = 0; i < 3; i++) {
         if(this.scroll + i < this.charIndices.size()) {
           final int charIndex = this.charIndices.getInt(this.scroll + i);
-          final int vertex = this.charVertices.getInt(charIndex);
+          if(charIndex >= 0 && charIndex < this.charVertices.size()) {
+            final int vertex = this.charVertices.getInt(charIndex);
 
-          this.transforms.transfer.set(x + 18 + i * 52, y + 8, this.getZ() * 4);
-          RENDERER.queueOrthoModel(this.obj, this.transforms, QueuedModelStandard.class)
-            .texture(this.texture)
-            .vertices(vertex, 4);
+            this.transforms.transfer.set(x + 18 + i * 52, y + 8, this.getZ() * 4);
+            RENDERER.queueOrthoModel(this.obj, this.transforms, QueuedModelStandard.class)
+              .texture(this.texture)
+              .vertices(vertex, 4);
+          }
         }
       }
 

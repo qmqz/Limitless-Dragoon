@@ -167,10 +167,10 @@ public final class GameEngine {
 
   private static final FontOptions fontOptions = new FontOptions().colour(TextColour.WHITE).noShadow().size(0.75f);
 
-  private static String statusText = "";
+  private static volatile String statusText = "";
 
-  private static boolean engineLoading = true;
-  private static boolean unpackerLoading = true;
+  private static volatile boolean engineLoading = true;
+  private static volatile boolean unpackerLoading = true;
 
   public static boolean isLoading() {
     return engineLoading || unpackerLoading;
@@ -250,11 +250,12 @@ public final class GameEngine {
 
       PLATFORM.init();
 
-      thread.start();
-
       // Find and load all mods so their global config can be shown in the title screen options menu
+      // Run before starting the unpacker thread so language loading doesn't race with I18n.translate()
       MOD_ACCESS.findMods(Path.of("./mods"), Version.VERSION);
       bootMods(MODS.getAllModIds());
+
+      thread.start();
 
       ConfigStorage.loadConfig(CONFIG, ConfigStorageLocation.GLOBAL, Path.of("config.dcnf"));
 
@@ -518,7 +519,7 @@ public final class GameEngine {
     eyeFade = 1.0f;
   }
 
-  private static long time;
+  private static volatile long time;
   private static float loadingFade;
   private static float eyeFade;
   private static float eyeColour;

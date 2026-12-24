@@ -578,7 +578,7 @@ public class TouchControlsView extends View {
         }
       }
 
-      case MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+      case MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
         final int idx = ev.getActionIndex();
         final int id = ev.getPointerId(idx);
         this.active.remove(id);
@@ -586,6 +586,11 @@ public class TouchControlsView extends View {
         if(id == this.stickPointerId) {
           this.releaseStick();
         }
+      }
+
+      case MotionEvent.ACTION_CANCEL -> {
+        this.releaseAllInputs();
+        return true;
       }
     }
 

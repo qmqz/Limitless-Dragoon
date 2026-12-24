@@ -284,6 +284,7 @@ public final class JdkCompat {
   /** Java 16 {@code ByteBuffer.put(int, ByteBuffer, int, int)}. {@code src} may be the buffer itself. */
   public static ByteBuffer put(final ByteBuffer buffer, final int index, final ByteBuffer src, final int offset, final int length) {
     final ByteBuffer from = src.duplicate();
+    from.clear();
     from.limit(offset + length);
     from.position(offset);
     return put(buffer, index, from);
@@ -578,21 +579,21 @@ public final class JdkCompat {
    * lock-free and live outside the Java heap. Writes stay on the
    * RandomAccessFile, which is coherent with the shared mapping.
    */
-  private static final ConcurrentHashMap<RandomAccessFile, ByteBuffer> MAPPED_UNPACK_FILES = new ConcurrentHashMap<>();
+  private static final java.util.Map<RandomAccessFile, ByteBuffer> MAPPED_UNPACK_FILES = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
   private static final ByteBuffer EMPTY_BUFFER = ByteBuffer.allocate(0);
 
   private static ByteBuffer mappedUnpackFile(final RandomAccessFile file) throws IOException {
-    ByteBuffer buf = MAPPED_UNPACK_FILES.get(file);
-
-    if(buf == null) {
-      final long length = file.length();
-      buf = length == 0
-        ? EMPTY_BUFFER
-        : file.getChannel().map(FileChannel.MapMode.READ_ONLY, 0, length).order(ByteOrder.nativeOrder());
-      MAPPED_UNPACK_FILES.put(file, buf);
+    synchronized(MAPPED_UNPACK_FILES) {
+      ByteBuffer buf = MAPPED_UNPACK_FILES.get(file);
+      if(buf == null) {
+        final long length = file.length();
+        buf = length == 0
+          ? EMPTY_BUFFER
+          : file.getChannel().map(FileChannel.MapMode.READ_ONLY, 0, length).order(ByteOrder.nativeOrder());
+        MAPPED_UNPACK_FILES.put(file, buf);
+      }
+      return buf;
     }
-
-    return buf;
   }
 
   /** Bulk-reads {@code size} bytes at {@code fileOffset}; backing for FileBackedFileData.getBytes(). */

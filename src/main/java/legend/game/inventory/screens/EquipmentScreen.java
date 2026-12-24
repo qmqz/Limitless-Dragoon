@@ -342,9 +342,10 @@ public class EquipmentScreen extends MenuScreen {
   }
 
   private void menuNavigateBottom() {
-    if(this.selectedSlot != 3) {
+    final int targetSlot = Math.min(3, Math.max(0, this.equipmentCount - this.slotScroll - 1));
+    if(this.selectedSlot != targetSlot) {
       playMenuSound(1);
-      this.selectedSlot = 3;
+      this.selectedSlot = targetSlot;
       this.itemHighlight.y_44 = this.menuHighlightPositionY(this.selectedSlot);
     }
   }

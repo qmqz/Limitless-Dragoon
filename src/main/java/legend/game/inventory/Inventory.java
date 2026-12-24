@@ -153,14 +153,14 @@ public class Inventory implements Iterable<ItemStack> {
     // Try to insert the item into an empty slot
     for(int i = 0; i < this.stacks.size(); i++) {
       if(this.stacks.get(i).isEmpty()) {
-        this.stacks.set(i, stack);
+        this.stacks.set(i, remaining);
         return ItemStack.EMPTY;
       }
     }
 
     // Try to expand the item list to fit the new item
     if(force || this.maxSize == 0 || this.stacks.size() < this.maxSize) {
-      this.stacks.add(stack);
+      this.stacks.add(remaining);
       return ItemStack.EMPTY;
     }
 
@@ -258,16 +258,16 @@ public class Inventory implements Iterable<ItemStack> {
     final int originalSize = stack.getSize();
     stack.shrink(toTake.getSize());
 
+    // Remove the stack from the inventory if it's empty
+    if(stack.isEmpty()) {
+      this.stacks.remove(slot);
+    }
+
     // Check to see if they tried to reduce the stack size by more than what was in there
     final int remaining = toTake.getSize() - originalSize;
     if(remaining > 0) {
       // The selected slot didn't have enough items in it, try to pull the rest from elsewhere in the inventory
       return this.take(new ItemStack(toTake.getItem(), remaining));
-    }
-
-    // Remove the stack from the inventory if it's empty
-    if(stack.isEmpty()) {
-      this.stacks.remove(slot);
     }
 
     // We took all items, nothing to see here

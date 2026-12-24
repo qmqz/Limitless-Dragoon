@@ -159,13 +159,16 @@ public final class RetailSerializer {
       charData.dlevel = charSlice.readUByte(0x13);
 
       for(int i = 0; i < 5; i++) {
-        charData.equipmentIds.put(EquipmentSlot.fromLegacy(i), LodMod.id(LodMod.EQUIPMENT_IDS[charSlice.readUByte(0x14 + i)]));
+        final int equipIndex = charSlice.readUByte(0x14 + i);
+        if(equipIndex < LodMod.EQUIPMENT_IDS.length) {
+          charData.equipmentIds.put(EquipmentSlot.fromLegacy(i), LodMod.id(LodMod.EQUIPMENT_IDS[equipIndex]));
+        }
       }
 
-      final int oldAdditionIndex = data.readByte(0x19) - additionOffsets_8004f5ac[charSlot];
+      final int oldAdditionIndex = charSlice.readByte(0x19) - additionOffsets_8004f5ac[charSlot];
 
       if(CHARACTER_ADDITIONS[charSlot].length != 0) {
-        if(oldAdditionIndex >= 0) {
+        if(oldAdditionIndex >= 0 && oldAdditionIndex < CHARACTER_ADDITIONS[charSlot].length) {
           charData.selectedAddition = CHARACTER_ADDITIONS[charSlot][oldAdditionIndex].getId();
         } else {
           charData.selectedAddition = CHARACTER_ADDITIONS[charSlot][0].getId();
@@ -183,7 +186,7 @@ public final class RetailSerializer {
       }
     }
 
-    savedGame.charIndices.removeIf(i -> i >= savedGame.characters.length);
+    savedGame.charIndices.removeIf(i -> i < 0 || i >= savedGame.characters.length);
 
     savedGame.pathIndex = data.readUShort(0x4d8);
     savedGame.dotIndex = data.readUShort(0x4da);
@@ -199,8 +202,13 @@ public final class RetailSerializer {
     savedGame.engineState = isOnWorldMap ? LodEngineStateTypes.WORLD_MAP.getId() : LodEngineStateTypes.SUBMAP.getId();
     savedGame.engineStateData = new MapTag();
 
-    final RetailSavedGame.SavedCharacter charData = savedGame.characters[savedGame.charIndices.getInt(0)];
-    savedGame.maxHp = Legacy.RETAIL_HP[savedGame.charIndices.getInt(0)][charData.level - 1];
-    savedGame.maxMp = charData.dlevel * 20;
+    if(!savedGame.charIndices.isEmpty()) {
+      final int leadCharIndex = savedGame.charIndices.getInt(0);
+      final RetailSavedGame.SavedCharacter charData = savedGame.characters[leadCharIndex];
+      final int[] hpTable = Legacy.RETAIL_HP[leadCharIndex];
+      final int levelIndex = Math.max(0, Math.min(charData.level - 1, hpTable.length - 1));
+      savedGame.maxHp = hpTable[levelIndex];
+      savedGame.maxMp = charData.dlevel * 20;
+    }
   }
 }

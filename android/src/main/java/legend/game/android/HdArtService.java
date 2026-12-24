@@ -235,6 +235,10 @@ public final class HdArtService extends Service {
   @Override
   public void onTimeout(final int startId, final int type) {
     this.stop("Android paused the download. Tap Continue to go on.");
+    this.handler.removeCallbacks(this.tick);
+    if(this.wakeLock != null && this.wakeLock.isHeld()) {
+      this.wakeLock.release();
+    }
     this.stopForeground(STOP_FOREGROUND_REMOVE);
     this.stopSelf();
   }
@@ -243,6 +247,10 @@ public final class HdArtService extends Service {
   public void onDestroy() {
     if(download != null) {
       download.pause();
+    }
+    this.handler.removeCallbacks(this.tick);
+    if(this.wakeLock != null && this.wakeLock.isHeld()) {
+      this.wakeLock.release();
     }
     super.onDestroy();
   }

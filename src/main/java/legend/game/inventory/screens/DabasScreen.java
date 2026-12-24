@@ -213,15 +213,18 @@ public class DabasScreen extends MenuScreen {
           final int itemId = dabasData.items_14[i];
 
           if(itemId != 0) {
-            if(itemId > 192) {
-              event.rewards.add(new ItemStack(REGISTRIES.items.getEntry(LodMod.id(LodMod.ITEM_IDS[itemId - 192])).get()));
-            } else {
+            if(itemId >= 192) {
+              final int index = itemId - 192;
+              if(index < LodMod.ITEM_IDS.length) {
+                event.rewards.add(new ItemStack(REGISTRIES.items.getEntry(LodMod.id(LodMod.ITEM_IDS[index])).get()));
+              }
+            } else if(itemId > 0 && itemId < LodMod.EQUIPMENT_IDS.length) {
               event.rewards.add(REGISTRIES.equipment.getEntry(LodMod.id(LodMod.EQUIPMENT_IDS[itemId])).get());
             }
           }
         }
 
-        if(dabasData.specialItem_2c != 0) {
+        if(dabasData.specialItem_2c > 0 && dabasData.specialItem_2c < LodMod.EQUIPMENT_IDS.length) {
           event.specialReward = REGISTRIES.equipment.getEntry(LodMod.id(LodMod.EQUIPMENT_IDS[dabasData.specialItem_2c])).get();
         }
 
@@ -392,6 +395,7 @@ public class DabasScreen extends MenuScreen {
 
     if(equipmentCount != 0 && gameState_800babc8.equipment_1e8.size() + equipmentCount >= 0x100 || itemCount != 0 && gameState_800babc8.items_2e9.getSize() + itemCount > CONFIG.getConfig(CoreMod.INVENTORY_SIZE_CONFIG.get())) {
       menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod.ui.dabas.too_many_items"), MessageBoxType.ALERT, result -> {}));
+      this.enableButtons();
       return;
     }
 

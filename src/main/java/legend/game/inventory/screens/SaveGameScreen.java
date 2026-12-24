@@ -336,6 +336,11 @@ public class SaveGameScreen extends MenuScreen {
 
   private void onNewSaveResult(final MessageBoxResult result, final String name) {
     if(result == MessageBoxResult.YES) {
+      if(name == null || IoHelper.slugName(name).isBlank()) {
+        menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.save_game.save_failed"), MessageBoxType.ALERT, result1 -> { }));
+        return;
+      }
+
       if(gameState_800babc8.campaign.saveExists(name)) {
         menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.save_game.save_name_in_use"), MessageBoxType.ALERT, result1 -> { }));
         return;

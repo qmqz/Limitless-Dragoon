@@ -343,10 +343,12 @@ public class MainMenuScreen extends MenuScreen {
           this.charIndex++;
           this.charCards[this.charIndex].focus();
         }
+        return InputPropagation.HANDLED;
       }
 
       if(action == INPUT_ACTION_MENU_LEFT.get() || action == INPUT_ACTION_MENU_RIGHT.get()) {
         this.lastSelectedButton.focus();
+        return InputPropagation.HANDLED;
       }
 
       if(action == INPUT_ACTION_MENU_CONFIRM.get()) {
@@ -406,7 +408,7 @@ public class MainMenuScreen extends MenuScreen {
     }
 
     this.upArrow.setVisibility(this.charScroll > 0);
-    this.downArrow.setVisibility(scroll < gameState_800babc8.charIds_88.size() - this.charCards.length);
+    this.downArrow.setVisibility(this.charScroll < gameState_800babc8.charIds_88.size() - this.charCards.length);
   }
 
   @Override
@@ -492,7 +494,9 @@ public class MainMenuScreen extends MenuScreen {
     this.renderNumber(128, 184, getTimestampPart(gameState_800babc8.timestamp_a0, 0), 3);
     this.renderNumber(152, 184, getTimestampPart(gameState_800babc8.timestamp_a0, 1), 2, 0x1);
     this.renderNumber(170, 184, getTimestampPart(gameState_800babc8.timestamp_a0, 2), 2, 0x1);
-    renderText(DiscLanguage.nameOnOneLine(DiscLanguage.MENU, chapterNames_80114248[gameState_800babc8.chapterIndex_98]), 94, 24, UI_TEXT_CENTERED);
+    if(gameState_800babc8.chapterIndex_98 >= 0 && gameState_800babc8.chapterIndex_98 < chapterNames_80114248.length) {
+      renderText(DiscLanguage.nameOnOneLine(DiscLanguage.MENU, chapterNames_80114248[gameState_800babc8.chapterIndex_98]), 94, 24, UI_TEXT_CENTERED);
+    }
 
     // The retail lines between the buttons are too short, so we just draw more line where the texture ends
     final Matrix4f transforms = new Matrix4f();

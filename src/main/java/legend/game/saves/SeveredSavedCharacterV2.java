@@ -90,7 +90,8 @@ public class SeveredSavedCharacterV2 implements SavedCharacter {
       if(REGISTRIES.additions.hasEntry(this.selectedAddition)) {
         character.selectedAddition_19 = this.selectedAddition;
       } else {
-        character.selectedAddition_19 = character.getUnlockedAdditions().getFirst();
+        final var unlocked = character.getUnlockedAdditions();
+        character.selectedAddition_19 = unlocked.isEmpty() ? null : unlocked.get(0);
       }
     }
 

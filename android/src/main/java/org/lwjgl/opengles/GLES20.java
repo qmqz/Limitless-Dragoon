@@ -403,7 +403,8 @@ public class GLES20 {
   }
 
   public static void glTexImage2D(final int target, final int level, final int internalformat, final int width, final int height, final int border, final int format, final int type, final long pixels) {
-    legend.game.android.GlNative.glTexImage2D(target, level, sizedInternalFormat(internalformat, type), width, height, border, format, type, pixels == 0L ? null : MemoryUtil.bufferForAddress(pixels), 0);
+    final Buffer buf = pixels == 0L ? null : MemoryUtil.bufferForAddress(pixels);
+    legend.game.android.GlNative.glTexImage2D(target, level, sizedInternalFormat(internalformat, type), width, height, border, format, type, buf, byteOff(buf));
   }
 
   public static void glTexSubImage2D(final int target, final int level, final int xoffset, final int yoffset, final int width, final int height, final int format, final int type, final Buffer pixels) {
@@ -415,7 +416,8 @@ public class GLES20 {
   }
 
   public static void glTexSubImage2D(final int target, final int level, final int xoffset, final int yoffset, final int width, final int height, final int format, final int type, final long pixels) {
-    legend.game.android.GlNative.glTexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, pixels == 0L ? null : MemoryUtil.bufferForAddress(pixels), 0);
+    final Buffer buf = pixels == 0L ? null : MemoryUtil.bufferForAddress(pixels);
+    legend.game.android.GlNative.glTexSubImage2D(target, level, xoffset, yoffset, width, height, format, type, buf, byteOff(buf));
   }
 
   public static void glCompressedTexImage2D(final int target, final int level, final int internalformat, final int width, final int height, final int border, final java.nio.ByteBuffer data) {

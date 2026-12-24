@@ -530,7 +530,7 @@ public class ShopScreen extends MenuScreen {
     } else if(this.menuState == MenuState.SELL_10) {
       final int count = this.sellType != 0 ? gameState_800babc8.items_2e9.getSize() : gameState_800babc8.equipment_1e8.size();
 
-      for(int i = 0; i < Math.min(count, 6); i++) {
+      for(int i = 0; i < Math.min(count - this.invScroll_8011e0e4, 6); i++) {
         if(this.invIndex_8011e0e0 != i && MathHelper.inBox((int)this.mouseX, (int)this.mouseY, 138, this.menuEntryY(i), 220, 17)) {
           playMenuSound(1);
           this.invIndex_8011e0e0 = i;
@@ -580,7 +580,7 @@ public class ShopScreen extends MenuScreen {
     } else if(this.menuState == MenuState.SELL_10) {
       final int count = this.sellType != 0 ? gameState_800babc8.items_2e9.getSize() : gameState_800babc8.equipment_1e8.size();
 
-      for(int i = 0; i < Math.min(count, 6); i++) {
+      for(int i = 0; i < Math.min(count - this.invScroll_8011e0e4, 6); i++) {
         if(MathHelper.inBox((int)this.mouseX, (int)this.mouseY, 138, this.menuEntryY(i), 220, 17)) {
           this.invIndex_8011e0e0 = i;
           this.selectedInventoryRowRenderable_800bdbe4.y_44 = this.menuEntryY(i);
@@ -743,7 +743,7 @@ public class ShopScreen extends MenuScreen {
 
     final String itemText = I18n.translate(entry.item.getNameTranslationKey());
     menuStack.pushScreen(new QuantityMessageBoxScreen(I18n.translate("lod_core.ui.shop.buy", itemText), 1, maxQuantity, MessageBoxType.CONFIRMATION, result -> {
-      if(result.messageBoxResult == MessageBoxResult.YES) {
+      if(result.messageBoxResult == MessageBoxResult.YES && result.cycleValue > 0) {
         EVENTS.postEvent(new ShopBuyEvent(this.shop, entry.item));
 
         for(int i = 0; i < result.cycleValue; i++) {
@@ -906,7 +906,7 @@ public class ShopScreen extends MenuScreen {
       final String itemText = I18n.translate(inv.getNameTranslationKey());
 
       menuStack.pushScreen(new QuantityMessageBoxScreen(I18n.translate("lod_core.ui.shop.sell", itemText), 1, maxQuantity, MessageBoxType.CONFIRMATION, result -> {
-        if(result.messageBoxResult == MessageBoxResult.YES) {
+        if(result.messageBoxResult == MessageBoxResult.YES && result.cycleValue > 0) {
           final boolean taken;
           final int count;
           if(this.sellType != 0) {
@@ -1214,14 +1214,6 @@ public class ShopScreen extends MenuScreen {
           this.menuSell10NavigateDown();
           this.allowWrapY = false;
           return InputPropagation.HANDLED;
-        }
-
-        if(action == INPUT_ACTION_MENU_LEFT.get() || action == INPUT_ACTION_MENU_RIGHT.get()) {
-          if(!this.inv.isEmpty() && this.activeExtension instanceof EquipmentShopExtension && !characterIndices_800bdbb8.isEmpty()) {
-            final int invIndex = this.invScroll_8011e0e4 + this.invIndex_8011e0e0;
-            final ShopEntry<? extends InventoryEntry<?>> inv = this.inv.get(invIndex);
-            return this.activeExtension.inputActionPressed(this, this.shop, gameState_800babc8, inv, invIndex, action, repeat);
-          }
         }
 
         if(action == INPUT_ACTION_MENU_BACK.get() && !repeat) {

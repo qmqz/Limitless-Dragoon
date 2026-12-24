@@ -21,10 +21,14 @@ import org.joml.Vector4fc;
 import org.lwjgl.BufferUtils;
 
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.nio.FloatBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -73,6 +77,7 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
 
   private final Map<Path, ShaderStage> stages = new HashMap<>();
   private final Function<Shader<Options>, Supplier<Options>> optionsSupplier;
+  private final List<WeakReference<Uniform>> uniforms = new ArrayList<>();
   private Supplier<Options> options;
   private int shader = -1;
 
@@ -134,6 +139,7 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
       }
 
       this.shader = newProgram;
+      this.refreshUniforms();
       this.options = this.optionsSupplier.apply(this);
       success = true;
     } finally {
@@ -272,14 +278,33 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
     return new UniformFloat(name);
   }
 
+  private void refreshUniforms() {
+    final Iterator<WeakReference<Uniform>> it = this.uniforms.iterator();
+    while(it.hasNext()) {
+      final Uniform uniform = it.next().get();
+      if(uniform == null) {
+        it.remove();
+      } else {
+        uniform.refresh();
+      }
+    }
+  }
+
   private class Uniform {
-    final int loc;
+    private final String name;
+    int loc;
 
     private Uniform(final String name) {
-      this.loc = glGetUniformLocation(GlesShader.this.shader, name);
+      this.name = name;
+      this.refresh();
+      GlesShader.this.uniforms.add(new WeakReference<>(this));
+    }
+
+    private void refresh() {
+      this.loc = glGetUniformLocation(GlesShader.this.shader, this.name);
 
       if(this.loc == GL_INVALID_INDEX) {
-        LOGGER.error("Uniform %s not found in shader %d", name, GlesShader.this.shader);
+        LOGGER.error("Uniform %s not found in shader %d", this.name, GlesShader.this.shader);
       }
     }
   }

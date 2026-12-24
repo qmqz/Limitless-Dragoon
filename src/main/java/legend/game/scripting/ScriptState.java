@@ -892,7 +892,7 @@ public class ScriptState<T extends ScriptedObject> {
     }
 
     // Float compare
-    if(operandA.isFloat() && operandB.isFloat()) {
+    if((operandA.isFloat() || operandB.isFloat()) && op >= 0 && op <= 5) {
       return switch(op) {
         case 0 -> operandA.getFloat() < operandB.getFloat() || MathHelper.flEq(operandA.getFloat(), operandB.getFloat());
         case 1 -> operandA.getFloat() < operandB.getFloat() && !MathHelper.flEq(operandA.getFloat(), operandB.getFloat());
@@ -900,10 +900,6 @@ public class ScriptState<T extends ScriptedObject> {
         case 3 -> !MathHelper.flEq(operandA.getFloat(), operandB.getFloat());
         case 4 -> operandA.getFloat() > operandB.getFloat() && !MathHelper.flEq(operandA.getFloat(), operandB.getFloat());
         case 5 -> operandA.getFloat() > operandB.getFloat() || MathHelper.flEq(operandA.getFloat(), operandB.getFloat());
-        case 6 -> (operandA.get() & operandB.get()) != 0;
-        case 7 -> (operandA.get() & operandB.get()) == 0;
-        case 8 -> operandA.get() != 0 && operandB.get() != 0;
-        case 9 -> operandA.get() != 0 || operandB.get() != 0;
         default -> false;
       };
     }
@@ -1164,6 +1160,17 @@ public class ScriptState<T extends ScriptedObject> {
    */
   @Method(0x80016a84L)
   public FlowControl scriptDivide() {
+    if(this.context.params_20[0].isFloat() || this.context.params_20[1].isFloat()) {
+      final float divisor = this.context.params_20[0].getFloat();
+      if(divisor == 0.0f) {
+        this.context.params_20[1].set(this.context.params_20[1].getFloat() >= 0.0f ? -1.0f : 1.0f);
+        return FlowControl.CONTINUE;
+      }
+
+      this.context.params_20[1].div(this.context.params_20[0]);
+      return FlowControl.CONTINUE;
+    }
+
     final int divisor = this.context.params_20[0].get();
 
     if(divisor == 0) {

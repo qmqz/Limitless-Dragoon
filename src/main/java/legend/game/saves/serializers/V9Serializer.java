@@ -111,7 +111,7 @@ public final class V9Serializer {
       savedGame.charPortraits.add(new Rect4i(data.readShort(offset), data.readShort(offset), data.readShort(offset), data.readShort(offset)));
     }
 
-    savedGame.activeParty.removeIf(i -> i >= savedGame.characters.size());
+    savedGame.activeParty.removeIf(i -> i < 0 || i >= savedGame.characters.size());
 
     /*savedGame.characterInitialized = */data.readInt(offset);
 

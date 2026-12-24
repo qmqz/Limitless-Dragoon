@@ -162,7 +162,7 @@ public class StatusScreen extends MenuScreen {
       }
 
       if(this.downArrow != null) {
-        if(this.spellScrollIndex + this.MAX_SPELLS < allSpellCount) {
+        if(this.spellScrollIndex + this.MAX_SPELLS < unlockedSpells.size()) {
           this.downArrow.flags_00 &= ~Renderable58.FLAG_INVISIBLE;
         } else {
           this.downArrow.flags_00 |= Renderable58.FLAG_INVISIBLE;
@@ -209,7 +209,7 @@ public class StatusScreen extends MenuScreen {
   }
 
   private void menuNavigateDown() {
-    if(this.downArrow.flags_00 < Renderable58.FLAG_INVISIBLE) {
+    if(this.downArrow != null && (this.downArrow.flags_00 & Renderable58.FLAG_INVISIBLE) == 0) {
       this.spellScrollIndex += 1;
     }
   }

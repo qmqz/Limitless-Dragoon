@@ -3,6 +3,7 @@ package legend;
 import discord.DiscordRichPresence;
 import legend.core.Updater;
 import legend.game.Scus94491BpeSegment_8004;
+import legend.game.combat.Battle;
 import legend.game.scripting.FlowControl;
 import legend.game.scripting.RunningScript;
 import legend.game.scripting.ScriptSubfuncRegistry;
@@ -18,10 +19,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FollowUpWiringTest {
   private static final String UPDATE_REPO_PROPERTY = "limitlessdragoon.updateRepo";
@@ -118,6 +121,25 @@ class FollowUpWiringTest {
 
     final byte[] bad = new byte[0x18];
     bad[0] = 0x20;
+    assertFalse(Tim.hasValidHeader(new FileData(bad)));
     assertThrows(IllegalArgumentException.class, () -> new Tim(new FileData(bad)));
+  }
+
+  @Test
+  void battleDetectsRetailTmdLoadedAsTim() {
+    // Matches retail DRGN0.BIN/0 header passed to Battle.loadCombatantTim (GH#330b)
+    final byte[] tmdContainer = new byte[0x20];
+    tmdContainer[0x00] = 0x0c; // 0x0000000c
+    tmdContainer[0x0c] = 0x41; // TMD magic -> Rect4i(x=0x41, y=0, w=0, h=0)
+    assertTrue(Battle.isRetailTmdLoadedAsTim(new FileData(tmdContainer)));
+
+    final byte[] validTim = new byte[0x20];
+    validTim[0x00] = Tim.MAGIC;
+    validTim[0x0c] = 0x41;
+    assertFalse(Battle.isRetailTmdLoadedAsTim(new FileData(validTim)));
+
+    final byte[] garbage = new byte[0x20];
+    garbage[0x00] = 0x20;
+    assertFalse(Battle.isRetailTmdLoadedAsTim(new FileData(garbage)));
   }
 }

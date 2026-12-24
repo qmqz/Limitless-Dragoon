@@ -240,7 +240,7 @@ class FrameInterpolator {
 
     for(final Blend blend : this.blends) {
       final Geometry geometry = blend.to.geometry;
-      if(geometry != null && geometry.from == null) {
+      if(geometry != null && geometry.from == null && blend.from.geometry != null) {
         geometry.blendFrom(blend.from.geometry, blend.ortho ? SCREEN_JUMP_MAX : WORLD_JUMP_MAX);
         this.blendedGeometries.add(geometry);
       }

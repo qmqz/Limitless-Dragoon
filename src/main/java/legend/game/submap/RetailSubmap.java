@@ -693,7 +693,7 @@ public class RetailSubmap extends Submap {
       sobj.texture = null;
     }
 
-    if(this.sobjTextureOverrides.containsKey(sobj.sobjIndex_12e)) {
+    if(this.sobjTextureOverrides.containsKey(sobj.sobjIndex_12e) && sobj.sobjIndex_12e >= 0 && sobj.sobjIndex_12e < this.pxls.size()) {
       sobj.texture = Texture.create("Sobj " + sobj.sobjIndex_12e + " texture override", this.sobjTextureOverrides.get(sobj.sobjIndex_12e));
       final Tim oldTexture = this.pxls.get(sobj.sobjIndex_12e);
       TmdObjLoader.fromModel("SobjModel (index " + sobj.sobjIndex_12e + ')', sobj.model_00, oldTexture.getImageRect().w * oldTexture.getBpp().widthDivisor, oldTexture.getImageRect().h);
@@ -1098,7 +1098,7 @@ public class RetailSubmap extends Submap {
       final Path basePath = next.resolveBaseTexturePath();
       try {
         final Texture reloadedBase = loadManifestTexture("Submap manifest base " + this.cut, basePath);
-        if(this.baseTextureOwnedByManifest && this.backgroundTexture != null) {
+        if(this.backgroundTexture != null) {
           this.backgroundTexture.delete();
         }
         this.backgroundTexture = reloadedBase;
@@ -1118,7 +1118,7 @@ public class RetailSubmap extends Submap {
         final Path cutoutPath = next.resolveTexturePath(cutout.texture());
         try {
           final Texture reloadedCutout = loadManifestTexture("Submap manifest foreground " + cutout.id(), cutoutPath);
-          if(this.foregroundOwnedByManifest[slot] && this.foregroundTextures[slot] != null) {
+          if(this.foregroundTextures[slot] != null) {
             this.foregroundTextures[slot].delete();
           }
           this.foregroundTextures[slot] = reloadedCutout;

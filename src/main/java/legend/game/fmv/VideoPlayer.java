@@ -400,21 +400,12 @@ public final class VideoPlayer {
       tightFrameBuffer = MemoryUtil.memAlloc(totalBytes);
     }
 
-    if(buffer.isDirect()) {
-      final long srcBase = MemoryUtil.memAddress(buffer);
-      final long dstBase = MemoryUtil.memAddress(tightFrameBuffer);
-      for(int y = 0; y < videoHeight; y++) {
-        MemoryUtil.memCopy(srcBase + (long)y * stride, dstBase + (long)y * rowBytes, rowBytes);
-      }
-    } else {
-      for(int y = 0; y < videoHeight; y++) {
-        final int srcRowStart = startPos + y * stride;
-        buffer.position(srcRowStart);
-        for(int x = 0; x < rowBytes; x++) {
-          tightFrameBuffer.put(y * rowBytes + x, buffer.get(srcRowStart + x));
-        }
-      }
-      buffer.position(startPos);
+    tightFrameBuffer.clear();
+    final ByteBuffer src = buffer.duplicate();
+    for(int y = 0; y < videoHeight; y++) {
+      final int rowStart = startPos + y * stride;
+      src.limit(rowStart + rowBytes).position(rowStart);
+      tightFrameBuffer.put(src);
     }
 
     tightFrameBuffer.position(0).limit(totalBytes);

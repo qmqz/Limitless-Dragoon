@@ -145,6 +145,7 @@ public class CampaignSelectionScreen extends MenuScreen {
         if(result == MessageBoxResult.YES) {
           this.loadSaves(campaign);
         } else {
+          bootMods(MODS.getAllModIds());
           this.selectLock = false;
         }
       }));
@@ -204,7 +205,9 @@ public class CampaignSelectionScreen extends MenuScreen {
   }
 
   private void changeMods(final Campaign campaign, final Runnable onClose) {
-    final Set<String> originalMods = Set.of(campaign.config.getConfig(CoreMod.ENABLED_MODS_CONFIG.get()));
+    final Set<String> originalMods = campaign.config.hasConfig(CoreMod.ENABLED_MODS_CONFIG.get())
+      ? Set.of(campaign.config.getConfig(CoreMod.ENABLED_MODS_CONFIG.get()))
+      : new HashSet<>(MODS.getAllModIds());
     final Set<String> modIds = new HashSet<>(originalMods);
 
     menuStack.pushScreen(new ModsScreen(modIds, () -> {
@@ -240,7 +243,7 @@ public class CampaignSelectionScreen extends MenuScreen {
               this.menuEscape();
             }
           } catch(final IOException e) {
-            LOGGER.error(I18n.translate("lod_core.ui.campaign_selection.failed_to_delete_campaign"), e);
+            LOGGER.error("%s", I18n.translate("lod_core.ui.campaign_selection.failed_to_delete_campaign"), e);
             this.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.campaign_selection.failed_to_delete_campaign"), MessageBoxType.ALERT, result1 -> {})));
           }
         }

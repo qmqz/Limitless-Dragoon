@@ -17,22 +17,16 @@ public class MrgArchive implements Iterable<MrgArchive.Entry> {
 
       if(size != 0) {
         final int offset = data.readInt(0x8 + i * 0x8);
+        final int resolvedOffset = sectorAligned ? offset * 0x800 : offset;
 
         for(int duplicateIndex = 0; duplicateIndex < i; duplicateIndex++) {
-          if(this.entries[duplicateIndex] != null && this.entries[duplicateIndex].offset == offset) {
-            this.entries[i] = new Entry(offset, size, size, duplicateIndex);
+          if(this.entries[duplicateIndex] != null && this.entries[duplicateIndex].offset == resolvedOffset) {
+            this.entries[i] = new Entry(resolvedOffset, size, size, duplicateIndex);
             continue outer;
           }
         }
 
-        final Entry fileData;
-        if(sectorAligned) {
-          fileData = new Entry(offset * 0x800, size);
-        } else {
-          fileData = new Entry(offset, size);
-        }
-
-        this.entries[i] = fileData;
+        this.entries[i] = new Entry(resolvedOffset, size);
       }
     }
 
@@ -42,13 +36,14 @@ public class MrgArchive implements Iterable<MrgArchive.Entry> {
 
       if(size == 0) {
         final int offset = data.readInt(0x8 + i * 0x8);
-        final int parentIndex = this.getRealEntryByOffset(offset);
+        final int resolvedOffset = sectorAligned ? offset * 0x800 : offset;
+        final int parentIndex = this.getRealEntryByOffset(resolvedOffset);
 
         if(parentIndex != -1) {
           final Entry parent = this.getEntry(parentIndex);
           this.entries[i] = new Entry(parent.offset, parent.size, size, parentIndex);
         } else {
-          this.entries[i] = new Entry(offset, size);
+          this.entries[i] = new Entry(resolvedOffset, size);
         }
       }
     }

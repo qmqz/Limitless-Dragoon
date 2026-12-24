@@ -139,30 +139,42 @@ public class ListBox<T> extends Control {
   }
 
   public void removeIf(final Predicate<T> predicate) {
-    final List<ListBox<T>.Entry> entries = this.findControls((Class<ListBox<T>.Entry>)(Class)Entry.class, c -> predicate.test(c.data));
-
-    for(int i = 0; i < entries.size(); i++) {
-      final ListBox<T>.Entry entry = entries.get(i);
-
-      this.removeControl(entry);
-      this.entries.removeIf(e -> predicate.test(e.data));
-
-      if(this.visibleEntries() < this.maxVisibleEntries) {
-        if(this.scroll > 0) {
-          this.scroll--;
-        } else if(this.slot >= this.entries.size() && !this.entries.isEmpty()) {
-          this.select(this.entries.size() - 1);
+    boolean removedAny = false;
+    for(int i = this.entries.size() - 1; i >= 0; i--) {
+      final ListBox<T>.Entry entry = this.entries.get(i);
+      if(predicate.test(entry.data)) {
+        this.removeControl(entry);
+        this.entries.remove(i);
+        if(i < this.slot) {
+          this.slot--;
         }
+        removedAny = true;
+      }
+    }
+
+    if(removedAny) {
+      if(this.entries.isEmpty()) {
+        this.scroll = 0;
+        this.slot = 0;
+      } else {
+        final int maxScroll = Math.max(0, this.entries.size() - this.maxVisibleEntries);
+        this.scroll = Math.min(this.scroll, maxScroll);
+        this.slot = Math.max(0, Math.min(this.slot, this.entries.size() - 1));
+        this.select(this.slot);
       }
 
       this.updateEntries();
-
     }
   }
 
   public void clear() {
+    for(final ListBox<T>.Entry entry : this.entries) {
+      this.removeControl(entry);
+    }
+    this.entries.clear();
     this.scroll = 0;
     this.slot = 0;
+    this.updateEntries();
   }
 
   public void sort(final Comparator<T> comparator) {

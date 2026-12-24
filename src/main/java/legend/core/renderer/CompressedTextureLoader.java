@@ -423,7 +423,7 @@ public final class CompressedTextureLoader {
       final long byteLength = buf.getLong(entryOffset + 8);
       final long uncompressedByteLength = buf.getLong(entryOffset + 16);
 
-      if(byteOffset < 0L || byteLength <= 0L || byteLength > Integer.MAX_VALUE || byteOffset + byteLength > size) {
+      if(byteOffset < 0L || byteLength <= 0L || byteLength > Integer.MAX_VALUE || byteLength > size || byteOffset > size - byteLength) {
         throw new IllegalArgumentException(
           "Invalid KTX2 mip level " + level + " range: offset=" + byteOffset + " length=" + byteLength + " fileSize=" + size
         );
