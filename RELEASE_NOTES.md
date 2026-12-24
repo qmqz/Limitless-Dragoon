@@ -1,15 +1,6 @@
 # Limitless Dragoon 2.0.5
 
-A hotfix for Android 12 and older phones: the game froze on the title screen with loud static and then closed.
-
-## Fixed on Android
-
-- **Freeze and static on the title screen on Android 12 and older.** The HD dialogue letters called a collection helper (`toArray(IntFunction)` through fastutil's `ObjectCollection`) that only exists on Android 13 and newer, so older phones (such as the Galaxy Note 8 on Android 9) crashed on the title screen. The minecart HD texture also switched from `getFirst()` to `get(0)` for compatibility on older Android versions, and the build's API surface check now catches inherited JDK default methods called through library/app types so this class of bug can't slip through again.
-- **2-minute hang on shutdown/crash during audio dropouts.** When the audio thread underruns every tick, it ran at `MAX_PRIORITY` without sleeping and starved `AudioThread.destroy()` on the game thread while buzzing for minutes after a crash (as seen in the Note 8 log). `destroy()` now signals shutdown before acquiring the lock so it exits cleanly right away.
-
-## Also in this update (from 2.0.4)
-
-Android bug fixes for Compatibility renderer freezes, audio static on underrun, setup screen toggles, default debug logging, and saving controller/touch settings.
+A hotfix for Android 12 and older phones: fixes the title-screen crash and the 2-minute shutdown hang with buzzing audio.
 
 ## Want the HD art?
 
@@ -20,13 +11,10 @@ It's an optional, separate download. Without it you see the original art.
 
 If you already have the HD art, you don't need to download it again.
 
-### 2.0.4 fixes
+## Fixed on Android
 
-- **Controller layout & button settings now save reliably.** Changing global or campaign settings (such as preferred controller button labels, touch movement control, touch shoulder layout, touch layout, and controller keybinds) now saves immediately instead of waiting until you back all the way out of Options.
-- **Setup screen toggle buttons.** Replaced the tiny unstyled switch on the **Compatibility renderer** card with a full-card toggle button and a clear **ON / OFF** pill.
-- **Debug logging enabled by default & available on the setup screen.** Verbose logs (`Documents/Limitless Dragoon/logs/debug-*.log`) now record by default and can be toggled directly from the setup screen, so freezes before reaching the in-game Options menu still produce logs for bug reports.
-- **Stronger Compatibility renderer & shader warmup fix.** Enabling **Compatibility renderer** now also disables GL program binary caching (`GL_OES_get_program_binary`) and shader warmup draws, and shader warmup zero-initializes its uniform buffer to avoid GPU hangs on older Mali/Exynos drivers.
-- **Audio static / underrun fix.** Hardened Android audio streaming so partial `AudioTrack` writes aren't dropped and underruns no longer rapidly pause and resume the audio track.
+- **Freeze and static on the title screen on Android 12 and older.** The HD dialogue letters called a collection helper (`toArray(IntFunction)` through fastutil's `ObjectCollection`) that only exists on Android 13 and newer, so older phones (such as the Galaxy Note 8 on Android 9) crashed on the title screen. The minecart HD texture also switched from `getFirst()` to `get(0)` for compatibility on older Android versions, and the build's API surface check now catches inherited JDK default methods called through library/app types so this class of bug can't slip through again.
+- **2-minute hang on shutdown/crash during audio dropouts.** When the audio thread underruns every tick, it ran at `MAX_PRIORITY` without sleeping and starved `AudioThread.destroy()` on the game thread while buzzing for minutes after a crash (as seen in the Note 8 log). `destroy()` now signals shutdown before acquiring the lock so it exits cleanly right away.
 
 ## Updating on PC
 
@@ -51,7 +39,7 @@ Don't uninstall the old app first. Your saves, game data and HD art stay, so you
 
 ## What hasn't been tested
 
-- **Android:** the 2.0.3 visual effects and the 2.0.4/2.0.5 fixes were verified with automated checks on a computer and not yet confirmed across a full playthrough on a real phone.
+- **Android:** the 2.0.5 fixes were verified with automated checks on a computer and not yet confirmed on a real phone running Android 12 or older.
 - **Spanish:** selected scenes were tested on PC, not the whole game.
 - **Steam Deck and Mac** are still experimental. Nobody has told us yet how they run on a real Deck or Mac.
 
@@ -67,4 +55,4 @@ The Android version is built on [Severed Chains for Android](https://github.com/
 
 Limitless Dragoon is built on [Severed Chains](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains) by the Legend of Dragoon Modding community.
 
-[Limitless Dragoon 2.0.3 release notes](https://github.com/qmqz/Limitless-Dragoon/releases/tag/release-2.0.3)
+[Limitless Dragoon 2.0.4 release notes](https://github.com/qmqz/Limitless-Dragoon/releases/tag/release-2.0.4)
