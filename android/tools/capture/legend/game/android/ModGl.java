@@ -28,6 +28,7 @@ public final class ModGl {
   public static final int GL_ACTIVE_UNIFORM_BLOCKS = 0x8A36;
   public static final int GL_ATTACHED_SHADERS = 0x8B85;
   public static final int GL_BLEND = 0x0BE2;
+  public static final int GL_BLEND_EQUATION_RGB = 0x8009;
   public static final int GL_CCW = 0x0901;
   public static final int GL_CLAMP_TO_EDGE = 0x812F;
   public static final int GL_COLOR = 0x1800;
@@ -44,9 +45,12 @@ public final class ModGl {
   public static final int GL_DEPTH_WRITEMASK = 0x0B72;
   public static final int GL_DRAW_FRAMEBUFFER = 0x8CA9;
   public static final int GL_DRAW_FRAMEBUFFER_BINDING = 0x8CA6;
+  public static final int GL_FALSE = 0;
   public static final int GL_FRAGMENT_SHADER = 0x8B30;
   public static final int GL_FRAMEBUFFER_COMPLETE = 0x8CD5;
   public static final int GL_FRONT_FACE = 0x0B46;
+  public static final int GL_FUNC_ADD = 0x8006;
+  public static final int GL_FUNC_REVERSE_SUBTRACT = 0x800B;
   public static final int GL_GEOMETRY_SHADER = 0x8DD9;
   public static final int GL_INVALID_INDEX = -1;
   public static final int GL_LESS = 0x0201;
@@ -65,6 +69,7 @@ public final class ModGl {
   public static final int GL_TEXTURE_MIN_FILTER = 0x2801;
   public static final int GL_TEXTURE_WRAP_S = 0x2802;
   public static final int GL_TEXTURE_WRAP_T = 0x2803;
+  public static final int GL_TRIANGLES = 0x0004;
   public static final int GL_UNIFORM_BLOCK_BINDING = 0x8A3F;
   public static final int GL_UNSIGNED_BYTE = 0x1401;
   public static final int GL_VERTEX_ARRAY_BINDING = 0x85B5;
@@ -139,9 +144,16 @@ public final class ModGl {
   public static int glGetUniformi(final int program, final int location) { return 0; }
   public static void glUniform1f(final int location, final float a) { }
   public static void glUniform1i(final int location, final int a) { }
+  public static void glUniform2i(final int location, final int a, final int b) { }
   public static void glUniform2f(final int location, final float a, final float b) { }
   public static void glUniform3f(final int location, final float a, final float b, final float c) { }
+  public static void glUniform3fv(final int location, final float[] values) { }
   public static void glUniform4f(final int location, final float a, final float b, final float c, final float d) { }
+  public static void glBlendEquation(final int mode) { }
+  public static void glBlendEquationSeparate(final int modeRGB, final int modeAlpha) { }
+  public static void glDrawArrays(final int mode, final int first, final int count) { }
+  public static int glGenVertexArrays() { return 0; }
+  public static void glDeleteVertexArrays(final int array) { }
   public static void glUniform1iv(final int location, final int[] values) { }
   public static void glUniform4iv(final int location, final int[] values) { }
   public static void glUniformMatrix4fv(final int location, final boolean transpose, final float[] values) { }

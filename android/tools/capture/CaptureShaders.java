@@ -24,8 +24,61 @@ public final class CaptureShaders {
     capture("seraphim.water.ReflectionPass", "prepare", "tmd", "tmd", 1);
     capture("seraphim.water.TownWater", "prepare", "standard", "standard", 2);
     capture("seraphim.arena.ArenaShader", "link", "battle_tmd", "battle_tmd", 3);
+    capture("seraphim.menudetails.FireShader", "link", "tmd", "tmd", 1);
+    captureFurnace();
+    captureFieldFlow(false);
+    captureFieldFlow(true);
+    captureBitmapFx();
+    captureCinema("restore.glsl");
+    captureCinema("reconstruct.glsl");
     System.out.println("Captured " + ModGl.captured + " mod shaders");
     System.exit(0);
+  }
+
+  private static void captureFurnace() throws Exception {
+    ModGl.vertex = "tmd";
+    ModGl.fragment = "tmd";
+    final int before = ModGl.captured;
+    final Constructor<?> ctor = Class.forName("seraphim.lava.LavaFX$Furnace").getDeclaredConstructor();
+    ctor.setAccessible(true);
+    ctor.newInstance();
+    if(ModGl.captured - before != 3) {
+      throw new IllegalStateException("LavaFX$Furnace compiled " + (ModGl.captured - before) + " shaders, expected 3");
+    }
+  }
+
+  private static void captureFieldFlow(final boolean smoke) throws Exception {
+    ModGl.vertex = "tmd";
+    ModGl.fragment = "tmd";
+    final Method build = Class.forName("seraphim.fieldflow.FieldFlow$Flow").getDeclaredMethod("buildSources", boolean.class);
+    build.setAccessible(true);
+    final String[] sources = (String[])build.invoke(null, smoke);
+    final int[] types = {ModGl.GL_VERTEX_SHADER, ModGl.GL_GEOMETRY_SHADER, ModGl.GL_FRAGMENT_SHADER};
+    for(int i = 0; i < 3; i++) {
+      final int s = ModGl.glCreateShader(types[i]);
+      ModGl.glShaderSource(s, sources[i]);
+    }
+  }
+
+  private static void captureBitmapFx() throws Exception {
+    ModGl.vertex = "standard";
+    ModGl.fragment = "standard";
+    final Method src = Class.forName("seraphim.bitmaps.BitmapFX").getDeclaredMethod("fragmentSource");
+    src.setAccessible(true);
+    final int s = ModGl.glCreateShader(ModGl.GL_FRAGMENT_SHADER);
+    ModGl.glShaderSource(s, (String)src.invoke(null));
+  }
+
+  private static void captureCinema(final String file) throws Exception {
+    ModGl.vertex = "simple";
+    ModGl.fragment = "simple";
+    final int before = ModGl.captured;
+    final Method compile = Class.forName("seraphim.cinema.Cinema").getDeclaredMethod("compile", String.class);
+    compile.setAccessible(true);
+    compile.invoke(null, file);
+    if(ModGl.captured - before != 2) {
+      throw new IllegalStateException("Cinema(" + file + ") compiled " + (ModGl.captured - before) + " shaders, expected 2");
+    }
   }
 
   private static void capture(final String name, final String method, final String vertex, final String fragment, final int expected) throws Exception {
