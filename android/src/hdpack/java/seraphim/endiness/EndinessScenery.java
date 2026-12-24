@@ -346,11 +346,12 @@ public final class EndinessScenery {
     }
 
     // The smaller atlas has wider texels, so the edge samples above would blend
-    // with the neighbouring tile. Move them in to its own first texel centre.
+    // with the neighbouring tile. Move them in to its own first texel centre,
+    // measured on the half-size level that load adds for the ground.
     // This comes after refine, which recognises meshes by their full-size UVs.
     private static void inset(MeshObj obj,Texture atlas) {
         if(atlas.width>=4096)return;
-        float half=256f/atlas.width;
+        float half=512f/atlas.width;
         for(var mesh:obj.meshes) {
             float[] v=mesh.vertices();
             boolean changed=false;
