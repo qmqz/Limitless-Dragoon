@@ -2,6 +2,15 @@
 
 Sound effects are fixed on Android, and you can play in Spanish with your own Spanish discs.
 
+## Want the HD art?
+
+It's an optional, separate download. Without it you see the original art.
+
+- **On PC:** get the [4K texture pack](https://github.com/qmqz/Limitless-Dragoon#4k-texture-pack-optional). The README has the download links and the install steps.
+- **On Android:** tap **Download HD art** in the app. To get back to that screen later, hold your finger on the Limitless Dragoon icon and tap **Setup and HD art**.
+
+If you already have the HD art, you don't need to download it again.
+
 ## Fixed
 
 - **Android: missing sound effects.** The app could play without any sound effects, including the ones in battle and the voices that call out additions. Music kept playing. The PC version didn't have this problem.
