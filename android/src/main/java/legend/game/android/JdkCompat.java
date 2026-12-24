@@ -750,6 +750,13 @@ public final class JdkCompat {
     list.add(element);
   }
 
+  public static <T> T first(final java.util.ArrayDeque<T> deque) { return deque.getFirst(); }
+  public static <T> T last(final java.util.ArrayDeque<T> deque) { return deque.getLast(); }
+  public static <T> T removeFirst(final java.util.ArrayDeque<T> deque) { return deque.removeFirst(); }
+  public static <T> T removeLast(final java.util.ArrayDeque<T> deque) { return deque.removeLast(); }
+  public static <T> void addFirst(final java.util.ArrayDeque<T> deque, final T element) { deque.addFirst(element); }
+  public static <T> void addLast(final java.util.ArrayDeque<T> deque, final T element) { deque.addLast(element); }
+
   /** {@code JSONObject.get} with Android's checked JSONException turned into an unchecked one. */
   public static Object jsonGet(final JSONObject json, final String key) {
     try {
