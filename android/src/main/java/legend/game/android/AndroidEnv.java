@@ -474,7 +474,7 @@ public final class AndroidEnv {
   /** Whether the verbose debug-<ts>.log should be written (release builds). */
   public static boolean debugLogging() {
     return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-      .getBoolean(PREF_DEBUG_LOGGING, false);
+      .getBoolean(PREF_DEBUG_LOGGING, true);
   }
 
   public static void setDebugLogging(final boolean enabled) {

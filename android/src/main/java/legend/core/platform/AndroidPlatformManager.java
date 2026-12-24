@@ -41,6 +41,7 @@ import legend.core.renderer.WidescreenMode;
 import legend.game.android.AndroidEnv;
 import legend.game.android.MenuNav;
 import legend.game.android.TouchControlsView;
+import legend.game.modding.events.config.ConfigUpdatedEvent;
 import legend.game.modding.events.input.InputPressedEvent;
 import legend.game.modding.events.input.InputReleasedEvent;
 import legend.game.i18n.I18n;
@@ -58,6 +59,7 @@ import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.Marker;
 import org.apache.logging.log4j.MarkerManager;
 import org.joml.Math;
+import org.legendofdragoon.modloader.events.EventListener;
 import org.legendofdragoon.modloader.registries.RegistryId;
 
 import java.nio.file.Path;
@@ -74,6 +76,7 @@ import java.util.Set;
 import static legend.core.GameEngine.CONFIG;
 import static legend.core.GameEngine.REGISTRIES;
 import static legend.core.GameEngine.EVENTS;
+import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
 import static legend.game.modding.coremod.CoreMod.GAMEPAD_BUTTON_LABELS_CONFIG;
 import static legend.game.modding.coremod.CoreMod.MENU_INNER_DEADZONE_CONFIG;
 import static legend.game.modding.coremod.CoreMod.MENU_OUTER_DEADZONE_CONFIG;
@@ -123,6 +126,10 @@ public class AndroidPlatformManager extends PlatformManager {
   private Boolean effectivePortrait;
   private float lastTouchOpacity = Float.NaN;
   private TouchControlsView lastOverlay;
+  private boolean eventsRegistered;
+  private boolean suppressAutoSave;
+  private boolean globalConfigDirty;
+  private boolean campaignConfigDirty;
 
   private final IntSet gamepads = new IntOpenHashSet();
   private int lastGamepad = -1;
@@ -143,6 +150,23 @@ public class AndroidPlatformManager extends PlatformManager {
   public void init() {
     this.gamepads.clear();
     AndroidInput.scanGamepads();
+    if(!this.eventsRegistered) {
+      this.eventsRegistered = true;
+      EVENTS.register(this);
+    }
+  }
+
+  @EventListener
+  public void onConfigUpdated(final ConfigUpdatedEvent event) {
+    if(this.suppressAutoSave || event.config == null) {
+      return;
+    }
+
+    if(event.config.storageLocation == ConfigStorageLocation.GLOBAL) {
+      this.globalConfigDirty = true;
+    } else if(event.config.storageLocation == ConfigStorageLocation.CAMPAIGN) {
+      this.campaignConfigDirty = true;
+    }
   }
 
   @Override
@@ -560,9 +584,20 @@ public class AndroidPlatformManager extends PlatformManager {
       for(int i = 0; i < pendingTouchLayout.length; i++) {
         CONFIG.setConfig(TOUCH_LAYOUT_CONFIGS.get(i).get(), pendingTouchLayout[i]);
       }
+      this.globalConfigDirty = true;
+    }
 
-      // Phones often close apps without warning, so don't wait for the player to leave the options
+    // Phones often close apps without warning, so flush any changed settings
+    // instead of waiting for the player to back all the way out of Options.
+    if(this.globalConfigDirty) {
+      this.globalConfigDirty = false;
       ConfigStorage.saveConfig(CONFIG, ConfigStorageLocation.GLOBAL, Path.of("config.dcnf"));
+    }
+    if(this.campaignConfigDirty) {
+      this.campaignConfigDirty = false;
+      if(gameState_800babc8 != null && gameState_800babc8.campaign != null) {
+        ConfigStorage.saveConfig(CONFIG, ConfigStorageLocation.CAMPAIGN, gameState_800babc8.campaign.path.resolve("campaign_config.dcnf"));
+      }
     }
 
     // A recreated activity builds a fresh overlay that starts at defaults —
@@ -607,7 +642,12 @@ public class AndroidPlatformManager extends PlatformManager {
     if(this.effectivePortrait) {
       if(!this.movie && CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get()) != WidescreenMode.ORIGINAL) {
         this.stashOrientationConfig(false, WIDESCREEN_MODE_CONFIG.getId(), WIDESCREEN_MODE_CONFIG.get());
-        CONFIG.setConfig(WIDESCREEN_MODE_CONFIG.get(), WidescreenMode.ORIGINAL);
+        this.suppressAutoSave = true;
+        try {
+          CONFIG.setConfig(WIDESCREEN_MODE_CONFIG.get(), WidescreenMode.ORIGINAL);
+        } finally {
+          this.suppressAutoSave = false;
+        }
       }
       CONFIG.getLocked(WIDESCREEN_MODE_CONFIG.get()).add("Android");
       CONFIG.getLocked(TOUCH_CONTROLS_OPACITY_CONFIG.get()).add("Android");
@@ -1086,19 +1126,24 @@ public class AndroidPlatformManager extends PlatformManager {
     final SharedPreferences prefs = AndroidEnv.context().getSharedPreferences("orientation_configs", Context.MODE_PRIVATE);
     final String prefix = "gfx_" + (portrait ? 'P' : 'L') + '_';
 
-    for(final RegistryId configId : REGISTRIES.config) {
-      final ConfigEntry configEntry = REGISTRIES.config.getEntry(configId).get();
+    this.suppressAutoSave = true;
+    try {
+      for(final RegistryId configId : REGISTRIES.config) {
+        final ConfigEntry configEntry = REGISTRIES.config.getEntry(configId).get();
 
-      if(configEntry.category == ConfigCategory.GRAPHICS) {
-        final String serialized = prefs.getString(prefix + configId, null);
-        if(serialized != null) {
-          try {
-            CONFIG.setConfig(configEntry, configEntry.deserializer.apply(Base64.decode(serialized, Base64.DEFAULT)));
-          } catch(final Exception e) {
-            LOGGER.warn("Failed to restore orientation-scoped config {}", configId, e);
+        if(configEntry.category == ConfigCategory.GRAPHICS) {
+          final String serialized = prefs.getString(prefix + configId, null);
+          if(serialized != null) {
+            try {
+              CONFIG.setConfig(configEntry, configEntry.deserializer.apply(Base64.decode(serialized, Base64.DEFAULT)));
+            } catch(final Exception e) {
+              LOGGER.warn("Failed to restore orientation-scoped config {}", configId, e);
+            }
           }
         }
       }
+    } finally {
+      this.suppressAutoSave = false;
     }
   }
 

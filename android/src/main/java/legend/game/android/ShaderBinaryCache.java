@@ -35,10 +35,15 @@ public final class ShaderBinaryCache {
 
   private static boolean supported() {
     if(supported == null) {
-      final String extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS);
-      supported = extensions != null && extensions.contains("GL_OES_get_program_binary")
-        && GLES20.glGetInteger(GLES30.GL_NUM_PROGRAM_BINARY_FORMATS) > 0;
-      Log.i(TAG, "GL_OES_get_program_binary supported=" + supported);
+      if(GlesCompat.es31Forced()) {
+        supported = false;
+        Log.i(TAG, "GL_OES_get_program_binary disabled in compatibility mode");
+      } else {
+        final String extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS);
+        supported = extensions != null && extensions.contains("GL_OES_get_program_binary")
+          && GLES20.glGetInteger(GLES30.GL_NUM_PROGRAM_BINARY_FORMATS) > 0;
+        Log.i(TAG, "GL_OES_get_program_binary supported=" + supported);
+      }
     }
     return supported;
   }

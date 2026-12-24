@@ -26,6 +26,11 @@ public final class ShaderWarmup {
   private ShaderWarmup() { }
 
   public static void warmup() {
+    if(GlesCompat.es31Forced()) {
+      Log.i(TAG, "Skipping pipeline warmup in compatibility mode");
+      return;
+    }
+
     final long start = System.nanoTime();
 
     final int[] ids = new int[5];
@@ -65,9 +70,12 @@ public final class ShaderWarmup {
       GlNative.glVertexAttribPointer(0, 3, GLES20.GL_FLOAT, false, 0, 0L);
 
       // Every program has UBO blocks at fixed binding points; an unbound
-      // binding makes the driver log a validation error per draw.
+      // binding makes the driver log a validation error per draw. Zero-fill
+      // the buffer so shaders never read uninitialized GPU memory (NaNs or
+      // garbage loop counts can hang early Mali Bifrost drivers).
+      final ByteBuffer uboZeros = ByteBuffer.allocateDirect(64 * 1024);
       GlNative.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, ubo);
-      GlNative.glBufferData(GLES30.GL_UNIFORM_BUFFER, 64 * 1024, null, 0, GLES20.GL_STATIC_DRAW);
+      GlNative.glBufferData(GLES30.GL_UNIFORM_BUFFER, uboZeros.remaining(), uboZeros, 0, GLES20.GL_STATIC_DRAW);
       for(int binding = 0; binding <= 5; binding++) {
         GlNative.glBindBufferBase(GLES30.GL_UNIFORM_BUFFER, binding, ubo);
       }

@@ -1,6 +1,6 @@
 # Limitless Dragoon
 
-**Version 2.0.3** · [Download](https://github.com/qmqz/Limitless-Dragoon/releases/latest) · [What's new](RELEASE_NOTES.md)
+**Version 2.0.4** · [Download](https://github.com/qmqz/Limitless-Dragoon/releases/latest) · [What's new](RELEASE_NOTES.md)
 
 **Limitless Dragoon** runs *The Legend of Dragoon* natively on Windows, Linux, Steam Deck, Mac and Android, without an emulator. It plays like the original, with HD visuals on top. Extras that change how the game plays are there if you want them, and they start turned off. It's made by **qmqz** and based on [Severed Chains](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains).
 
@@ -190,8 +190,8 @@ Hold your finger on the Limitless Dragoon icon, then tap **Setup and HD art**.
 - **The button says "Continue anyway".** At least one disc is still missing. The game waits until it has all four.
 - **It says there isn't enough free space.** Delete something else from your phone and open the game again.
 - **The game closes while starting.** Open it again. It tries a safer graphics mode by itself.
-- **The picture looks broken.** Open setup again, turn on **Compatibility renderer**, and restart the game.
-- **It still doesn't work.** [Report the problem](https://github.com/qmqz/Limitless-Dragoon/issues) with the name of your phone. If you can, add the files from `Documents/Limitless Dragoon/logs`.
+- **The game freezes or the picture looks broken.** Open setup again, tap **Compatibility renderer** to turn it on, and restart the game.
+- **It still doesn't work.** [Report the problem](https://github.com/qmqz/Limitless-Dragoon/issues) with the name of your phone. Debug logging is on by default (and can be toggled on the setup screen), so attach the files from `Documents/Limitless Dragoon/logs` if you can.
 
 ---
 

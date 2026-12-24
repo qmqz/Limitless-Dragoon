@@ -202,30 +202,29 @@ public final class SetupView extends ScrollView {
     this.storageGranted = AndroidEnv.hasSharedStorageAccess();
     this.updateStorageCard();
 
-    // Compatibility-renderer toggle: forces the GLES 3.1 path for GPUs
-    // whose drivers mishandle geometry shaders (e.g. older Adreno).
-    final LinearLayout compatCard = new LinearLayout(activity);
-    compatCard.setOrientation(LinearLayout.HORIZONTAL);
-    compatCard.setGravity(Gravity.CENTER_VERTICAL);
-    compatCard.setBackground(this.rounded(COLOUR_SURFACE, 14, COLOUR_STROKE, 1));
-    compatCard.setPadding(pad, this.dp(10), pad, this.dp(10));
+    // Compatibility-renderer toggle: forces the ES 3.1 path and skips
+    // shader binary caching / warmup for GPUs with buggy GLES drivers.
+    final LinearLayout compatCard = this.toggleCard(
+      "Compatibility renderer",
+      "Use if the game freezes, crashes, or graphics look wrong. Applies on next launch.",
+      GlesCompat.compatMode(),
+      GlesCompat::setCompatMode
+    );
     final LinearLayout.LayoutParams compatLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
     compatLp.topMargin = this.dp(12);
     left.addView(compatCard, compatLp);
 
-    final LinearLayout compatText = new LinearLayout(activity);
-    compatText.setOrientation(LinearLayout.VERTICAL);
-    compatCard.addView(compatText, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-
-    compatText.addView(this.text("Compatibility renderer", COLOUR_TEXT, 15, true));
-    final TextView compatSub = this.text("Use if graphics are corrupted or layered wrong. Applies on next launch.", COLOUR_DIM, 12, false);
-    compatSub.setPadding(0, this.dp(2), 0, 0);
-    compatText.addView(compatSub);
-
-    final android.widget.Switch compatSwitch = new android.widget.Switch(activity);
-    compatSwitch.setChecked(GlesCompat.compatMode());
-    compatSwitch.setOnCheckedChangeListener((v, on) -> GlesCompat.setCompatMode(on));
-    compatCard.addView(compatSwitch);
+    // Debug-logging toggle: lets users who freeze before reaching the
+    // in-game Options menu enable verbose debug-<ts>.log capture.
+    final LinearLayout debugCard = this.toggleCard(
+      "Debug logging",
+      "Write a verbose log to Documents/Limitless Dragoon/logs for bug reports.",
+      AndroidEnv.debugLogging(),
+      AndroidEnv::setDebugLogging
+    );
+    final LinearLayout.LayoutParams debugLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    debugLp.topMargin = this.dp(12);
+    left.addView(debugCard, debugLp);
 
     // Save-location picker: internal app storage vs shared Documents vs SD
     // card. Always shown — internal storage is always a valid choice.
@@ -478,6 +477,62 @@ public final class SetupView extends ScrollView {
     button.setPadding(this.dp(20), 0, this.dp(20), 0);
     button.setMinHeight(this.dp(44));
     return button;
+  }
+
+  /**
+   * Whole-card toggle with a styled ON/OFF pill. Avoids android.widget.Switch,
+   * which renders as tiny unstyled black text under Theme.NoTitleBar.Fullscreen.
+   */
+  private LinearLayout toggleCard(final String title, final String subtitle, final boolean initial, final java.util.function.Consumer<Boolean> onToggle) {
+    final LinearLayout card = new LinearLayout(this.activity);
+    card.setOrientation(LinearLayout.HORIZONTAL);
+    card.setGravity(Gravity.CENTER_VERTICAL);
+    card.setBackground(this.ripple(this.rounded(COLOUR_SURFACE, 14, COLOUR_STROKE, 1)));
+    card.setPadding(this.dp(20), this.dp(12), this.dp(20), this.dp(12));
+    card.setClickable(true);
+    card.setFocusable(true);
+
+    final LinearLayout text = new LinearLayout(this.activity);
+    text.setOrientation(LinearLayout.VERTICAL);
+    card.addView(text, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+
+    text.addView(this.text(title, COLOUR_TEXT, 15, true));
+    final TextView sub = this.text(subtitle, COLOUR_DIM, 12, false);
+    sub.setPadding(0, this.dp(2), 0, 0);
+    text.addView(sub);
+
+    final TextView pill = new TextView(this.activity);
+    pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+    pill.setGravity(Gravity.CENTER);
+    pill.getPaint().setFakeBoldText(true);
+    pill.setMinWidth(this.dp(56));
+    pill.setMinHeight(this.dp(32));
+    pill.setPadding(this.dp(12), 0, this.dp(12), 0);
+    final LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    pillLp.leftMargin = this.dp(12);
+    card.addView(pill, pillLp);
+
+    final boolean[] state = {initial};
+    final Runnable render = () -> {
+      if(state[0]) {
+        pill.setText("ON");
+        pill.setTextColor(COLOUR_ON_ACCENT);
+        pill.setBackground(this.rounded(COLOUR_ACCENT, 16, 0, 0));
+      } else {
+        pill.setText("OFF");
+        pill.setTextColor(COLOUR_DIM);
+        pill.setBackground(this.rounded(COLOUR_SURFACE_ALT, 16, COLOUR_STROKE, 1));
+      }
+    };
+    render.run();
+
+    card.setOnClickListener(v -> {
+      state[0] = !state[0];
+      render.run();
+      onToggle.accept(state[0]);
+    });
+
+    return card;
   }
 
   private static final class DiscCard {

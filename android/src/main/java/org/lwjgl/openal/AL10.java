@@ -233,12 +233,25 @@ public final class AL10 {
         }
 
         int writtenBytes = 0;
-        if(buffer.data.length > 0) {
+        while(writtenBytes < buffer.data.length) {
+          final int n;
           try {
-            // Comes up short if the app gets paused, the rest is skipped then
-            writtenBytes = Math.max(0, track.write(buffer.data, 0, buffer.data.length));
+            n = track.write(buffer.data, writtenBytes, buffer.data.length - writtenBytes);
           } catch(final IllegalStateException e) {
-            // Track was released under us; drop the write.
+            // Track was released under us; drop the rest of the write.
+            break;
+          }
+          if(n <= 0) {
+            break;
+          }
+          writtenBytes += n;
+          if(writtenBytes < buffer.data.length) {
+            synchronized(this) {
+              // Comes up short if paused or reset mid-write; stop without blocking.
+              if(this.destroyed || !this.playing || appPaused || generation != this.trackGeneration) {
+                break;
+              }
+            }
           }
         }
 
@@ -270,13 +283,16 @@ public final class AL10 {
 
     /**
      * Back to the initial state. Callers have already unqueued everything that
-     * was played, so the track is kept (its frame counters stay cumulative) and
-     * only held until the next play().
+     * was played, so the track is kept (its frame counters stay cumulative).
+     * Setting playing=false already stops the writer thread until the next
+     * play(); avoid pausing an already-drained AudioTrack, since rapid
+     * pause()/play() cycling on underrun causes AudioFlinger static/buzzing on
+     * older Android/Exynos devices.
      */
     synchronized void rewind() {
       this.playing = false;
       this.initial = true;
-      if(this.track != null) {
+      if(this.track != null && this.headPosition() < this.writtenFrames) {
         try {
           this.track.pause();
         } catch(final IllegalStateException e) {
