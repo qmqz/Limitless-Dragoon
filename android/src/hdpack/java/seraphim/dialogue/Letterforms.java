@@ -21,7 +21,9 @@ final class Letterforms {
 
     Letterforms(Char2ObjectMap<Glyph> glyphs,Path path) {
         boolean smooth=path.endsWith("smooth.json");
-        var entries=glyphs.values().toArray(Glyph[]::new);
+        // toArray(IntFunction) is a Java 11 default method: through fastutil's
+        // ObjectCollection it isn't desugared and is missing below Android 13.
+        var entries=glyphs.values().toArray(new Glyph[0]);
         int[] left=new int[entries.length],top=new int[entries.length];
         tiles=new Sprite[entries.length];
         int x=PAD,y=PAD;

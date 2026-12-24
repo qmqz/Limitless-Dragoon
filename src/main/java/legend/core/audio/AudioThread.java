@@ -66,6 +66,8 @@ public final class AudioThread implements Runnable {
 
   private volatile boolean running;
   private volatile boolean paused;
+  private volatile boolean destroyed;
+  private boolean runStarted;
 
   private ALCapabilities alCapabilities;
   private ALCCapabilities alcCapabilities;
@@ -221,18 +223,23 @@ public final class AudioThread implements Runnable {
   public void destroy() {
     this.scheduler.shutdown();
 
+    // Signal exit before taking the monitor: if OPEN_AL is busy (e.g. a source
+    // underrunning every tick on a slow CPU), it skips its idle sleep and
+    // immediately re-enters synchronized(this) at MAX_PRIORITY, starving shutdown.
+    this.destroyed = true;
+    this.paused = false;
+    this.running = false;
+
     synchronized(this) {
       this.pendingXa = null;
 
-      if(!this.running && this.audioDevice != 0) {
+      if(!this.runStarted && this.audioDevice != 0) {
         this.clearMusicOverride();
         this.destroyInternal();
         this.xaPlayer.unloadOpusFile();
         return;
       }
 
-      this.paused = false;
-      this.running = false;
       this.xaPlayer.unloadOpusFile();
       this.notify();
     }
@@ -321,6 +328,10 @@ public final class AudioThread implements Runnable {
   @Override
   public void run() {
     synchronized(this) {
+      if(this.destroyed) {
+        return;
+      }
+      this.runStarted = true;
       this.running = true;
     }
 

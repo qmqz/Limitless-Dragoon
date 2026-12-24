@@ -44,6 +44,8 @@ public final class ApiSurfaceCheck {
   /** Type owners that live in the JDK side of ART, not app/library code. */
   private static final Pattern JDK_OWNER = Pattern.compile("^\\[*L(?:java|javax|jdk|sun|com/sun)/");
   private static final Pattern OBJECT_TYPE = Pattern.compile("^\\[*L([^;]+);.*$");
+  /** Every class shipped in the dex, by internal name. */
+  private static final Map<String, DexBackedClassDef> DEX_CLASSES = new HashMap<>();
 
   private static final class ApiClass {
     int since = Integer.MAX_VALUE;
@@ -97,6 +99,7 @@ public final class ApiSurfaceCheck {
         final Matcher m = OBJECT_TYPE.matcher(cls.getType());
         if(m.matches()) {
           dexTypes.add(m.group(1));
+          DEX_CLASSES.putIfAbsent(m.group(1), cls);
         }
       }
     }
@@ -210,6 +213,7 @@ public final class ApiSurfaceCheck {
           final Reference ref = ((ReferenceInstruction)insn).getReference();
           if(ref instanceof MethodReference) {
             checkMethod((MethodReference)ref, api, minSdk, dexTypes, findings);
+            checkInherited((MethodReference)ref, api, minSdk, findings);
           } else if(ref instanceof FieldReference) {
             checkField((FieldReference)ref, api, minSdk, dexTypes, findings);
           } else if(ref instanceof TypeReference) {
@@ -275,6 +279,69 @@ public final class ApiSurfaceCheck {
     } catch(final ReflectiveOperationException e) {
       findings.add(owner + "\t" + member + "\tnot in ART");
     }
+  }
+
+  /**
+   * A call through an app/library type (fastutil's ObjectCollection, our own
+   * List subclasses) to a method none of the shipped classes declare resolves
+   * to a JDK default method at runtime. Desugaring only rewrites references
+   * whose owner is the JDK type, so Collection.toArray(IntFunction) called on
+   * an ObjectCollection reaches ART unchanged and throws NoSuchMethodError
+   * below API 33. Check those against the JDK supertypes' introduction level.
+   */
+  private static void checkInherited(final MethodReference ref, final Map<String, ApiClass> api, final int minSdk, final Set<String> findings) {
+    final Matcher om = OBJECT_TYPE.matcher(ref.getDefiningClass());
+    if(!om.matches() || "<init>".equals(ref.getName())) {
+      return;
+    }
+    final String owner = om.group(1);
+    if(!DEX_CLASSES.containsKey(owner)) {
+      return;
+    }
+    final String params = String.join("", ref.getParameterTypes());
+    final Set<String> jdkParents = new java.util.HashSet<>();
+    final Set<String> seen = new java.util.HashSet<>();
+    final java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>();
+    queue.add(owner);
+    while(!queue.isEmpty()) {
+      final String cur = queue.poll();
+      if(!seen.add(cur)) {
+        continue;
+      }
+      final DexBackedClassDef cls = DEX_CLASSES.get(cur);
+      if(cls == null) {
+        jdkParents.add(cur);
+        continue;
+      }
+      for(final DexBackedMethod m : cls.getMethods()) {
+        if(m.getName().equals(ref.getName()) && String.join("", m.getParameterTypes()).equals(params) && m.getReturnType().equals(ref.getReturnType())) {
+          return; // declared in shipped code
+        }
+      }
+      for(final String parent : parentsOf(cls)) {
+        final Matcher pm = OBJECT_TYPE.matcher(parent);
+        if(pm.matches()) {
+          queue.add(pm.group(1));
+        }
+      }
+    }
+    if(jdkParents.isEmpty()) {
+      return;
+    }
+    final Set<String> hierarchy = new java.util.HashSet<>();
+    for(final String parent : jdkParents) {
+      hierarchy.addAll(publicHierarchy(parent, api));
+    }
+    final String member = ref.getName() + "(" + params + ")" + ref.getReturnType();
+    memberIn(member, hierarchy, api, minSdk, owner + " (inherited)", findings);
+  }
+
+  private static List<String> parentsOf(final DexBackedClassDef cls) {
+    final List<String> out = new ArrayList<>(cls.getInterfaces());
+    if(cls.getSuperclass() != null) {
+      out.add(cls.getSuperclass());
+    }
+    return out;
   }
 
   private static void checkField(final FieldReference ref, final Map<String, ApiClass> api, final int minSdk, final Set<String> dexTypes, final Set<String> findings) {

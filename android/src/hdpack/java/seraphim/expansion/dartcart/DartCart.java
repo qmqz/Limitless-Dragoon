@@ -109,8 +109,8 @@ public final class DartCart {
         var obj = map.objects.get(slot);
         var uv = map.uvAdjustments.get(slot);
         if (slot >= tims.size() || uv.index == 0 || overrides.containsKey(slot) || obj.model == null ||
-            obj.animations.isEmpty() || obj.animations.getFirst() == null ||
-            obj.animations.getFirst().modelPartCount_0c != 19) return;
+            obj.animations.isEmpty() || obj.animations.get(0) == null ||
+            obj.animations.get(0).modelPartCount_0c != 19) return;
         var parts = obj.model.tmdPtr_00.tmd.objTable;
         if (!matches(parts, tims.get(slot))) return;
         // These ten routes have no shared model aliases.

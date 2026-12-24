@@ -594,3 +594,6 @@ sun/misc/Unsafe	putLong(Ljava/lang/Object;JJ)V	class not in ART
 sun/misc/Unsafe	putLongVolatile(Ljava/lang/Object;JJ)V	class not in ART
 sun/misc/Unsafe	putOrderedInt(Ljava/lang/Object;JI)V	class not in ART
 sun/misc/Unsafe	putOrderedLong(Ljava/lang/Object;JJ)V	class not in ART
+legend/game/android/HdArtService (inherited)	startForeground(ILandroid/app/Notification;I)V	since 29
+legend/game/android/MainActivity (inherited)	setShowWhenLocked(Z)V	since 27
+legend/game/android/MainActivity (inherited)	setTurnScreenOn(Z)V	since 27

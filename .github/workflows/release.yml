@@ -9,7 +9,7 @@ on:
       tag:
         description: 'Release tag (must start with release- for auto-updater)'
         required: true
-        default: 'release-2.0.4'
+        default: 'release-2.0.5'
       publish:
         description: 'Publish the release. Leave off to only build the downloads.'
         type: boolean
