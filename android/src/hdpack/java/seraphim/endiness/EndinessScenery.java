@@ -420,7 +420,7 @@ public final class EndinessScenery {
                     b.wrapS(false);
                     b.wrapT(false);
                 });
-                if(name.startsWith("terrain-") && tex.getClass().getName().equals("legend.core.renderer.opengl.GlTexture")) {
+                if(name.startsWith("terrain-") && tex instanceof legend.core.renderer.opengles.GlesTexture) {
                     // Few levels only. Keep samples close to their own tile in the folded map.
                     int active=GLES20.glGetInteger(GLES20.GL_ACTIVE_TEXTURE);
                     GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
