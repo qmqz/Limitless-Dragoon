@@ -1,7 +1,11 @@
 package legend.game.android;
 
+import legend.core.GameEngine;
+import legend.core.renderer.GlCommonBase;
+import legend.core.renderer.RenderEngine;
 import legend.core.renderer.ShaderManager;
 import legend.core.renderer.ShaderStage;
+import legend.core.renderer.ShaderType;
 import legend.core.renderer.opengles.GlesShader;
 
 import java.io.IOException;
@@ -203,7 +207,38 @@ public final class ModGl {
   public static int glCreateProgram() { return GlNative.glCreateProgram(); }
   public static void glLinkProgram(final int program) { GlNative.glLinkProgram(program); }
   public static int glGetError() { return GlNative.glGetError(); }
-  public static void glUseProgram(final int program) { GlNative.glUseProgram(program); }
+  private static final ShaderType<?>[] CORE_SHADERS = {
+    RenderEngine.TMD_SHADER,
+    RenderEngine.BATTLE_TMD_SHADER,
+    RenderEngine.STANDARD_SHADER,
+  };
+  private static int lastQueriedProgram = -1;
+  private static GlesShader<?> lastQueriedShader;
+
+  private static GlesShader<?> findCoreShader(final int program) {
+    if(program <= 0) {
+      return null;
+    }
+    if(program == lastQueriedProgram && lastQueriedShader != null && lastQueriedShader.programId() == program) {
+      return lastQueriedShader;
+    }
+    for(final ShaderType<?> type : CORE_SHADERS) {
+      final Object shader = ShaderManager.getShader(type);
+      if(shader instanceof final GlesShader<?> gles && gles.programId() == program) {
+        lastQueriedProgram = program;
+        lastQueriedShader = gles;
+        return gles;
+      }
+    }
+    return null;
+  }
+
+  public static void glUseProgram(final int program) {
+    if(GameEngine.RENDERER != null && GameEngine.RENDERER.api() instanceof final GlCommonBase base) {
+      base.setActiveProgramId(program);
+    }
+    GlNative.glUseProgram(program);
+  }
   public static void glDeleteProgram(final int program) { GlNative.glDeleteProgram(program); }
   public static String glGetProgramInfoLog(final int program) { return GlNative.glGetProgramInfoLog(program); }
 
@@ -229,14 +264,28 @@ public final class ModGl {
 
   public static float glGetUniformf(final int program, final int location) {
     final float[] out = FLOATS.get();
+    final GlesShader<?> gles = findCoreShader(program);
+    if(gles != null && gles.getCachedUniformFloat(location, out)) {
+      return out[0];
+    }
     GlNative.glGetUniformfvA(program, location, out, 0);
     return out[0];
   }
 
-  public static void glGetUniformfv(final int program, final int location, final float[] out) { GlNative.glGetUniformfvA(program, location, out, 0); }
+  public static void glGetUniformfv(final int program, final int location, final float[] out) {
+    final GlesShader<?> gles = findCoreShader(program);
+    if(gles != null && gles.getCachedUniformVec(location, out)) {
+      return;
+    }
+    GlNative.glGetUniformfvA(program, location, out, 0);
+  }
 
   public static int glGetUniformi(final int program, final int location) {
     final int[] out = INTS.get();
+    final GlesShader<?> gles = findCoreShader(program);
+    if(gles != null && gles.getCachedUniformInt(location, out)) {
+      return out[0];
+    }
     GlNative.glGetUniformivA(program, location, out, 0);
     return out[0];
   }
@@ -254,6 +303,12 @@ public final class ModGl {
 
   // ---- state ----
   public static int glGetInteger(final int name) {
+    if(name == GL_CURRENT_PROGRAM && GameEngine.RENDERER != null && GameEngine.RENDERER.api() instanceof final GlCommonBase base) {
+      final int cached = base.getActiveProgramId();
+      if(cached > 0) {
+        return cached;
+      }
+    }
     final int[] out = INTS.get();
     GlNative.glGetIntegervA(name, out, 0);
     return out[0];

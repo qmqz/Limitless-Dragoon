@@ -185,11 +185,12 @@ public final class FieldFlow {
             return new String[]{vs,gs,fs};
         }
         void prepare(int active)throws IOException{
-            if(!legend.game.android.GlesCompat.geometryShaders)throw new IOException("Compatibility renderer");
             cleanup();src=active;
             String[] sources=buildSources(smoke);
             prog=glCreateProgram();
-            shader(GL_VERTEX_SHADER,sources[0]);shader(GL_GEOMETRY_SHADER,sources[1]);shader(GL_FRAGMENT_SHADER,sources[2]);
+            shader(GL_VERTEX_SHADER,sources[0]);
+            if(legend.game.android.GlesCompat.geometryShaders)shader(GL_GEOMETRY_SHADER,sources[1]);
+            shader(GL_FRAGMENT_SHADER,sources[2]);
             glLinkProgram(prog);
             if(glGetProgrami(prog,GL_LINK_STATUS)==0)throw new IOException(glGetProgramInfoLog(prog));
             block("transforms",ShaderUniformBuffer.TRANSFORM);block("transforms2",ShaderUniformBuffer.TRANSFORM2);

@@ -192,6 +192,7 @@ public class UpdaterApplication extends Application {
         //apply copy
         setStatus("Applying update...");
         applyFiles(staging, gameDir, addedFiles, modifiedFiles);
+        syncBundledMods(sourceDir.resolve("mods"), gameDir.resolve("mods"), addedFiles, modifiedFiles, cleanedUpFiles);
 
         // clean up orphaned files
         setStatus("Cleaning up...");
@@ -690,6 +691,94 @@ public class UpdaterApplication extends Application {
         return FileVisitResult.CONTINUE;
       }
     });
+  }
+
+  private static final java.util.regex.Pattern BUNDLED_MOD_JAR =
+    java.util.regex.Pattern.compile("^([A-Za-z0-9_]+)-v(\\d+)\\.jar$", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+  /**
+   * Copies every bundled mod JAR shipped in the release archive's {@code mods/}
+   * folder into the user's {@code mods/} folder and removes older versions of
+   * those bundled mods (plus legacy {@code OriginalDart}/{@code PartyField}
+   * JARs superseded by {@code HDParty}), while leaving all user-installed mods
+   * untouched.
+   */
+  static void syncBundledMods(
+    final Path stagedModsDir,
+    final Path targetModsDir,
+    final List<String> addedFiles,
+    final List<String> modifiedFiles,
+    final List<String> cleanedUpFiles
+  ) throws IOException {
+    if(!Files.isDirectory(stagedModsDir)) {
+      return;
+    }
+
+    Files.createDirectories(targetModsDir);
+
+    final Set<String> bundledFilesLower = new HashSet<>();
+    final Set<String> bundledKeys = new HashSet<>();
+    try(final DirectoryStream<Path> stream = Files.newDirectoryStream(stagedModsDir, "*.jar")) {
+      for(final Path stagedJar : stream) {
+        if(!Files.isRegularFile(stagedJar)) {
+          continue;
+        }
+        final String fileName = stagedJar.getFileName().toString();
+        final Path targetJar = targetModsDir.resolve(fileName);
+        final boolean existed = Files.exists(targetJar);
+        copyWithRetry(stagedJar, targetJar);
+        bundledFilesLower.add(fileName.toLowerCase(Locale.US));
+
+        final var matcher = BUNDLED_MOD_JAR.matcher(fileName);
+        if(matcher.matches()) {
+          bundledKeys.add(matcher.group(1).toLowerCase(Locale.US));
+        }
+
+        final String relStr = "mods/" + fileName;
+        if(existed) {
+          modifiedFiles.add(relStr);
+          LOGGER.info("Updated bundled mod: %s", relStr);
+        } else {
+          addedFiles.add(relStr);
+          LOGGER.info("Added bundled mod: %s", relStr);
+        }
+      }
+    }
+
+    if(bundledKeys.isEmpty()) {
+      return;
+    }
+
+    // Legacy separate mods superseded by HDParty
+    if(bundledKeys.contains("hdparty")) {
+      bundledKeys.add("originaldart");
+      bundledKeys.add("partyfield");
+    }
+
+    // Remove older versions of the bundled mods we just installed, leaving user mods untouched
+    try(final DirectoryStream<Path> stream = Files.newDirectoryStream(targetModsDir, "*.jar")) {
+      for(final Path existing : stream) {
+        if(!Files.isRegularFile(existing)) {
+          continue;
+        }
+        final String fileName = existing.getFileName().toString();
+        if(bundledFilesLower.contains(fileName.toLowerCase(Locale.US))) {
+          continue;
+        }
+        final var matcher = BUNDLED_MOD_JAR.matcher(fileName);
+        if(matcher.matches() && bundledKeys.contains(matcher.group(1).toLowerCase(Locale.US))) {
+          try {
+            if(Files.deleteIfExists(existing)) {
+              final String relStr = "mods/" + fileName;
+              cleanedUpFiles.add(relStr);
+              LOGGER.info("Removed outdated bundled mod: %s", relStr);
+            }
+          } catch(final IOException e) {
+            LOGGER.warn("Could not remove outdated bundled mod %s", fileName, e);
+          }
+        }
+      }
+    }
   }
 
   private static Path findActualRoot(final Path staging) throws IOException {

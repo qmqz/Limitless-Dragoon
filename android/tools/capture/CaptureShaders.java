@@ -19,6 +19,7 @@ public final class CaptureShaders {
     ModGl.out = Path.of(args[0]);
     Files.createDirectories(ModGl.out);
 
+    setGeometryMode(true);
     capture("seraphim.world.OceanShader", "prepare", "tmd", "tmd", 3);
     capture("seraphim.world.OceanReflection", "prepare", "tmd", "tmd", 3);
     capture("seraphim.water.ReflectionPass", "prepare", "tmd", "tmd", 1);
@@ -31,8 +32,19 @@ public final class CaptureShaders {
     captureBitmapFx();
     captureCinema("restore.glsl");
     captureCinema("reconstruct.glsl");
+
+    // 2-stage GS-less variants whose desktop GLSL differs from the 3-stage path
+    setGeometryMode(false);
+    capture("seraphim.world.OceanShader", "prepare", "tmd", "tmd", 2);
+    capture("seraphim.world.OceanReflection", "prepare", "tmd", "tmd", 2);
+    capture("seraphim.arena.ArenaShader", "link", "battle_tmd", "battle_tmd", 2);
     System.out.println("Captured " + ModGl.captured + " mod shaders");
     System.exit(0);
+  }
+
+  private static void setGeometryMode(final boolean enabled) throws Exception {
+    ModGl.geometry = enabled;
+    Class.forName("legend.game.android.GlesCompat").getField("geometryShaders").setBoolean(null, enabled);
   }
 
   private static void captureFurnace() throws Exception {

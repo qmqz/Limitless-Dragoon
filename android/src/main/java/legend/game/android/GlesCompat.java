@@ -28,8 +28,9 @@ public final class GlesCompat {
 
   private static final String TAG = "GlesCompat";
 
-  /** Geometry shader / adjacency topology support (ES 3.2+). */
-  public static boolean geometryShaders = true;
+  /** Geometry shader / adjacency topology support (ES 3.2+). Defaulting to
+   * false on Android uses the faster GS-less ES 3.1 pipeline on all GPUs. */
+  public static boolean geometryShaders = false;
 
   /** Test hook set from the force_es31 launch extra by MainActivity. */
   public static boolean forceEs31;
@@ -129,20 +130,10 @@ public final class GlesCompat {
    * "OpenGL ES 3.2 v1.r28p0". Called once the context is current.
    */
   public static void detect(final String glVersion) {
-    // GL_VERSION may be null in broken contexts; fail safe (keep GS on -
-    // shader compile errors then surface the real problem upstream-style).
-    if(glVersion != null) {
-      final java.util.regex.Matcher matcher = java.util.regex.Pattern
-        .compile("OpenGL ES (\\d+)\\.(\\d+)")
-        .matcher(glVersion);
-      if(matcher.find()) {
-        final int major = Integer.parseInt(matcher.group(1));
-        final int minor = Integer.parseInt(matcher.group(2));
-        geometryShaders = major > 3 || major == 3 && minor >= 2;
-      }
-    }
-
-    geometryShaders &= !es31Forced();
+    // Default Android to the GS-less ES 3.1 shader/triangle path on all GPUs:
+    // mobile drivers (Adreno/Mali) emulate geometry shaders in software/compute
+    // and double index bandwidth with GL_TRIANGLES_ADJACENCY.
+    geometryShaders = false;
 
     Log.i(TAG, "GL_VERSION=" + glVersion + " geometryShaders=" + geometryShaders + " es31Forced=" + es31Forced());
   }

@@ -31,7 +31,7 @@ final class FireShader {
         program = 0;
         source = previous;
         int[] shaders = new int[glGetProgrami(source,GL_ATTACHED_SHADERS)];
-        if(shaders.length != 3) throw new IOException("Unsupported title TMD shader stages");
+        if(shaders.length != 2 && shaders.length != 3) throw new IOException("Unsupported title TMD shader stages");
         glGetAttachedShaders(source,(int[])null,shaders);
         int fragment = glCreateShader(GL_FRAGMENT_SHADER);
         int variant = glCreateProgram();

@@ -1,12 +1,31 @@
 // Only 5719's four live 4-bit mask cells. The three nonuniform mask
 // palettes are grayscale. Match the RGB conversion used by tmd.fsh.
-float maskSample(ivec2 p, int base) {
-    int x = clamp(p.x,0,63);
-    int v = (p.y & 63) + 256;
-    uint packedFire = texelFetch(tex15,ivec2(base+(x>>2),v),0).r;
-    int index = int((packedFire >> uint(4*(x&3))) & 15u);
-    uint rgb = texelFetch(tex15,ivec2(vertClut)+ivec2(index,0),0).r;
-    return float(rgb&31u)/31.;
+float maskClut(int index, ivec2 clutBase) {
+    uint rgb = texelFetch(tex15, clutBase + ivec2(index, 0), 0).r;
+    return float(rgb & 31u) / 31.;
+}
+
+// Fetch 4 consecutive 4-bit mask texels in a row using at most 2 VRAM word
+// loads instead of 4 (each 16-bit word packs 4 consecutive 4-bit pixels).
+vec4 maskRow(int ax, int ay, int base, ivec2 clutBase) {
+    int x0 = clamp(ax, 0, 63);
+    int x1 = clamp(ax + 1, 0, 63);
+    int x2 = clamp(ax + 2, 0, 63);
+    int x3 = clamp(ax + 3, 0, 63);
+    int v = (ay & 63) + 256;
+    int w0 = x0 >> 2;
+    int w3 = x3 >> 2;
+    uint word0 = texelFetch(tex15, ivec2(base + w0, v), 0).r;
+    uint word1 = (w3 != w0) ? texelFetch(tex15, ivec2(base + w3, v), 0).r : word0;
+    int i0 = int((word0 >> uint(4 * (x0 & 3))) & 15u);
+    int i1 = int((((x1 >> 2) == w0 ? word0 : word1) >> uint(4 * (x1 & 3))) & 15u);
+    int i2 = int((((x2 >> 2) == w0 ? word0 : word1) >> uint(4 * (x2 & 3))) & 15u);
+    int i3 = int((word1 >> uint(4 * (x3 & 3))) & 15u);
+    float c0 = maskClut(i0, clutBase);
+    float c1 = (i1 == i0) ? c0 : maskClut(i1, clutBase);
+    float c2 = (i2 == i1) ? c1 : maskClut(i2, clutBase);
+    float c3 = (i3 == i2) ? c2 : maskClut(i3, clutBase);
+    return vec4(c0, c1, c2, c3);
 }
 
 // Monotone Hermite interpolation keeps zero plateaus and maxima intact.
@@ -30,11 +49,10 @@ vec4 sampleFire(vec4 original) {
     vec2 centre=uv-vec2(.5);
     vec2 t=fract(centre);
     ivec2 a=ivec2(floor(centre))-ivec2(1);
+    ivec2 clutBase=ivec2(vertClut);
     vec4 rows;
     for(int i=0;i<4;i++) {
-        vec4 v;
-        for(int j=0;j<4;j++)v[j]=maskSample(a+ivec2(j,i),base);
-        rows[i]=fitFire(v,t.x);
+        rows[i]=fitFire(maskRow(a.x,a.y+i,base,clutBase),t.x);
     }
     float intensity=clamp(fitFire(rows,t.y),0.,1.);
     return intensity>0. ? vec4(vec3(intensity),1./31.) : vec4(0.);

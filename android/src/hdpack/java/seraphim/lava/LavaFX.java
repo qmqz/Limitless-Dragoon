@@ -100,7 +100,6 @@ public final class LavaFX {
         final int[] src=new int[names.length],dest=new int[names.length];
         final float[] tint=new float[3];
         Furnace() throws IOException {
-            if(!legend.game.android.GlesCompat.geometryShaders) throw new IOException("Compatibility renderer");
             try {
                 var root=Path.of("gfx/shaders");
                 var f=Files.readString(root.resolve("tmd.fsh"));
@@ -112,7 +111,7 @@ public final class LavaFX {
                        .replace(key,"villude(vertUv + uvOffset)");
                 }
                 attach(GL_VERTEX_SHADER,Files.readString(root.resolve("tmd.vsh")));
-                attach(GL_GEOMETRY_SHADER,Files.readString(root.resolve("tmd.gsh")));
+                if(legend.game.android.GlesCompat.geometryShaders) attach(GL_GEOMETRY_SHADER,Files.readString(root.resolve("tmd.gsh")));
                 attach(GL_FRAGMENT_SHADER,f);
                 glLinkProgram(id);
                 if(glGetProgrami(id,GL_LINK_STATUS)==0) throw new IOException(glGetProgramInfoLog(id));

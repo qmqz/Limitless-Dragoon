@@ -19,6 +19,8 @@ public final class ModGl {
   public static Path out;
   /** Base name of the engine shader files the current program came from */
   public static String fragment, vertex;
+  /** Whether the simulated engine program includes a geometry shader stage */
+  public static boolean geometry = true;
   private static final String[] EXTENSIONS = {"vsh", "gsh", "fsh"};
   private static final Map<Integer, Integer> TYPES = new HashMap<>();
   private static int next = 100;
@@ -85,8 +87,9 @@ public final class ModGl {
   }
 
   public static void glGetAttachedShaders(final int program, final int[] count, final int[] shaders) {
-    for(int i = 0; i < shaders.length; i++) {
-      shaders[i] = -1 - i;
+    final int[] ids = geometry ? new int[] {-1, -2, -3} : new int[] {-1, -3};
+    for(int i = 0; i < shaders.length && i < ids.length; i++) {
+      shaders[i] = ids[i];
     }
   }
 
@@ -121,7 +124,7 @@ public final class ModGl {
   }
 
   public static int glGetProgrami(final int program, final int name) {
-    return name == GL_ATTACHED_SHADERS ? 3 : name == GL_ACTIVE_UNIFORM_BLOCKS ? 0 : 1;
+    return name == GL_ATTACHED_SHADERS ? (geometry ? 3 : 2) : name == GL_ACTIVE_UNIFORM_BLOCKS ? 0 : 1;
   }
 
   public static int glCreateProgram() { return ++next; }

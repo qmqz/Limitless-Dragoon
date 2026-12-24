@@ -1,5 +1,6 @@
 package legend.game.unpacker;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.file.Path;
@@ -72,12 +73,38 @@ public class IsoReader implements AutoCloseable {
     }
   }
 
+  private EOFException describeEof(final EOFException cause) {
+    final String name = this.path.getFileName() != null ? this.path.getFileName().toString() : this.path.toString();
+    long size = -1L;
+    try {
+      size = this.file.length();
+    } catch(final IOException ignored) {
+    }
+    final String hint;
+    if(size > 0 && size % FORM1_USER_DATA_SIZE == 0 && size % SECTOR_SIZE != 0) {
+      hint = "appears to be a 2048-byte ISO instead of a 2352-byte raw PS1 BIN/CUE image";
+    } else {
+      hint = "disc image is truncated, incomplete, or corrupted (" + (size >= 0 ? size + " bytes" : "unknown size") + ")";
+    }
+    final EOFException detailed = new EOFException("Unexpected end of file reading " + name + " (" + hint + ")");
+    detailed.initCause(cause);
+    return detailed;
+  }
+
   public void read(final byte[] out) throws IOException {
-    this.file.readFully(out);
+    try {
+      this.file.readFully(out);
+    } catch(final EOFException e) {
+      throw this.describeEof(e);
+    }
   }
 
   public void read(final byte[] out, final int offset, final int length) throws IOException {
-    this.file.readFully(out, offset, length);
+    try {
+      this.file.readFully(out, offset, length);
+    } catch(final EOFException e) {
+      throw this.describeEof(e);
+    }
   }
 
   public byte[] readSectors(int sector, final int length, final boolean raw) {

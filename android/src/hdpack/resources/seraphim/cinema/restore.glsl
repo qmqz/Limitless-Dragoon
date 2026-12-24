@@ -59,5 +59,21 @@ void main() {
     clipped = max(clipped, smoothstep(0.955, 1.0, max(max(rgb.r, rgb.g), rgb.b)));
     recovered = mix(recovered, rgb - y, 0.65 * clipped);
     y += seam(p, ivec2(1,0), p.x, dims.x) + seam(p, ivec2(0,1), p.y, dims.y);
-    colour = vec4(y + recovered, 1.0);
+
+    // Gentle edge-preserving 4-tap bilateral luma denoise to suppress MDEC
+    // mosquito noise and flat-region DCT ringing before upscaling.
+    float yn = luma(clamp(p + ivec2(0, -1), ivec2(0), dims - 1));
+    float ys = luma(clamp(p + ivec2(0,  1), ivec2(0), dims - 1));
+    float yw = luma(clamp(p + ivec2(-1, 0), ivec2(0), dims - 1));
+    float ye = luma(clamp(p + ivec2( 1, 0), ivec2(0), dims - 1));
+    const float invSigma2 = 1.0 / (0.028 * 0.028);
+    float dn = yn - y, ds = ys - y, dw = yw - y, de = ye - y;
+    float wn = exp(-dn * dn * invSigma2);
+    float ws = exp(-ds * ds * invSigma2);
+    float ww = exp(-dw * dw * invSigma2);
+    float we = exp(-de * de * invSigma2);
+    float ySmooth = (y * 2.0 + yn * wn + ys * ws + yw * ww + ye * we) / (2.0 + wn + ws + ww + we);
+    y = mix(y, ySmooth, 0.55);
+
+    colour = vec4(clamp(y + recovered, 0.0, 1.0), 1.0);
 }

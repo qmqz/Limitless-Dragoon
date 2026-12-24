@@ -62,9 +62,9 @@ public final class ShaderTranspiler {
         // plus an ES 3.10 variant of non-geometry stages for devices like
         // Mali Midgard that top out at ES 3.1. Runtime picks by suffix via
         // GlesCompat.shaderSuffix().
-        Files.writeString(outDir.resolve(hash + "-320.gles"), patchMod(patchEs32(name, stage, decompile(spirv(source, stage), 320)), mods));
+        Files.writeString(outDir.resolve(hash + "-320.gles"), patchMod(patchEs32(name, stage, decompile(spirv(source, stage), 320, stage)), mods));
         if(stage != 1) {
-          Files.writeString(outDir.resolve(hash + "-310.gles"), patchMod(patchEs31(name, stage, decompile(spirv(source, stage), 310)), mods));
+          Files.writeString(outDir.resolve(hash + "-310.gles"), patchMod(patchEs31(name, stage, decompile(spirv(source, stage), 310, stage)), mods));
         }
         System.out.println("Transpiled " + fileName + " -> " + hash + "-*.gles");
       }
@@ -290,7 +290,7 @@ public final class ShaderTranspiler {
     return spirv;
   }
 
-  private static String decompile(final ByteBuffer spirvBuffer, final int version) {
+  private static String decompile(final ByteBuffer spirvBuffer, final int version, final int stage) {
     try(final MemoryStack stack = MemoryStack.stackPush()) {
       final IntBuffer spirvInts = spirvBuffer.asIntBuffer();
 
@@ -345,6 +345,13 @@ public final class ShaderTranspiler {
           spvc_resources_get_resource_list_for_type(resources, resourceType, resourceListBuffer, resourceCountBuffer);
           renameBlockVars(compiler, resourceListBuffer.get(0), resourceCountBuffer.get(0));
         }
+        // Strip auto-assigned locations from inter-stage varyings (VS outputs
+        // and FS inputs) so plain varyings link by name just like flattened
+        // io_* block members; shaderc otherwise assigns shifted locations when
+        // VS_OUT carries extra fields (e.g. viewspaceZ) absent from GS_OUT.
+        final int interStage = stage == 0 ? SPVC_RESOURCE_TYPE_STAGE_OUTPUT : SPVC_RESOURCE_TYPE_STAGE_INPUT;
+        spvc_resources_get_resource_list_for_type(resources, interStage, resourceListBuffer, resourceCountBuffer);
+        removeDecorations(compiler, resourceListBuffer.get(0), resourceCountBuffer.get(0), SpvDecorationLocation);
       }
 
       final PointerBuffer sourceBuffer = stack.mallocPointer(1);

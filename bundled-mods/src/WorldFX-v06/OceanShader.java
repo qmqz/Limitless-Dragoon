@@ -74,30 +74,14 @@ final class OceanShader {
     }
 
     private void prepare(int active)throws IOException {
+        boolean hasGeom=glGetProgrami(active,GL_ATTACHED_SHADERS)==3;
         Path shaders=Path.of("gfx/shaders");
-        String vertex=inject(Files.readString(shaders.resolve("tmd.vsh")),"void main() {", """
-            out vec3 oceanLocalPosition;
-            flat out vec3 oceanLocalEye;
-            void main() {
-            """);
+        String posOut=hasGeom?"oceanLocalPosition":"oceanPosition";
+        String eyeOut=hasGeom?"oceanLocalEye":"oceanEye";
+        String vertex=inject(Files.readString(shaders.resolve("tmd.vsh")),"void main() {",
+            "out vec3 "+posOut+";\nflat out vec3 "+eyeOut+";\nvoid main() {\n");
         String transform="gl_Position = camera * t.model * pos;";
-        vertex=inject(vertex,transform,transform+"""
-
-              oceanLocalPosition = pos.xyz;
-              oceanLocalEye = inverse(camera * t.model)[3].xyz;
-            """);
-        String geometry=inject(Files.readString(shaders.resolve("tmd.gsh")),"void emit(int, float);", """
-            in vec3 oceanLocalPosition[];
-            flat in vec3 oceanLocalEye[];
-            out vec3 oceanPosition;
-            flat out vec3 oceanEye;
-            void emit(int, float);
-            """);
-        geometry=inject(geometry,"EmitVertex();", """
-            oceanPosition = oceanLocalPosition[i];
-            oceanEye = oceanLocalEye[i];
-            EmitVertex();
-            """);
+        vertex=inject(vertex,transform,transform+"\n  "+posOut+" = pos.xyz;\n  "+eyeOut+" = inverse(camera * t.model)[3].xyz;\n");
         String fragment=Files.readString(shaders.resolve("tmd.fsh"));
         try(var in=OceanShader.class.getResourceAsStream("ocean.glsl")) {
             if(in==null)throw new IOException("Missing ocean shader");
@@ -108,7 +92,21 @@ final class OceanShader {
         }
         program=glCreateProgram();
         attach(program,GL_VERTEX_SHADER,vertex);
-        attach(program,GL_GEOMETRY_SHADER,geometry);
+        if(hasGeom) {
+            String geometry=inject(Files.readString(shaders.resolve("tmd.gsh")),"void emit(int, float);", """
+                in vec3 oceanLocalPosition[];
+                flat in vec3 oceanLocalEye[];
+                out vec3 oceanPosition;
+                flat out vec3 oceanEye;
+                void emit(int, float);
+                """);
+            geometry=inject(geometry,"EmitVertex();", """
+                oceanPosition = oceanLocalPosition[i];
+                oceanEye = oceanLocalEye[i];
+                EmitVertex();
+                """);
+            attach(program,GL_GEOMETRY_SHADER,geometry);
+        }
         attach(program,GL_FRAGMENT_SHADER,fragment);
         link(program,active);
 

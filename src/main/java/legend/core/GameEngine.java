@@ -252,7 +252,9 @@ public final class GameEngine {
 
       // Find and load all mods so their global config can be shown in the title screen options menu
       // Run before starting the unpacker thread so language loading doesn't race with I18n.translate()
-      MOD_ACCESS.findMods(Path.of("./mods"), Version.VERSION);
+      final Path modsDir = Path.of("./mods");
+      ModHousekeeping.cleanOutdatedMods(modsDir);
+      MOD_ACCESS.findMods(modsDir, Version.VERSION);
       bootMods(MODS.getAllModIds());
 
       thread.start();

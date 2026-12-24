@@ -51,9 +51,23 @@ final class ArenaShader {
             .replace("bool sceneryMaterial(",nextScenery(surface) + "\nbool sceneryMaterial(");
     }
 
+    /** Fold the arena-fixed forest flag and stage tag into the vertex shader so the driver
+     * eliminates dead per-stage branches, 7 texelFetch calls/vertex, and stage 026's mat4 inverse(). */
+    private static String specialiseVertex(String text, ArenaHD.Surface surface) {
+        String forestLine = "uniform bool forestStage;";
+        if(text.contains(forestLine)) {
+            text = text.replace(forestLine, "const bool forestStage = " + (surface.id == 1) + ';');
+        }
+        String tag = Integer.toUnsignedString(surface.tags[0]) + 'u';
+        text = text.replace("texelFetch(arenaPage, ivec2(250, 255), 0).x", tag)
+                   .replace("texelFetch(arenaPage, ivec2(250, 255), 0).r", tag);
+        return text;
+    }
+
     /** Going through the list of patches for every pixel takes longer than drawing the patch, this goes straight to the right one. */
     private static String nextScenery(ArenaHD.Surface surface) {
-        var out = new StringBuilder("int nextScenery(int last, highp vec2 uv) {\n    int palette = (int(gVertClut.y) - 240) * 4 + (int(gVertClut.x) - 448) / 16;\n");
+        String clut = legend.game.android.GlesCompat.geometryShaders ? "gVertClut" : "io_vertClut";
+        var out = new StringBuilder("int nextScenery(int last, highp vec2 uv) {\n    int palette = (int(" + clut + ".y) - 240) * 4 + (int(" + clut + ".x) - 448) / 16;\n");
         for(int palette = 0; palette < 64; palette++) {
             var tests = new StringBuilder();
             for(int i = 0; i < surface.patches; i++) {
@@ -89,19 +103,25 @@ final class ArenaShader {
         program = 0;
         source = previous;
         int[] shaders = new int[glGetProgrami(source,GL_ATTACHED_SHADERS)];
-        if(shaders.length != 3) throw new IOException("Unsupported Battle TMD shader stages");
+        if(shaders.length != 2 && shaders.length != 3) throw new IOException("Unsupported Battle TMD shader stages");
+        boolean hasGeom = shaders.length == 3;
+        String extraVaryings = hasGeom
+            ? "smooth vec4 arenaPoint; smooth vec4 surfaceFrame; flat vec3 facet; smooth float arenaQ; smooth vec2 vertUv;"
+            : "smooth vec4 arenaPoint; smooth vec4 surfaceFrame; smooth float arenaQ; smooth vec2 vertUv;";
         glGetAttachedShaders(source,(int[])null,shaders);
         int fragment = glCreateShader(GL_FRAGMENT_SHADER);
         int variant = glCreateProgram();
-        int vertex = glCreateShader(GL_VERTEX_SHADER), geometry=glCreateShader(GL_GEOMETRY_SHADER);
+        int vertex = glCreateShader(GL_VERTEX_SHADER), geometry = hasGeom ? glCreateShader(GL_GEOMETRY_SHADER) : 0;
         try {
             String text = null;
             for(int stage : shaders) {
-                if(glGetShaderi(stage,GL_SHADER_TYPE) == GL_FRAGMENT_SHADER) text = glGetShaderSource(stage);
+                int type = glGetShaderi(stage,GL_SHADER_TYPE);
+                if(type == GL_FRAGMENT_SHADER) text = glGetShaderSource(stage);
                 else {
-                    boolean vs=glGetShaderi(stage,GL_SHADER_TYPE)==GL_VERTEX_SHADER;
-                    int target=vs?vertex:geometry;
-                    String code=glGetShaderSource(stage).replace("smooth vec2 vertUv;","smooth vec4 arenaPoint; smooth vec4 surfaceFrame; flat vec3 facet; smooth float arenaQ; smooth vec2 vertUv;");
+                    boolean vs = type == GL_VERTEX_SHADER;
+                    if(!vs && !hasGeom) continue;
+                    int target = vs ? vertex : geometry;
+                    String code = glGetShaderSource(stage).replace("smooth vec2 vertUv;", extraVaryings);
                     if(vs) {
                         try(var in=ArenaHD.resource("terrain.glsl")){
                             code=code.replace("void main() {","uniform bool forestStage; uniform usampler2D arenaPage;\nvoid main() {")
@@ -116,7 +136,8 @@ final class ArenaShader {
                         vs_out.vertUv*=vs_out.arenaQ;
                         vs_out.surfaceFrame*=vs_out.arenaQ;
                         """);
-                    glShaderSource(target,code);
+                    if(vs) glShaderSource(target,code,src -> specialiseVertex(src,surface));
+                    else glShaderSource(target,code);
                     glCompileShader(target);
                     if(glGetShaderi(target,GL_COMPILE_STATUS)==0) throw new IOException(glGetShaderInfoLog(target));
                     glAttachShader(variant,target);
@@ -139,9 +160,10 @@ final class ArenaShader {
                 }
                 String zero = "if(texColour.a == 0 && texColour.r == 0 && texColour.g == 0 && texColour.b == 0)";
                 if(!text.contains(zero)) throw new IOException("Missing Battle TMD visibility test");
-                text = text.replace("smooth vec2 vertUv;","smooth vec4 arenaPoint; smooth vec4 surfaceFrame; flat vec3 facet; smooth float arenaQ; smooth vec2 vertUv;")
-                    
-                    .replace(origin,"#define vertUv (vertUv/arenaQ)\n#define arenaPoint (arenaPoint/arenaQ)\n" + fn + "\n" + origin)
+                String facetDecl = hasGeom ? "" : "vec3 facet;\n";
+                String facetInit = hasGeom ? "" : "\n  vec3 _fn = cross(dFdx(arenaPoint.xyz), dFdy(arenaPoint.xyz));\n  float _fl = length(_fn);\n  facet = _fl > 1e-6 ? abs(_fn / _fl) : vec3(0.0, 1.0, 0.0);";
+                text = text.replace("smooth vec2 vertUv;", extraVaryings)
+                    .replace(origin,"#define vertUv (vertUv/arenaQ)\n#define arenaPoint (arenaPoint/arenaQ)\n" + facetDecl + fn + "\n" + origin + facetInit)
                     .replace(zero,"bool painted = sceneryCount > 0 && sceneryMaterial(texColour);\n" +
                         "    bool remapped = painted || (forestStage && forestMaterial(texColour));\n" +
                         "    if(!painted && texColour.a == 0 && texColour.r == 0 && texColour.g == 0 && texColour.b == 0)")
@@ -190,7 +212,8 @@ final class ArenaShader {
             drawVerified = false;
             ArenaHD.LOG.info("Arena HD linked private battle material in {} ms",(System.nanoTime()-started)/1_000_000);
         } finally {
-            glDeleteShader(fragment);glDeleteShader(vertex);glDeleteShader(geometry);
+            glDeleteShader(fragment);glDeleteShader(vertex);
+            if(geometry != 0) glDeleteShader(geometry);
             if(program == 0) glDeleteProgram(variant);
         }
     }

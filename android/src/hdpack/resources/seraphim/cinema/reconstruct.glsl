@@ -12,9 +12,12 @@ vec4 cardinal(float t) {
                  1.0 - 2.5*s*s + 1.5*s*s*s, -0.5*s*t*t);
 }
 
+// Minimax polynomial Lanczos-2 approximation in r^2 (max error ~0.004,
+// exact zeros at r=1 and r=2). Avoids 16 sqrt() + 32 sin() per edge pixel.
 float lanczos(float r2) {
-    float a = 3.14159265 * sqrt(min(4.0, r2));
-    return r2 < 0.000001 ? 1.0 : 2.0 * sin(a) * sin(0.5*a) / (a*a);
+    float u = min(4.0, r2) * 0.25;
+    float s = 1.0 - u;
+    return (1.0 - 4.0 * u) * s * s * (1.0 + u * (-2.07 + 1.32 * u));
 }
 
 void main() {
@@ -76,5 +79,26 @@ void main() {
     // Local anti-ringing bounds. Do not introduce new colours at hard edges.
     vec3 lo = min(min(samples[5],samples[6]),min(samples[9],samples[10]));
     vec3 hi = max(max(samples[5],samples[6]),max(samples[9],samples[10]));
-    colour = vec4(clamp(rgb, lo, hi), 1.0);
+    rgb = clamp(rgb, lo, hi);
+
+    // Zero-fetch contrast-adaptive sharpening (CAS-style) using the already
+    // loaded 2x2 neighbourhood, clamped inside local bounds to prevent halos.
+    vec3 avg4 = (samples[5] + samples[6] + samples[9] + samples[10]) * 0.25;
+    float lumaSpan = dot(hi - lo, Y);
+    float sharpWeight = mix(0.18, 0.42, smoothstep(0.03, 0.22, lumaSpan));
+    rgb = clamp(rgb + (rgb - avg4) * sharpWeight, lo, hi);
+
+    // Subtle CRT-to-OLED tonal contrast & vibrance lift without crushing darks.
+    float lum = dot(rgb, Y);
+    float lift = lum * (1.0 - lum) * (lum - 0.35) * 0.28;
+    rgb = clamp(rgb + vec3(lift), 0.0, 1.0);
+    float sat = max(rgb.r, max(rgb.g, rgb.b)) - min(rgb.r, min(rgb.g, rgb.b));
+    float vibrance = 1.0 + 0.10 * (1.0 - sat);
+    rgb = clamp(mix(vec3(dot(rgb, Y)), rgb, vibrance), 0.0, 1.0);
+
+    // Subtle 1/255 interleaved gradient dither to eliminate 8-bit dark gradient banding.
+    float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    rgb = clamp(rgb + (ign - 0.5) / 255.0, 0.0, 1.0);
+
+    colour = vec4(rgb, 1.0);
 }

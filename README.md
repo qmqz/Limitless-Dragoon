@@ -1,6 +1,6 @@
 # Limitless Dragoon
 
-**Version 2.1.2** · [Download](https://github.com/qmqz/Limitless-Dragoon/releases/latest) · [What's new](RELEASE_NOTES.md)
+**Version 2.1.3** · [Download](https://github.com/qmqz/Limitless-Dragoon/releases/latest) · [What's new](RELEASE_NOTES.md)
 
 **Limitless Dragoon** runs *The Legend of Dragoon* natively on Windows, Linux, Steam Deck, Mac and Android, without an emulator. It plays like the original, with HD visuals on top. Extras that change how the game plays are there if you want them, and they start turned off. It's made by **qmqz** and based on [Severed Chains](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains).
 
@@ -115,9 +115,9 @@ The 4K art for the computer version is a separate 17.4 GB download. It adds rema
 
 To add it to Limitless Dragoon:
 
-1. Close the game and extract the whole pack into your Limitless Dragoon folder, the one that contains `mods` and `isos`. Let the folders merge. If you're asked to replace `HDMenus-v09.jar`, choose **Skip**, because Limitless Dragoon includes a newer version.
-2. In the `mods` folder, delete these older files from the pack. Limitless Dragoon already includes their replacements: `ArenaHD-v11.jar`, `OriginalDart-v05.jar`, `PartyField-v01.jar`, `Transitions-v01.jar`, `WaterFX-v03.jar` and `WorldFX-v01.jar`.
-3. Check that the `Disc1-4K`, `Discs2-4-4K` and `ArenaHD` folders are next to the `mods` folder. Leave the ZIP files inside the first two folders closed.
+1. Close the game and extract the whole pack into your Limitless Dragoon folder, the one that contains `mods` and `isos`. Let the folders merge.
+2. Check that the `Disc1-4K`, `Discs2-4-4K` and `ArenaHD` folders are next to the `mods` folder. Leave the ZIP files inside the first two folders closed.
+3. Start the game. Limitless Dragoon automatically cleans up any older duplicate mods from the pack (`ArenaHD-v11.jar`, `HDMenus-v09.jar`, `OriginalDart-v05.jar`, `PartyField-v01.jar`, `Transitions-v01.jar`, `WaterFX-v03.jar`, `WorldFX-v01.jar`) so you don't need to delete or skip anything manually.
 4. Start the game.
 
 ### Updates

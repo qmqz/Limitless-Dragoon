@@ -47,6 +47,7 @@ public final class SpellLight {
         var f=cls.getDeclaredField(name); f.setAccessible(true); return f;
     }
     public SpellLight() {
+        if(!legend.game.android.GlesCompat.geometryShaders) return;
         try {
             main=field(RenderEngine.class,"mainBatch");
             entries=field(QueuePool.class,"queue");
@@ -111,7 +112,7 @@ public final class SpellLight {
     }
     @SuppressWarnings("unchecked")
     private void filter(QueuePool<QueuedModel<?,?>> pool,int first) throws ReflectiveOperationException,IOException {
-        if(first>=pool.size())return;
+        if(!legend.game.android.GlesCompat.geometryShaders || first>=pool.size())return;
         var list=(List<QueuedModel<?,?>>)entries.get(pool);
         for(int i=first;i<list.size();i++) {
             var q=list.get(i);

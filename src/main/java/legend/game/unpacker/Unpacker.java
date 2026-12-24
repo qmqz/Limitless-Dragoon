@@ -353,6 +353,11 @@ public final class Unpacker {
     } catch(final UnpackerException e) {
       throw e;
     } catch(final Throwable e) {
+      for(Throwable cur = e; cur != null; cur = cur.getCause()) {
+        if(cur instanceof java.io.EOFException && cur.getMessage() != null && !cur.getMessage().isBlank()) {
+          throw new UnpackerException(cur.getMessage(), e);
+        }
+      }
       throw new UnpackerException(e);
     } finally {
       FileBackedFileData.closeAll();

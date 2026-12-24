@@ -78,8 +78,84 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
   private final Map<Path, ShaderStage> stages = new HashMap<>();
   private final Function<Shader<Options>, Supplier<Options>> optionsSupplier;
   private final List<WeakReference<Uniform>> uniforms = new ArrayList<>();
+  private Object[] uniformsByLoc = new Object[32];
   private Supplier<Options> options;
   private int shader = -1;
+
+  public int programId() {
+    return this.shader;
+  }
+
+  private void registerUniformLocation(final Uniform uniform) {
+    final int loc = uniform.loc;
+    if(loc < 0) {
+      return;
+    }
+    if(loc >= this.uniformsByLoc.length) {
+      final int newLen = Math.max(loc + 1, this.uniformsByLoc.length * 2);
+      final Object[] grown = new Object[newLen];
+      System.arraycopy(this.uniformsByLoc, 0, grown, 0, this.uniformsByLoc.length);
+      this.uniformsByLoc = grown;
+    }
+    this.uniformsByLoc[loc] = uniform;
+  }
+
+  public boolean getCachedUniformInt(final int loc, final int[] out) {
+    if(loc < 0 || loc >= this.uniformsByLoc.length) {
+      return false;
+    }
+    final Object u = this.uniformsByLoc[loc];
+    if(u instanceof final GlesShader<?>.UniformInt ui && ui.initialized) {
+      out[0] = ui.lastVal;
+      return true;
+    }
+    return false;
+  }
+
+  public boolean getCachedUniformFloat(final int loc, final float[] out) {
+    if(loc < 0 || loc >= this.uniformsByLoc.length) {
+      return false;
+    }
+    final Object u = this.uniformsByLoc[loc];
+    if(u instanceof final GlesShader<?>.UniformFloat uf && uf.initialized) {
+      out[0] = uf.lastVal;
+      return true;
+    }
+    return false;
+  }
+
+  public boolean getCachedUniformVec(final int loc, final float[] out) {
+    if(loc < 0 || loc >= this.uniformsByLoc.length) {
+      return false;
+    }
+    final Object u = this.uniformsByLoc[loc];
+    if(!(u instanceof final GlesShader<?>.Uniform uniform) || !uniform.initialized) {
+      return false;
+    }
+    if(u instanceof final GlesShader<?>.UniformVec2 v2) {
+      out[0] = v2.lastX;
+      out[1] = v2.lastY;
+      return true;
+    }
+    if(u instanceof final GlesShader<?>.UniformVec3 v3) {
+      out[0] = v3.lastX;
+      out[1] = v3.lastY;
+      out[2] = v3.lastZ;
+      return true;
+    }
+    if(u instanceof final GlesShader<?>.UniformVec4 v4) {
+      out[0] = v4.lastX;
+      out[1] = v4.lastY;
+      out[2] = v4.lastZ;
+      out[3] = v4.lastW;
+      return true;
+    }
+    if(u instanceof final GlesShader<?>.UniformFloat uf) {
+      out[0] = uf.lastVal;
+      return true;
+    }
+    return false;
+  }
 
   GlesShader(final String name, final Path vert, final Path frag, final Function<Shader<Options>, Supplier<Options>> options) throws IOException {
     LOGGER.info("Compiling shader %s vs[%s] fs[%s]", name, vert, frag);
@@ -279,6 +355,7 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
   }
 
   private void refreshUniforms() {
+    java.util.Arrays.fill(this.uniformsByLoc, null);
     final Iterator<WeakReference<Uniform>> it = this.uniforms.iterator();
     while(it.hasNext()) {
       final Uniform uniform = it.next().get();
@@ -307,6 +384,8 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
 
       if(this.loc == GL_INVALID_INDEX) {
         LOGGER.error("Uniform %s not found in shader %d", this.name, GlesShader.this.shader);
+      } else {
+        GlesShader.this.registerUniformLocation(this);
       }
     }
   }

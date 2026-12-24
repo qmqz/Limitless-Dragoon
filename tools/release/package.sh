@@ -38,11 +38,14 @@ LIBS=build/libs
 DIST=build/dist
 mkdir -p "$LIBS/isos" "$LIBS/mods" "$DIST"
 cp "$ARENA_HD" bundled-mods/*.jar "$LIBS/mods/"
+# Ship HDMenus as v10 so extracting the 4K texture pack (which contains an older
+# HDMenus-v09.jar) never prompts to overwrite it; ModHousekeeping cleans up v09 on launch.
+mv "$LIBS/mods/HDMenus-v09.jar" "$LIBS/mods/HDMenus-v10.jar"
 echo "Place your ISOs or BINs in this folder" > "$LIBS/isos/help.txt"
 echo "Place your mods in this folder" > "$LIBS/mods/help.txt"
 
 # Check the contents before packing
-[[ "$(cd "$LIBS/mods" && echo *.jar)" == "ArenaHD-v14.jar HDMenus-v09.jar HDParty-v02.jar Transitions-v02.jar WaterFX-v05.jar WorldFX-v06.jar" ]] || fail "Unexpected mods in $LIBS/mods"
+[[ "$(cd "$LIBS/mods" && echo *.jar)" == "ArenaHD-v14.jar HDMenus-v10.jar HDParty-v02.jar Transitions-v02.jar WaterFX-v05.jar WorldFX-v06.jar" ]] || fail "Unexpected mods in $LIBS/mods"
 for f in build.gradle gradle/wrapper/gradle-wrapper.jar launch.conf updater.jar gfx lang patches libs; do
   [[ -e "$LIBS/$f" ]] || fail "$f is missing"
 done

@@ -114,6 +114,14 @@ public abstract class GlCommonBase implements RenderApi {
     return true;
   }
 
+  public int getActiveProgramId() {
+    return this.activeProgramId;
+  }
+
+  public void setActiveProgramId(final int programId) {
+    this.activeProgramId = programId;
+  }
+
   public void invalidateProgram(final int programId) {
     if(this.activeProgramId == programId) {
       this.activeProgramId = -1;

@@ -205,23 +205,13 @@ final class OceanReflection {
         start=WorldFX.field(QueuedModel.class,"startVertex",int.class);
         count=WorldFX.field(QueuedModel.class,"vertexCount",int.class);
 
+        boolean hasGeom=glGetProgrami(active,GL_ATTACHED_SHADERS)==3;
         Path shaders=Path.of("gfx/shaders");
-        String vertex=OceanShader.inject(Files.readString(shaders.resolve("tmd.vsh")),"void main() {", """
-            uniform mat4 reflectionModel;
-            uniform vec4 reflectionClip;
-            out float reflectionLocalY;
-            void main() {
-            """);
-        vertex=OceanShader.inject(vertex,"ModelTransforms t = modelTransforms[int(modelIndex)];", """
-            ModelTransforms t = ModelTransforms(reflectionModel, vec4(0));
-            reflectionLocalY = dot(reflectionClip, pos);
-            """);
-        String geometry=OceanShader.inject(Files.readString(shaders.resolve("tmd.gsh")),"void emit(int, float);", """
-            in float reflectionLocalY[];
-            out float reflectionY;
-            void emit(int, float);
-            """);
-        geometry=OceanShader.inject(geometry,"EmitVertex();","reflectionY = reflectionLocalY[i];\n  EmitVertex();");
+        String yOut=hasGeom?"reflectionLocalY":"reflectionY";
+        String vertex=OceanShader.inject(Files.readString(shaders.resolve("tmd.vsh")),"void main() {",
+            "uniform mat4 reflectionModel;\nuniform vec4 reflectionClip;\nout float "+yOut+";\nvoid main() {\n");
+        vertex=OceanShader.inject(vertex,"ModelTransforms t = modelTransforms[int(modelIndex)];",
+            "ModelTransforms t = ModelTransforms(reflectionModel, vec4(0));\n  "+yOut+" = dot(reflectionClip, pos);\n");
         String fragment=OceanShader.inject(Files.readString(shaders.resolve("tmd.fsh")),"void main() {", """
             in float reflectionY;
             void main() {
@@ -233,7 +223,15 @@ final class OceanReflection {
         fragment=OceanShader.inject(fragment,"outColour.a = 0.5;","outColour.a = 1.0;");
         program=glCreateProgram();
         OceanShader.attach(program,GL_VERTEX_SHADER,vertex);
-        OceanShader.attach(program,GL_GEOMETRY_SHADER,geometry);
+        if(hasGeom) {
+            String geometry=OceanShader.inject(Files.readString(shaders.resolve("tmd.gsh")),"void emit(int, float);", """
+                in float reflectionLocalY[];
+                out float reflectionY;
+                void emit(int, float);
+                """);
+            geometry=OceanShader.inject(geometry,"EmitVertex();","reflectionY = reflectionLocalY[i];\n  EmitVertex();");
+            OceanShader.attach(program,GL_GEOMETRY_SHADER,geometry);
+        }
         OceanShader.attach(program,GL_FRAGMENT_SHADER,fragment);
         OceanShader.link(program,active);
         model=glGetUniformLocation(program,"reflectionModel");
