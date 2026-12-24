@@ -160,7 +160,9 @@ public final class Scus94491BpeSegment {
     final int framesPerTick;
     final int fps;
     if(shouldInterpolateField()) {
-      framesPerTick = Math.max(1, CONFIG.getConfig(CoreMod.FIELD_FRAME_RATE_CONFIG.get()).fps / hz);
+      final int configuredFps = CONFIG.getConfig(CoreMod.FIELD_FRAME_RATE_CONFIG.get()).fps;
+      final int targetFps = whichMenu_800bdc38 == WhichMenu.NONE_0 ? configuredFps : Math.min(120, configuredFps);
+      framesPerTick = Math.max(1, targetFps / hz);
       fps = hz * framesPerTick;
       RENDERER.interpolateFieldTick(framesPerTick, fps);
     } else {
@@ -233,7 +235,7 @@ public final class Scus94491BpeSegment {
       CoreMod.SMOOTH_BATTLES_CONFIG.isValid();
   }
 
-  /** Menus don't have anything to blend, drawing them more often would be a waste */
+  /** Allow menus up to 120 Hz when high frame rate is enabled so display refresh rate doesn't drop to 60 Hz */
   private static boolean shouldInterpolateField() {
     return
       (
@@ -242,7 +244,6 @@ public final class Scus94491BpeSegment {
         currentEngineState_8004dd04 instanceof Ttle ||
         currentEngineState_8004dd04 instanceof Credits
       ) &&
-      whichMenu_800bdc38 == WhichMenu.NONE_0 &&
       Config.getGameSpeedMultiplier() == 1 &&
       RENDERER.canInterpolateField() &&
       CoreMod.FIELD_FRAME_RATE_CONFIG.isValid();

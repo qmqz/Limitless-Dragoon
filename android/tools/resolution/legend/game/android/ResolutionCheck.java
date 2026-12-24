@@ -20,7 +20,7 @@ public final class ResolutionCheck {
 
   /** @param strict every frame waits for the next refresh, otherwise buffering evens it out */
   private static long next(final double ms, final int limit, final boolean strict) {
-    final double refresh = 1000.0 / 60;
+    final double refresh = 1000.0 / Math.max(60, limit);
     final double shown = strict ? Math.ceil(ms / refresh - 0.0001) * refresh : ms;
     return (long)(Math.max(shown, 1000.0 / limit) * 1_000_000);
   }
@@ -91,6 +91,11 @@ public final class ResolutionCheck {
     expect("Second fight in an arena, changes", 0, changes);
     fights.start(2);
     expect("Fight in another arena starts at", 1080, fights.height(1080));
+
+    // 120 FPS goal with quality floors: drop 1080 -> 720 for 120 FPS, relax to 90 FPS at 480, never drop to 240p above 60 FPS
+    expect("Fight 120Hz, 65 FPS at 1080 drops to 720", 720, fight(new FightResolution(), 1, 1080, 120, gpu(65, 2), false, 60));
+    expect("Dynamic 120Hz, 65 FPS at 1080 drops to 720", 720, scale(new ResolutionScaler(SCREEN_1080), SCREEN_1080, 120, gpu(65, 2), false, 20));
+    expect("Dynamic 120Hz, heavy GPU stops at 480 (not 240)", 480, scale(new ResolutionScaler(SCREEN_1080), SCREEN_1080, 120, gpu(28, 2), false, 20));
 
     if(failures != 0) {
       System.err.println(failures + " resolution checks failed");

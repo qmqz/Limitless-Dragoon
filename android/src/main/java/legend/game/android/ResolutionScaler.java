@@ -61,9 +61,13 @@ final class ResolutionScaler {
     this.wait = MIN_WAIT;
   }
 
+  private static final int MAX_TARGET_FPS = 120;
+  private static final int GOAL_BELOW_720 = 90;
+  private static final int GOAL_BELOW_480 = 60;
+
   /** Called for every frame, returns true if the index has changed */
   boolean frame(final long now, final long interval, final int fpsLimit, final Object scene) {
-    final int limit = fpsLimit <= 0 ? 60 : Math.min(fpsLimit, 60);
+    final int limit = fpsLimit <= 0 ? 60 : Math.min(fpsLimit, MAX_TARGET_FPS);
     if(this.windowStart == 0 || scene != this.scene || limit != this.fpsLimit) {
       this.scene = scene;
       this.fpsLimit = limit;
@@ -96,19 +100,32 @@ final class ResolutionScaler {
     return this.judge(fps, now);
   }
 
+  private int goalForHeight(final int height) {
+    if(height < 480) {
+      return Math.min(this.fpsLimit, GOAL_BELOW_480);
+    }
+    if(height < 720) {
+      return Math.min(this.fpsLimit, GOAL_BELOW_720);
+    }
+    return this.fpsLimit;
+  }
+
   private boolean judge(final double fps, final long now) {
-    final boolean slow = fps < this.fpsLimit * SLOW;
+    final int currentGoal = this.goalForHeight(this.heights[this.index]);
+    final int nextGoal = this.index > 0 ? this.goalForHeight(this.heights[this.index - 1]) : currentGoal;
+    final boolean slowForCurrent = fps < currentGoal * SLOW;
+    final boolean slowForNext = fps < nextGoal * SLOW;
 
     if(this.trying) {
       this.trying = false;
-      if(slow) {
+      if(slowForCurrent) {
         this.wait = Math.min(this.wait * 2, MAX_WAIT);
         return this.change(this.index - 1, now);
       }
     }
 
     if(this.descentFrom != -1) {
-      if(!slow || fps >= this.descentFps * GAIN) {
+      if(!slowForNext || fps >= this.descentFps * GAIN) {
         this.descentFrom = -1;
       } else if(this.index == 0 || this.pixels(this.index) <= this.pixels(this.descentFrom) / 2) {
         // Half the pixels and still no faster
@@ -120,7 +137,7 @@ final class ResolutionScaler {
       // Otherwise the step may have been too small to show, vsync can hide a small gain completely
     }
 
-    if(slow) {
+    if(slowForNext) {
       this.smoothWindows = 0;
       if(this.pointless || this.index == 0) {
         return false;
@@ -130,11 +147,11 @@ final class ResolutionScaler {
         this.descentFrom = this.index;
         this.descentFps = fps;
       }
-      return this.change(this.lower(fps), now);
+      return this.change(this.lower(fps, nextGoal), now);
     }
 
     this.pointless = false;
-    if(fps < this.fpsLimit * SMOOTH) {
+    if(fps < currentGoal * SMOOTH) {
       this.smoothWindows = 0;
       return false;
     }
@@ -148,10 +165,10 @@ final class ResolutionScaler {
   }
 
   /** The lowest height that should still be needed if only the number of pixels mattered, but at least one step */
-  private int lower(final double fps) {
-    final double needed = this.heights[this.index] * Math.sqrt(fps / this.fpsLimit);
+  private int lower(final double fps, final int targetFps) {
+    final double needed = this.heights[this.index] * Math.sqrt(fps / targetFps);
     int next = this.index - 1;
-    while(next > 0 && this.heights[next - 1] >= needed) {
+    while(next > 0 && this.heights[next - 1] >= needed && fps < this.goalForHeight(this.heights[next - 1]) * SLOW) {
       next--;
     }
     return next;

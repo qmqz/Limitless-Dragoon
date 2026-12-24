@@ -1017,7 +1017,8 @@ public class RenderEngine {
         this.api.disableDepthTest();
         this.api.translucency(null);
 
-        // bind backbuffer
+        // bind backbuffer (discard offscreen depth tile on mobile GPUs first)
+        this.api.invalidateDepth();
         this.api.unbindFramebuffer();
         this.api.clear(false, true, false);
 

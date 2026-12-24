@@ -126,9 +126,12 @@ public final class DynamicResolution {
       return true;
     }
 
+    final int displayCap = Math.max(60, AndroidEnv.maxRefreshRate());
+    final int effectiveFpsLimit = fpsLimit <= 0 ? 60 : Math.min(fpsLimit, displayCap);
+
     if(enabled()) {
       final Object scene = EngineStates.currentEngineState_8004dd04 == null ? null : EngineStates.currentEngineState_8004dd04.getClass();
-      if(!scaler.frame(now, interval, fpsLimit, scene)) {
+      if(!scaler.frame(now, interval, effectiveFpsLimit, scene)) {
         return false;
       }
       LOGGER.info("Dynamic resolution changes to %s", rungs[scaler.index()]);
@@ -144,7 +147,7 @@ public final class DynamicResolution {
       return fightHeight() != height;
     }
 
-    if(!fight || !FIGHTS.frame(now, interval, fpsLimit, capHeight)) {
+    if(!fight || !FIGHTS.frame(now, interval, effectiveFpsLimit, capHeight)) {
       return false;
     }
 

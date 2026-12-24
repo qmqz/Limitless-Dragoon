@@ -16,7 +16,7 @@ import static legend.game.modding.coremod.CoreMod.SHOW_FPS;
 public final class GameOverlay {
   private GameOverlay() { }
 
-  private static final FontOptions FONT = new FontOptions().set(SItem.UI_WHITE_SHADOWED_RIGHT).size(0.33f);
+  private static final FontOptions FONT = new FontOptions().set(SItem.UI_WHITE_SHADOWED_RIGHT).size(0.55f);
 
   private static final LinkedList<Notification> notifications = new LinkedList<>();
 
@@ -39,7 +39,7 @@ public final class GameOverlay {
       final int oldZ = textZ_800bdf00;
       textZ_800bdf00 = 1;
       renderText(
-        fps, RENDERER.getNativeWidth() - 4.0f + RENDERER.getWidescreenOrthoOffsetX(), 4.0f, FONT,
+        fps, RENDERER.getNativeWidth() - 22.0f + RENDERER.getWidescreenOrthoOffsetX(), 10.0f, FONT,
         (model, shadow) -> model.worldScissor().set(0, 0, RENDERER.getRenderWidth(), RENDERER.getRenderHeight())
       );
       textZ_800bdf00 = oldZ;

@@ -23,11 +23,22 @@ import static org.lwjgl.opengles.GLES32.glObjectLabel;
 public class GlesFrameBuffer implements FrameBuffer {
   public final String name;
   private final int id;
+  private final boolean hasDepth;
 
   GlesFrameBuffer(final String name, final FrameBufferAttachment[] attachments) {
     this.name = name;
     final GlesApi api = RENDERER.api() instanceof final GlesApi glesApi ? glesApi : null;
     final int oldFramebuffer = api != null ? api.getActiveFramebuffer() : glGetInteger(GL_FRAMEBUFFER_BINDING);
+    final boolean oldHasDepth = api != null && api.isActiveFramebufferHasDepth();
+
+    boolean depthAttached = false;
+    for(final FrameBufferAttachment attachment : attachments) {
+      if(attachment.type == legend.core.renderer.FrameBufferAttachmentType.DEPTH) {
+        depthAttached = true;
+        break;
+      }
+    }
+    this.hasDepth = depthAttached;
 
     this.id = glGenFramebuffers();
     boolean complete = false;
@@ -60,7 +71,7 @@ public class GlesFrameBuffer implements FrameBuffer {
       complete = true;
     } finally {
       if(api != null) {
-        api.bindFramebuffer(oldFramebuffer);
+        api.bindFramebuffer(oldFramebuffer, oldHasDepth);
       } else {
         glBindFramebuffer(GL_FRAMEBUFFER, oldFramebuffer);
       }
@@ -81,7 +92,7 @@ public class GlesFrameBuffer implements FrameBuffer {
   @Override
   public void bind() {
     if(RENDERER.api() instanceof final GlesApi api) {
-      api.bindFramebuffer(this.id);
+      api.bindFramebuffer(this.id, this.hasDepth);
     } else {
       glBindFramebuffer(GL_FRAMEBUFFER, this.id);
     }

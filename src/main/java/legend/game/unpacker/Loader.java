@@ -168,32 +168,36 @@ public final class Loader {
     return Unpacker.ROOT.resolve(fixPath(name));
   }
 
-  public static FileData loadFileSync(final Path path) {
+  private static byte[] readBytesCached(final Path path) throws IOException {
     final Path key = path.toAbsolutePath().normalize();
     synchronized(CACHE_LOCK) {
       final byte[] cached = FILE_CACHE.get(key);
       if(cached != null) {
         LOGGER.debug("Cache hit for file %s (%d bytes)", path, cached.length);
-        return new FileData(cached.clone());
+        return cached.clone();
       }
     }
 
+    final byte[] bytes = Files.readAllBytes(path);
+    synchronized(CACHE_LOCK) {
+      if(cacheBudgetBytes > 0L && bytes.length <= maxCacheEntryBytes && bytes.length <= cacheBudgetBytes) {
+        final byte[] previous = FILE_CACHE.put(key, bytes);
+        if(previous != null) {
+          cachedBytes -= previous.length;
+        }
+        cachedBytes += bytes.length;
+        evictToBudgetLocked();
+        return bytes.clone();
+      }
+    }
+    return bytes;
+  }
+
+  public static FileData loadFileSync(final Path path) {
     LOGGER.info("Loading file %s", path);
 
     try {
-      final byte[] bytes = Files.readAllBytes(path);
-      synchronized(CACHE_LOCK) {
-        if(cacheBudgetBytes > 0L && bytes.length <= maxCacheEntryBytes && bytes.length <= cacheBudgetBytes) {
-          final byte[] previous = FILE_CACHE.put(key, bytes);
-          if(previous != null) {
-            cachedBytes -= previous.length;
-          }
-          cachedBytes += bytes.length;
-          evictToBudgetLocked();
-          return new FileData(bytes.clone());
-        }
-      }
-      return new FileData(bytes);
+      return new FileData(readBytesCached(path));
     } catch(final IOException e) {
       throw new RuntimeException("Failed to load file " + path, e);
     }
@@ -205,8 +209,12 @@ public final class Loader {
 
   public static CompletableFuture<FileData> loadFile(final Path path) {
     final int total = LOADING_COUNT.incrementAndGet();
-    final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
-    LOGGER.info("Queueing file %s (total queued: %d) from %s.%s(%s:%d)", path, total, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    if(LOGGER.isDebugEnabled()) {
+      final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
+      LOGGER.debug("Queueing file %s (total queued: %d) from %s.%s(%s:%d)", path, total, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    } else {
+      LOGGER.info("Queueing file %s (total queued: %d)", path, total);
+    }
 
     return Async
       .run(() -> loadFileSync(path))
@@ -291,8 +299,12 @@ public final class Loader {
   public static CompletableFuture<List<FileData>> loadDirectory(final Path dir) {
     final int total = LOADING_COUNT.incrementAndGet();
 
-    final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
-    LOGGER.info("Queueing directory %s (total queued: %d) from %s.%s(%s:%d)", dir, total, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    if(LOGGER.isDebugEnabled()) {
+      final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
+      LOGGER.debug("Queueing directory %s (total queued: %d) from %s.%s(%s:%d)", dir, total, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    } else {
+      LOGGER.info("Queueing directory %s (total queued: %d)", dir, total);
+    }
 
     return Async.run(() -> loadDirectorySync(dir))
       .exceptionally(t -> onFileLoadingException(t, dir.toString()))
@@ -364,6 +376,7 @@ public final class Loader {
           : new ArrayList<>(Collections.nCopies(maxVirtual + 1, null));
 
         // Add real files indexed directly by virtual slot
+        final IntSet regularFiles = new IntOpenHashSet();
         for(final var entry : fileMap.int2IntEntrySet()) {
           final int virtual = entry.getIntKey();
           final int real = entry.getIntValue();
@@ -375,7 +388,8 @@ public final class Loader {
           try {
             final Path file = dir.resolve(String.valueOf(real));
             if(Files.isRegularFile(file)) {
-              files.set(virtual, new FileData(Files.readAllBytes(file)));
+              regularFiles.add(real);
+              files.set(virtual, new FileData(readBytesCached(file)));
             } else if(Files.isDirectory(file)) {
               files.set(virtual, new FileData(new byte[0]));
             }
@@ -415,9 +429,8 @@ public final class Loader {
             continue;
           }
 
-          final Path file = dir.resolve(String.valueOf(real));
           final FileData realData = real >= 0 && real < files.size() ? files.get(real) : null;
-          if(realData != null && Files.isRegularFile(file)) {
+          if(realData != null && regularFiles.contains(real)) {
             files.set(virtual, FileData.virtual(realData, virtualSizeMap.get(virtual), real));
           }
         }
@@ -446,7 +459,7 @@ public final class Loader {
         })
         .forEach(child -> {
           try {
-            files.add(new FileData(Files.readAllBytes(child)));
+            files.add(new FileData(readBytesCached(child)));
           } catch(final IOException e) {
             throw new RuntimeException("Failed to load directory " + dir, e);
           }

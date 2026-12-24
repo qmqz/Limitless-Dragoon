@@ -10,7 +10,10 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.BatteryManager;
+import android.os.Build;
+import android.view.DisplayCutout;
 import android.view.View;
+import android.view.WindowInsets;
 
 import java.util.Locale;
 
@@ -66,32 +69,32 @@ public class PerfOverlayView extends View {
     this.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
 
     this.bgPaint.setStyle(Paint.Style.FILL);
-    this.bgPaint.setColor(Color.argb(170, 14, 14, 22));
+    this.bgPaint.setColor(Color.argb(155, 14, 14, 22));
 
     this.rimPaint.setStyle(Paint.Style.STROKE);
     this.rimPaint.setColor(GOLD);
-    this.rimPaint.setAlpha(120);
-    this.rimPaint.setStrokeWidth(1.5f);
+    this.rimPaint.setAlpha(110);
+    this.rimPaint.setStrokeWidth(1.0f);
 
     this.fpsPaint.setColor(GOLD);
-    this.fpsPaint.setTypeface(Typeface.MONOSPACE);
+    this.fpsPaint.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
     this.fpsPaint.setTextAlign(Paint.Align.LEFT);
 
     this.labelPaint.setColor(CREAM);
-    this.labelPaint.setAlpha(180);
+    this.labelPaint.setAlpha(185);
     this.labelPaint.setTypeface(Typeface.MONOSPACE);
 
     this.statPaint.setColor(CREAM);
-    this.statPaint.setAlpha(200);
+    this.statPaint.setAlpha(205);
     this.statPaint.setTypeface(Typeface.MONOSPACE);
 
     this.graphPaint.setStyle(Paint.Style.STROKE);
-    this.graphPaint.setStrokeWidth(2f);
+    this.graphPaint.setStrokeWidth(1.5f);
     this.graphPaint.setStrokeCap(Paint.Cap.ROUND);
 
     this.gridPaint.setStyle(Paint.Style.STROKE);
     this.gridPaint.setColor(CREAM);
-    this.gridPaint.setAlpha(50);
+    this.gridPaint.setAlpha(45);
     this.gridPaint.setStrokeWidth(1f);
 
     this.setVisibility(GONE);
@@ -148,6 +151,19 @@ public class PerfOverlayView extends View {
     return battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE) / 10.0f;
   }
 
+  private int safeTopInsetPx() {
+    if(Build.VERSION.SDK_INT >= 28) {
+      final WindowInsets insets = this.getRootWindowInsets();
+      if(insets != null) {
+        final DisplayCutout cutout = insets.getDisplayCutout();
+        if(cutout != null && cutout.getSafeInsetTop() > 0) {
+          return cutout.getSafeInsetTop();
+        }
+      }
+    }
+    return 0;
+  }
+
   @Override
   protected void onDraw(final Canvas canvas) {
     super.onDraw(canvas);
@@ -156,32 +172,63 @@ public class PerfOverlayView extends View {
     }
 
     final float density = this.getResources().getDisplayMetrics().density;
-    final float pad = 10 * density;
-    final float pillH = (this.mode == PerfOverlayMode.FULL ? 96 : 64) * density;
-    final float pillW = 210 * density;
+    final boolean engineUp = RENDERER != null && RENDERER.window() != null;
+    final boolean full = this.mode == PerfOverlayMode.FULL;
+
+    final float padX = 8 * density;
+    final float padY = 5 * density;
+    this.fpsPaint.setTextSize(13 * density);
+    this.labelPaint.setTextSize(8.5f * density);
+    this.statPaint.setTextSize(9 * density);
+
+    final String fpsStr = engineUp ? String.format(Locale.US, "%.1f", RENDERER.getCurrentFps()) : "--";
+    final float fpsTextW = this.fpsPaint.measureText("120.0");
+    final float labelW = this.labelPaint.measureText("FPS");
+    final float fpsBlockW = fpsTextW + 3 * density + labelW;
+
+    String statLine = null;
+    float statLineW = 0f;
+    if(full) {
+      if(engineUp) {
+        final int limit = RENDERER.window().getFpsLimit();
+        final String limitStr = limit > 0 ? String.valueOf(limit) : "∞";
+        final float tempC = this.cachedBatteryTempC;
+        statLine = Float.isNaN(tempC)
+          ? String.format(Locale.US, "%dx%d→%dx%d • %s",
+              RENDERER.getRenderWidth(), RENDERER.getRenderHeight(),
+              RENDERER.window().getWidth(), RENDERER.window().getHeight(), limitStr)
+          : String.format(Locale.US, "%dx%d→%dx%d • %s • %.0f°C",
+              RENDERER.getRenderWidth(), RENDERER.getRenderHeight(),
+              RENDERER.window().getWidth(), RENDERER.window().getHeight(), limitStr, tempC);
+      } else {
+        statLine = "--";
+      }
+      statLineW = this.statPaint.measureText(statLine);
+    }
+
+    final float minGraphW = (full ? 84 : 52) * density;
+    final float row1W = fpsBlockW + 8 * density + minGraphW;
+    final float contentW = full ? Math.max(row1W, statLineW) : row1W;
+    final float pillW = contentW + padX * 2;
+    final float pillH = (full ? 42 : 25) * density;
     final float left = (this.getWidth() - pillW) / 2.0f;
-    final float top = 6 * density;
+    final float top = this.safeTopInsetPx() + 4 * density;
     this.panel.set(left, top, left + pillW, top + pillH);
 
-    final float radius = 14 * density;
+    final float radius = 8 * density;
     canvas.drawRoundRect(this.panel, radius, radius, this.bgPaint);
     canvas.drawRoundRect(this.panel, radius, radius, this.rimPaint);
 
-    final boolean engineUp = RENDERER != null && RENDERER.window() != null;
+    // Row 1: FPS number + label + inline sparkline
+    final float textX = this.panel.left + padX;
+    final float fpsBaseline = this.panel.top + padY + 12.5f * density;
+    canvas.drawText(fpsStr, textX, fpsBaseline, this.fpsPaint);
+    canvas.drawText("FPS", textX + fpsTextW + 3 * density, fpsBaseline, this.labelPaint);
 
-    // FPS number + label
-    this.fpsPaint.setTextSize(26 * density);
-    this.labelPaint.setTextSize(11 * density);
-    final float textX = this.panel.left + pad;
-    final float fpsBaseline = this.panel.top + pad + 20 * density;
-    canvas.drawText(engineUp ? String.format(Locale.US, "%.1f", RENDERER.getCurrentFps()) : "--", textX, fpsBaseline, this.fpsPaint);
-    canvas.drawText("FPS", textX + 78 * density, fpsBaseline, this.labelPaint);
-
-    // Frame-time sparkline
-    final float graphLeft = this.panel.left + pad;
-    final float graphTop = fpsBaseline + 6 * density;
-    final float graphW = pillW - pad * 2;
-    final float graphH = 18 * density;
+    final float graphLeft = textX + fpsBlockW + 8 * density;
+    final float graphW = (this.panel.right - padX) - graphLeft;
+    final float graphTop = this.panel.top + padY + 1.5f * density;
+    final float graphH = 13 * density;
     final float graphBottom = graphTop + graphH;
 
     // 16.7ms (60fps) guide line
@@ -224,25 +271,10 @@ public class PerfOverlayView extends View {
       }
     }
 
-    if(this.mode == PerfOverlayMode.FULL) {
-      this.statPaint.setTextSize(10.5f * density);
-      final float statX = this.panel.left + pad;
-      float statY = graphBottom + 14 * density;
-      canvas.drawText(
-        engineUp
-          ? String.format(Locale.US, "Render %dx%d → %dx%d",
-            RENDERER.getRenderWidth(), RENDERER.getRenderHeight(),
-            RENDERER.window().getWidth(), RENDERER.window().getHeight())
-          : "Render --",
-        statX, statY, this.statPaint
-      );
-
-      statY += 13 * density;
-      final float tempC = this.cachedBatteryTempC;
-      final String stats = Float.isNaN(tempC)
-        ? "Limit -- • Batt --"
-        : String.format(Locale.US, "Limit %s • Batt %.0f°C", engineUp ? String.valueOf(RENDERER.window().getFpsLimit()) : "--", tempC);
-      canvas.drawText(stats, statX, statY, this.statPaint);
+    // Row 2 (FULL mode): compact resolution + limit + battery temp
+    if(full && statLine != null) {
+      final float statY = this.panel.bottom - padY - 1.5f * density;
+      canvas.drawText(statLine, textX, statY, this.statPaint);
     }
   }
 }

@@ -124,7 +124,7 @@ public class MainMenuScreen extends MenuScreen {
     this.loadButton = this.addButton(new I18nText("lod_core.ui.ingame_menu.load"), this::showLoadScreen);
     this.saveButton = this.addButton(new I18nText("lod_core.ui.ingame_menu.save"), this::showSaveScreen);
 
-    this.loadButton.setDisabled(gameState_800babc8.campaign.loadAllSaves().isEmpty());
+    this.loadButton.setDisabled(!gameState_800babc8.campaign.hasSaves());
     this.saveButton.setDisabled(!currentEngineState_8004dd04.canSave());
 
     for(int i = 0; i < 3; i++) {
@@ -601,7 +601,7 @@ public class MainMenuScreen extends MenuScreen {
         menuStack.popScreen();
         this.fadeOutArrows();
         this.loadingStage = 0;
-        this.loadButton.setDisabled(gameState_800babc8.campaign.loadAllSaves().isEmpty());
+        this.loadButton.setDisabled(!gameState_800babc8.campaign.hasSaves());
       }));
     } else {
       playMenuSound(40);

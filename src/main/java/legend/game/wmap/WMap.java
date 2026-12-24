@@ -668,7 +668,8 @@ public class WMap extends EngineState<WMap> {
 
     //LAB_800cc998
     this.tickMainMenuOpenTransition_800c6690++;
-    if(this.tickMainMenuOpenTransition_800c6690 >= 45.0f / vsyncMode_8007a3b8) {
+    // Fade-to-black (startFadeEffect(1, 15)) completes in 17 ticks; no need to sit on a black screen until tick 45
+    if(this.tickMainMenuOpenTransition_800c6690 >= 18.0f / vsyncMode_8007a3b8) {
       this.wmapState_800bb10c = WmapState.TRANSITION_TO_SCREENS;
       if(this.openingOptions) {
         initOptionsMenu();

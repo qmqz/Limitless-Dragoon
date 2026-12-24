@@ -17,6 +17,7 @@ final class ArenaShader {
     private int source, program, bounds, offsets, tracks, forest;
     private int patches, regions, tiles, palettes;
     private boolean disabled;
+    private boolean drawVerified;
     private ArenaHD.Surface linked;
 
     boolean available() { return !disabled; }
@@ -186,6 +187,7 @@ final class ArenaShader {
             palettes=glGetUniformLocation(program,"sceneryPalettes[0]");
             forest=glGetUniformLocation(program,"forestStage");
             linked = surface;
+            drawVerified = false;
             ArenaHD.LOG.info("Arena HD linked private battle material in {} ms",(System.nanoTime()-started)/1_000_000);
         } finally {
             glDeleteShader(fragment);glDeleteShader(vertex);glDeleteShader(geometry);
@@ -196,7 +198,7 @@ final class ArenaShader {
     int bind(ArenaHD.Surface surface) {
         if(disabled) return 0;
         int previous = glGetInteger(GL_CURRENT_PROGRAM);
-        glGetError(); // Not ours
+        if(!drawVerified) glGetError(); // Clear pre-existing error before first draw check
         try {
             if(source != previous || program == 0 || linked != surface) link(previous,surface);
             else glUseProgram(program);
@@ -210,19 +212,19 @@ final class ArenaShader {
                     case 3 -> { glGetUniformfv(source,p.src,vec); glUniform3f(p.dst,vec[0],vec[1],vec[2]); }
                 }
             }
-            glUniform1i(tracks,surface.tracks.size());
+            if(tracks >= 0) glUniform1i(tracks,surface.tracks.size());
             if(!surface.tracks.isEmpty()) {
-                glUniform4iv(bounds,surface.bounds);
-                glUniform1iv(offsets,surface.offsets);
+                if(bounds >= 0) glUniform4iv(bounds,surface.bounds);
+                if(offsets >= 0) glUniform1iv(offsets,surface.offsets);
             }
             surface.sheet.use(2);
             surface.reference.use(3);
-            glUniform1i(forest,surface.id==1 ? 1 : 0);
-            glUniform1i(patches,surface.patches);
+            if(forest >= 0) glUniform1i(forest,surface.id==1 ? 1 : 0);
+            if(patches >= 0) glUniform1i(patches,surface.patches);
             if(surface.patches>0){
-                glUniform4iv(regions,surface.regions);
-                glUniform4iv(tiles,surface.tiles);
-                glUniform4iv(palettes,surface.palettes);
+                if(regions >= 0) glUniform4iv(regions,surface.regions);
+                if(tiles >= 0) glUniform4iv(tiles,surface.tiles);
+                if(palettes >= 0) glUniform4iv(palettes,surface.palettes);
                 surface.scenery.use(4);
             }
             for(int i=0;i<4;i++)if(surface.minerals[i]!=null)surface.minerals[i].use(i+5);
@@ -240,9 +242,12 @@ final class ArenaShader {
      * Returns false if this draw failed and has to be done again with the game's own shader. */
     boolean restore(int previous) {
         if(previous == 0) return true;
-        int error = glGetError();
+        int error = drawVerified ? 0 : glGetError();
         glUseProgram(previous);
-        if(error == 0) return true;
+        if(error == 0) {
+            drawVerified = true;
+            return true;
+        }
         disabled = true;
         ArenaHD.LOG.error("Arena HD retained retail surface, draw error {}",error);
         return false;

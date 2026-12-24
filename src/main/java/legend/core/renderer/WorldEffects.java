@@ -130,6 +130,7 @@ class WorldEffects {
 
   /** Runs the effects on what has been drawn since {@link #begin}. The target buffer is left bound so that drawing can carry on. */
   void finish(final RenderApi api, final Mesh quad, final FrameBuffer target) {
+    api.invalidateDepth();
     final int width = this.textures[0].width;
     final int height = this.textures[0].height;
 

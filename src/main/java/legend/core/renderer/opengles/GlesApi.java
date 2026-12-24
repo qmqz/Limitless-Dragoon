@@ -57,6 +57,7 @@ import static org.lwjgl.opengles.GLES20.GL_LESS;
 import static org.lwjgl.opengles.GLES20.GL_NEVER;
 import static org.lwjgl.opengles.GLES20.GL_NOTEQUAL;
 import static org.lwjgl.opengles.GLES20.GL_ONE;
+import static org.lwjgl.opengles.GLES20.GL_DEPTH_ATTACHMENT;
 import static org.lwjgl.opengles.GLES20.GL_ONE_MINUS_SRC_ALPHA;
 import static org.lwjgl.opengles.GLES20.GL_SHADING_LANGUAGE_VERSION;
 import static org.lwjgl.opengles.GLES20.GL_SRC_ALPHA;
@@ -88,6 +89,7 @@ import static org.lwjgl.opengles.GLES20.glLineWidth;
 import static org.lwjgl.opengles.GLES20.glViewport;
 import static org.lwjgl.opengles.GLES30.GL_VERTEX_ARRAY_BINDING;
 import static org.lwjgl.opengles.GLES30.glBindVertexArray;
+import static org.lwjgl.opengles.GLES30.glInvalidateFramebuffer;
 import static org.lwjgl.opengles.GLES32.GL_BUFFER;
 import static org.lwjgl.opengles.GLES32.GL_CONTEXT_FLAG_DEBUG_BIT;
 import static org.lwjgl.opengles.GLES32.GL_DEBUG_OUTPUT;
@@ -109,9 +111,13 @@ public class GlesApi extends GlCommonBase {
   static final int GL_VERTEX_ARRAY = 0x8074;
   private static final int GL_CONTEXT_FLAGS = 0x821E;
 
+  private static final int[] DEPTH_INVALIDATE_ATTACHMENTS = { GL_DEPTH_ATTACHMENT };
+
   private boolean wireframeWarningShown;
   private int copyFbo;
   private int activeFramebuffer;
+  private boolean activeFramebufferHasDepth;
+  private boolean savedCopyFramebufferHasDepth;
   private int viewportX;
   private int viewportY;
   private int viewportW;
@@ -250,7 +256,16 @@ public class GlesApi extends GlCommonBase {
     return this.activeFramebuffer;
   }
 
+  boolean isActiveFramebufferHasDepth() {
+    return this.activeFramebufferHasDepth;
+  }
+
   void bindFramebuffer(final int fbo) {
+    this.bindFramebuffer(fbo, false);
+  }
+
+  void bindFramebuffer(final int fbo, final boolean hasDepth) {
+    this.activeFramebufferHasDepth = hasDepth;
     if(this.activeFramebuffer != fbo) {
       this.activeFramebuffer = fbo;
       glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -260,6 +275,7 @@ public class GlesApi extends GlCommonBase {
   void onFramebufferDeleted(final int fbo) {
     if(this.activeFramebuffer == fbo) {
       this.activeFramebuffer = 0;
+      this.activeFramebufferHasDepth = false;
     }
   }
 
@@ -310,6 +326,7 @@ public class GlesApi extends GlCommonBase {
     }
 
     savedState[0] = this.activeFramebuffer;
+    this.savedCopyFramebufferHasDepth = this.activeFramebufferHasDepth;
     if(this.viewportTracked) {
       savedState[1] = this.viewportX;
       savedState[2] = this.viewportY;
@@ -338,7 +355,7 @@ public class GlesApi extends GlCommonBase {
       final int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
       if(status != GL_FRAMEBUFFER_COMPLETE) {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
-        this.bindFramebuffer(savedState[0]);
+        this.bindFramebuffer(savedState[0], this.savedCopyFramebufferHasDepth);
         throw new RuntimeException("Persistent copy FBO incomplete for " + target.name + ": 0x" + Integer.toHexString(status));
       }
     }
@@ -350,7 +367,7 @@ public class GlesApi extends GlCommonBase {
     if(this.copyFbo != 0) {
       glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
     }
-    this.bindFramebuffer(savedState[0]);
+    this.bindFramebuffer(savedState[0], this.savedCopyFramebufferHasDepth);
     this.viewport(savedState[1], savedState[2], savedState[3], savedState[4]);
   }
 
@@ -411,8 +428,15 @@ public class GlesApi extends GlCommonBase {
   }
 
   @Override
+  public void invalidateDepth() {
+    if(this.activeFramebuffer != 0 && this.activeFramebufferHasDepth) {
+      glInvalidateFramebuffer(GL_FRAMEBUFFER, DEPTH_INVALIDATE_ATTACHMENTS);
+    }
+  }
+
+  @Override
   public void unbindFramebuffer() {
-    this.bindFramebuffer(0);
+    this.bindFramebuffer(0, false);
   }
 
   @Override

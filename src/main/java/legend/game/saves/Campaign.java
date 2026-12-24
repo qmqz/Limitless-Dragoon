@@ -153,6 +153,18 @@ public final class Campaign {
     }
   }
 
+  public boolean hasSaves() {
+    if(!Files.isDirectory(this.path)) {
+      return false;
+    }
+
+    try(final Stream<Path> children = Files.list(this.path)) {
+      return children.anyMatch(child -> !Files.isDirectory(child) && child.getFileName() != null && SaveManager.SAVE_MATCHER.matches(child.getFileName()));
+    } catch(final IOException e) {
+      return false;
+    }
+  }
+
   public List<CompletableFuture<SavedGame>> loadAllSaves() {
     final List<CompletableFuture<SavedGame>> saves = new ArrayList<>();
 

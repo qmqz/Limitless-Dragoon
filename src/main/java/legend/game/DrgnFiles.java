@@ -22,15 +22,23 @@ public final class DrgnFiles {
   public static int drgnBinIndex_800bc058;
 
   public static CompletableFuture<FileData> loadFile(final String file) {
-    final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
-    LOGGER.info("Loading file %s from %s.%s(%s:%d)", file, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    if(LOGGER.isDebugEnabled()) {
+      final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
+      LOGGER.debug("Loading file %s from %s.%s(%s:%d)", file, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    } else {
+      LOGGER.info("Loading file %s", file);
+    }
 
     return Loader.loadFile(file);
   }
 
   public static CompletableFuture<List<FileData>> loadDir(final String dir) {
-    final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
-    LOGGER.info("Loading dir %s from %s.%s(%s:%d)", dir, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    if(LOGGER.isDebugEnabled()) {
+      final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
+      LOGGER.debug("Loading dir %s from %s.%s(%s:%d)", dir, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    } else {
+      LOGGER.info("Loading dir %s", dir);
+    }
 
     return Loader.loadDirectory(dir);
   }
@@ -40,8 +48,12 @@ public final class DrgnFiles {
       drgnBinIndex = 20 + drgnBinIndex_800bc058;
     }
 
-    final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
-    LOGGER.info("Loading DRGN%d %s from %s.%s(%s:%d)", drgnBinIndex, String.join(", ", files), frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    if(LOGGER.isDebugEnabled()) {
+      final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
+      LOGGER.debug("Loading DRGN%d %s from %s.%s(%s:%d)", drgnBinIndex, String.join(", ", files), frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    } else {
+      LOGGER.info("Loading DRGN%d %s", drgnBinIndex, String.join(", ", files));
+    }
 
     final String[] paths = new String[files.length];
     for(int i = 0; i < files.length; i++) {
@@ -64,8 +76,12 @@ public final class DrgnFiles {
       drgnBinIndex = 20 + drgnBinIndex_800bc058;
     }
 
-    final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
-    LOGGER.info("Loading DRGN%d %s from %s.%s(%s:%d)", drgnBinIndex, file, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    if(LOGGER.isDebugEnabled()) {
+      final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
+      LOGGER.debug("Loading DRGN%d %s from %s.%s(%s:%d)", drgnBinIndex, file, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    } else {
+      LOGGER.info("Loading DRGN%d %s", drgnBinIndex, file);
+    }
 
     return Loader.loadFile("SECT/DRGN" + drgnBinIndex + ".BIN/" + file);
   }
@@ -75,8 +91,12 @@ public final class DrgnFiles {
       drgnBinIndex = 20 + drgnBinIndex_800bc058;
     }
 
-    final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
-    LOGGER.info("Loading DRGN%d %s from %s.%s(%s:%d)", drgnBinIndex, file, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    if(LOGGER.isDebugEnabled()) {
+      final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
+      LOGGER.debug("Loading DRGN%d %s from %s.%s(%s:%d)", drgnBinIndex, file, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    } else {
+      LOGGER.info("Loading DRGN%d %s", drgnBinIndex, file);
+    }
 
     onCompletion.accept(Loader.loadFileSync("SECT/DRGN" + drgnBinIndex + ".BIN/" + file));
   }
@@ -86,8 +106,12 @@ public final class DrgnFiles {
       drgnBinIndex = 20 + drgnBinIndex_800bc058;
     }
 
-    final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
-    LOGGER.info("Loading DRGN%d dir %d from %s.%s(%s:%d)", drgnBinIndex, directory, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    if(LOGGER.isDebugEnabled()) {
+      final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
+      LOGGER.debug("Loading DRGN%d dir %d from %s.%s(%s:%d)", drgnBinIndex, directory, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    } else {
+      LOGGER.info("Loading DRGN%d dir %d", drgnBinIndex, directory);
+    }
 
     return Loader.loadDirectory("SECT/DRGN" + drgnBinIndex + ".BIN/" + directory);
   }
@@ -97,8 +121,12 @@ public final class DrgnFiles {
       drgnBinIndex = 20 + drgnBinIndex_800bc058;
     }
 
-    final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
-    LOGGER.info("Loading DRGN%d dir %s from %s.%s(%s:%d)", drgnBinIndex, directory, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    if(LOGGER.isDebugEnabled()) {
+      final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
+      LOGGER.debug("Loading DRGN%d dir %s from %s.%s(%s:%d)", drgnBinIndex, directory, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    } else {
+      LOGGER.info("Loading DRGN%d dir %s", drgnBinIndex, directory);
+    }
 
     onCompletion.accept(Loader.loadDirectorySync("SECT/DRGN" + drgnBinIndex + ".BIN/" + directory));
   }
@@ -108,8 +136,12 @@ public final class DrgnFiles {
       drgnBinIndex = 20 + drgnBinIndex_800bc058;
     }
 
-    final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
-    LOGGER.info("Loading DRGN%d dir %d from %s.%s(%s:%d)", drgnBinIndex, directory, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    if(LOGGER.isDebugEnabled()) {
+      final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
+      LOGGER.debug("Loading DRGN%d dir %d from %s.%s(%s:%d)", drgnBinIndex, directory, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    } else {
+      LOGGER.info("Loading DRGN%d dir %d", drgnBinIndex, directory);
+    }
 
     onCompletion.accept(Loader.loadDirectorySync("SECT/DRGN" + drgnBinIndex + ".BIN/" + directory));
   }
@@ -119,8 +151,12 @@ public final class DrgnFiles {
       drgnBinIndex = 20 + drgnBinIndex_800bc058;
     }
 
-    final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
-    LOGGER.info("Loading DRGN%d dir %s from %s.%s(%s:%d)", drgnBinIndex, directory, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    if(LOGGER.isDebugEnabled()) {
+      final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
+      LOGGER.debug("Loading DRGN%d dir %s from %s.%s(%s:%d)", drgnBinIndex, directory, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
+    } else {
+      LOGGER.info("Loading DRGN%d dir %s", drgnBinIndex, directory);
+    }
 
     return Loader.loadDirectory("SECT/DRGN" + drgnBinIndex + ".BIN/" + directory);
   }

@@ -46,6 +46,7 @@ public interface RenderApi {
 
   void viewport(final int x, final int y, final int w, final int h);
 
+  default void invalidateDepth() {}
   void unbindFramebuffer();
   void unbindTexture();
 
