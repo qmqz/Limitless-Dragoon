@@ -1896,6 +1896,23 @@ tasks.register('checkAudio', JavaExec) {
   mainClass = 'legend.core.audio.AudioCheck'
 }
 
+// The automatic resolution changes, on simulated devices
+tasks.register('compileResolutionCheck', JavaCompile) {
+  source = files(
+    fileTree('tools/resolution'),
+    'src/main/java/legend/game/android/FightResolution.java',
+    'src/main/java/legend/game/android/ResolutionScaler.java',
+  )
+  classpath = files()
+  destinationDirectory = layout.buildDirectory.dir('classes/resolution-check')
+}
+
+tasks.register('checkResolution', JavaExec) {
+  dependsOn 'compileResolutionCheck'
+  classpath = files(layout.buildDirectory.dir('classes/resolution-check'))
+  mainClass = 'legend.game.android.ResolutionCheck'
+}
+
 tasks.named('check').configure {
-  dependsOn 'checkApiSurface', 'checkLinks', 'checkAudio'
+  dependsOn 'checkApiSurface', 'checkLinks', 'checkAudio', 'checkResolution'
 }
