@@ -1,6 +1,6 @@
 # Limitless Dragoon
 
-**Version 2.0.2** · [Download](https://github.com/qmqz/Limitless-Dragoon/releases/latest) · [What's new](RELEASE_NOTES.md)
+**Version 2.0.3** · [Download](https://github.com/qmqz/Limitless-Dragoon/releases/latest) · [What's new](RELEASE_NOTES.md)
 
 **Limitless Dragoon** runs *The Legend of Dragoon* natively on Windows, Linux, Steam Deck, Mac and Android, without an emulator. It plays like the original, with HD visuals on top. Extras that change how the game plays are there if you want them, and they start turned off. It's made by **qmqz** and based on [Severed Chains](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains).
 
@@ -246,5 +246,5 @@ More credits are in [CREDITS](CREDITS), [credits.txt](credits.txt) and the game'
 ## License, Attribution & Legal
 
 - **License:** GNU Affero General Public License v3.0 ([LICENSE](LICENSE)). Corresponding source code for any distributed build must be made available under AGPL-3.0.
-- **Fork Notice (AGPL-3.0):** Limitless Dragoon is a modified fork of the [original project](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains) (base commit `f69e89944`, modified `2026-12-23`). Original author credits and third-party notices are preserved in [CREDITS](CREDITS), [credits.txt](credits.txt), and source file headers.
+- **Fork Notice (AGPL-3.0):** Limitless Dragoon is a modified fork of the [original project](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains) (base commit `f69e89944`, modified `2026-12-24`). Original author credits and third-party notices are preserved in [CREDITS](CREDITS), [credits.txt](credits.txt), and source file headers.
 - **Assets:** Neither this repository nor the downloads contain the original game. Game data is read from the disc files you supply. *The Legend of Dragoon* belongs to Sony Interactive Entertainment, and this project isn't connected to them.
