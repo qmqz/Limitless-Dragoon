@@ -1,5 +1,6 @@
 package legend.core.platform;
 
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -987,7 +988,11 @@ public class AndroidPlatformManager extends PlatformManager {
   public void openUrl(final String url) {
     final Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-    AndroidEnv.context().startActivity(intent);
+    try {
+      AndroidEnv.context().startActivity(intent);
+    } catch(final ActivityNotFoundException e) {
+      LOGGER.warn("No app can open %s", url);
+    }
   }
 
   /** Injects a menu InputAction as if it came from a real input device —

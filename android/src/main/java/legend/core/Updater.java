@@ -1,10 +1,13 @@
 package legend.core;
 
+import android.content.pm.ApplicationInfo;
+import legend.game.android.AndroidEnv;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -30,6 +33,8 @@ public class Updater {
 
   private static final String UPDATE_URL = "https://api.github.com/repos/qmqz/Limitless-Dragoon/releases";
 
+  private static final long MAX_WAIT_MS = 5_000;
+
   private Thread activeCheck;
 
   public void delete() {
@@ -41,10 +46,9 @@ public class Updater {
         return;
       }
 
-      //noinspection ConstantValue
-      if(Version.TIMESTAMP == null) {
-        // If the build timestamp is null, we're running in the IDE or using a custom build that was compiled manually
-        LOGGER.info("Custom build, skipping update check");
+      // The Android build has no build timestamp, so unlike on PC, only debug builds count as custom builds
+      if((AndroidEnv.context().getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+        LOGGER.info("Debug build, skipping update check");
         onComplete.accept(null);
         return;
       }
@@ -53,6 +57,37 @@ public class Updater {
       this.activeCheck = new Thread(() -> this.runCheck(onComplete), "Updater");
       this.activeCheck.setDaemon(true);
       this.activeCheck.start();
+    }
+
+    // The title screen waits for an answer. A bad connection mustn't hold up the game, and looking up
+    // the host has no timeout of its own, so answer "no update" first when the check takes too long.
+    final Thread deadline = new Thread(() -> {
+      try {
+        Thread.sleep(MAX_WAIT_MS);
+      } catch(final InterruptedException e) {
+        return;
+      }
+
+      this.answer(null, onComplete, true);
+    }, "Updater deadline");
+    deadline.setDaemon(true);
+    deadline.start();
+  }
+
+  /** A late result still counts, it is shown the next time the title screen opens */
+  private void answer(final Release release, final Consumer<Release> onComplete, final boolean timedOut) {
+    synchronized(this) {
+      if(timedOut) {
+        if(this.activeCheck == null) {
+          return;
+        }
+
+        LOGGER.info("The update check is slow, starting without it");
+      } else {
+        this.activeCheck = null;
+      }
+
+      onComplete.accept(release);
     }
   }
 
@@ -70,16 +105,16 @@ public class Updater {
         LOGGER.warn("Update check failed: %d", conn.getResponseCode());
       } else {
         // API 26 lacks InputStream.readAllBytes; read in chunks.
-        final StringBuilder body = new StringBuilder();
+        final ByteArrayOutputStream body = new ByteArrayOutputStream();
         final byte[] chunk = new byte[8192];
         try(final InputStream in = conn.getInputStream()) {
           int read;
           while((read = in.read(chunk)) != -1) {
-            body.append(new String(chunk, 0, read, StandardCharsets.UTF_8));
+            body.write(chunk, 0, read);
           }
         }
 
-        release = findUpdate(this.parseReleases(new JSONArray(body.toString())), Version.GAME_VERSION);
+        release = findUpdate(this.parseReleases(new JSONArray(new String(body.toByteArray(), StandardCharsets.UTF_8))), Version.GAME_VERSION);
       }
 
       conn.disconnect();
@@ -87,18 +122,13 @@ public class Updater {
       LOGGER.warn("Failed to check for updates", e);
     }
 
-    final Release result = release;
-    synchronized(this) {
-      this.activeCheck = null;
-    }
-
-    if(result != null) {
-      LOGGER.info("Found new release %s", result);
+    if(release != null) {
+      LOGGER.info("Found new release %s", release);
     } else {
       LOGGER.info("No updates found");
     }
 
-    onComplete.accept(result);
+    this.answer(release, onComplete, false);
   }
 
   /** The highest version that is newer than the installed one, or null. Release dates are ignored, see {@link ReleaseVersion#isNewer}. */

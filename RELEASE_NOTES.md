@@ -6,6 +6,10 @@ Sound effects are fixed on Android, and you can play in Spanish with your own Sp
 
 - **Android: missing sound effects.** The app could play without any sound effects, including the ones in battle and the voices that call out additions. Music kept playing. The PC version didn't have this problem.
 
+## New: update notice on Android
+
+The Android app now tells you on the title screen when there is a newer version. Tap the notice to open the download page in your browser. You'll see it from the next version on, because 2.0.1 and older don't have it.
+
 ## New: play in Spanish
 
 If you also own the Spanish release, you can play with its official text, voices and movies. You need the four US discs **and** the four Spanish discs. None of the Spanish text, voices or movies come with Limitless Dragoon, the game reads them from your own discs.
@@ -41,11 +45,11 @@ For a new install, the [README](https://github.com/qmqz/Limitless-Dragoon#play-o
 
 ## Updating on Android
 
-The Android app doesn't show a notice when there is a new version. Download `Limitless_Dragoon_Android.apk` below and install it over the app you have. Don't uninstall the old one first. Your saves, game data and HD art stay, so you don't need to download the HD art again.
+2.0.1 and older don't show a notice for this version. Download `Limitless_Dragoon_Android.apk` below and install it over the app you have. Don't uninstall the old one first. Your saves, game data and HD art stay, so you don't need to download the HD art again.
 
 ## What hasn't been tested
 
-- **Android:** this version hasn't been run on a phone, so the sound fix and the Spanish discs were only tested on a computer. If you still don't hear sound effects, please tell us.
+- **Android:** this version hasn't been run on a phone, so the sound fix, the update notice and the Spanish discs were only tested on a computer. If you still don't hear sound effects, please tell us.
 - **Spanish:** selected scenes were tested on PC, not the whole game.
 - **Steam Deck and Mac** are still experimental. Nobody has told us yet how they run on a real Deck or Mac.
 
