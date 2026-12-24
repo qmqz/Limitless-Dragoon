@@ -202,21 +202,25 @@ public class BattleHud {
     return value == null ? "" : value.toLowerCase(java.util.Locale.ROOT);
   }
 
+  private static String label(final String key) {
+    return I18n.translate("lod.ui.battle.enemy_info." + key);
+  }
+
   public static List<String> formatEnemyInfoLines(final String name, final int currentHp, final int maxHp, final String elementName, final List<String> weaknesses, final List<String> resistances, final List<String> immunities, final List<String> drops) {
     final int safeMax = Math.max(1, maxHp);
     final int clampedCur = Math.max(0, currentHp);
     final int percent = Math.min(100, Math.round(clampedCur * 100.0f / safeMax));
     final List<String> lines = new ArrayList<>();
     lines.add(String.format("%s [%s]", name, elementName));
-    lines.add(String.format("HP: %d/%d (%d%%)", clampedCur, safeMax, percent));
-    lines.add("Weak: " + (weaknesses.isEmpty() ? "None" : String.join(", ", weaknesses)));
+    lines.add(I18n.translate("lod.ui.battle.enemy_info.hp", clampedCur, safeMax, percent));
+    lines.add(label("weak") + ": " + (weaknesses.isEmpty() ? label("none") : String.join(", ", weaknesses)));
     if(!resistances.isEmpty()) {
-      lines.add("Resist: " + String.join(", ", resistances));
+      lines.add(label("resist") + ": " + String.join(", ", resistances));
     }
     if(!immunities.isEmpty()) {
-      lines.add("Immune: " + String.join(", ", immunities));
+      lines.add(label("immune") + ": " + String.join(", ", immunities));
     }
-    lines.add("Drops: " + (drops.isEmpty() ? "None" : String.join(", ", drops)));
+    lines.add(label("drops") + ": " + (drops.isEmpty() ? label("none") : String.join(", ", drops)));
     return lines;
   }
 
@@ -241,8 +245,8 @@ public class BattleHud {
   private static final int[] uiTextureElementBrightness_800c71ec = {96, 64, -128};
   private static final int[] targetArrowOffsetY_800fb188 = {-20, -18, -16, -14, -12, -14, -16, -18};
 
-  /** Targeting ("All allies", "All players", "All") */
-  private static final String[] targeting_800fb36c = { "All allies", "All enemies", "All" };
+  /** Targeting, the last part of the lang keys */
+  private static final String[] targeting_800fb36c = { "all_allies", "all_enemies", "all" };
 
   /** Poisoned, Dispirited, Weapon blocked, Stunned, Fearful, Confused, Bewitched, Petrified */
   public static final String[] ailments_800fb3a0 = {
@@ -878,7 +882,7 @@ public class BattleHud {
         String str;
         final Element element;
         if(targetCombatant == -1) {  // Target all
-          str = targeting_800fb36c[menu.targetType_50];
+          str = I18n.translate("lod.ui.battle.target." + targeting_800fb36c[menu.targetType_50]);
           element = LodMod.DIVINE_ELEMENT.get();
         } else {  // Target single
           final BattleEntity27c targetBent;
@@ -945,7 +949,7 @@ public class BattleHud {
               }
 
               //LAB_800f0ec0
-              str = ailments_800fb3a0[statusBit];
+              str = I18n.translate("lod.ui.battle.ailment." + ailments_800fb3a0[statusBit].toLowerCase(java.util.Locale.ROOT).replace(' ', '_'));
             }
           }
 
@@ -1965,6 +1969,13 @@ public class BattleHud {
     return colon >= 0 && colon + 1 < raw.length() ? raw.substring(colon + 1) : raw;
   }
 
+  private static String elementName(final RegistryId id) {
+    final String key = "lod.ui.battle.element." + id.entryId();
+    final String name = I18n.translate(key);
+    // Mods can add elements that have no name
+    return key.equals(name) ? shortRegistryName(id) : name;
+  }
+
   private void renderEnemyInfoCard(final MonsterBattleEntity monster, final String displayName) {
     final VitalsStat hpStat = monster.stats.getStat(LodMod.HP_STAT.get());
     final Element monsterElement = monster.getElement();
@@ -1978,7 +1989,7 @@ public class BattleHud {
         continue;
       }
 
-      final String label = shortRegistryName(elementId);
+      final String label = elementName(elementId);
       if(monster.monsterElementalImmunity_74.contains(candidate)) {
         immunities.add(label);
       } else if(candidate.isStrongAgainst(monsterElement)) {
@@ -1989,15 +2000,15 @@ public class BattleHud {
     }
 
     if(monster.physicalImmunity_110 || (monster.damageReductionFlags_6e & 0x8) != 0) {
-      immunities.add("Phys");
+      immunities.add(label("physical"));
     } else if(monster.physicalResistance_114 || (monster.damageReductionFlags_6e & 0x2) != 0) {
-      resistances.add("Phys");
+      resistances.add(label("physical"));
     }
 
     if(monster.magicalImmunity_112 || (monster.damageReductionFlags_6e & 0x4) != 0) {
-      immunities.add("Magic");
+      immunities.add(label("magical"));
     } else if(monster.magicalResistance_116 || (monster.damageReductionFlags_6e & 0x1) != 0) {
-      resistances.add("Magic");
+      resistances.add(label("magical"));
     }
 
     final List<String> drops = new ArrayList<>();
@@ -2007,7 +2018,7 @@ public class BattleHud {
       }
     }
 
-    final List<String> lines = formatEnemyInfoLines(displayName, hpStat.getCurrent(), hpStat.getMax(), shortRegistryName(monsterElement.getRegistryId()), weaknesses, resistances, immunities, drops);
+    final List<String> lines = formatEnemyInfoLines(displayName, hpStat.getCurrent(), hpStat.getMax(), elementName(monsterElement.getRegistryId()), weaknesses, resistances, immunities, drops);
     final int boxW = 152;
     // Move over to the right if the turn order window is using the left side
     final int boxX = CONFIG.getConfig(SHOW_TURN_ORDER.get()) ? 320 - 8 - boxW : 8;

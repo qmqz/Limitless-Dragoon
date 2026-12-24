@@ -802,3 +802,57 @@ lod.ui.dabas.next_dig_response_14=Dabas se ne va borbottando di\nuna Pianta Drag
 lod.ui.dabas.crashed=Magnate Dabas è andato in crash :( vedi log per dettagli
 
 lod.chests.no_room=Non hai spazio per questo\n%s.
+
+# World map
+lod.ui.world_map.move=Spostarsi?
+lod.ui.world_map.enter=Entra
+lod.ui.world_map.dont_enter=Non entrare
+lod.ui.world_map.no_facilities=Nessun servizio
+lod.ui.world_map.service.0=Salvataggio
+lod.ui.world_map.service.1=Locanda
+lod.ui.world_map.service.2=Clinica
+lod.ui.world_map.service.3=Armeria
+lod.ui.world_map.service.4=Emporio
+
+# Submaps
+lod.ui.submap.encounters=Incontri: %.1fx
+lod.ui.submap.encounters_off=Incontri: NO
+
+# Battle
+lod.ui.battle.target.all_allies=Tutti gli alleati
+lod.ui.battle.target.all_enemies=Tutti i nemici
+lod.ui.battle.target.all=Tutti
+lod.ui.battle.ailment.poisoned=Avvelenato
+lod.ui.battle.ailment.dispirited=Demoralizzato
+lod.ui.battle.ailment.weapon_blocked=Arma bloccata
+lod.ui.battle.ailment.stunned=Stordito
+lod.ui.battle.ailment.fearful=Impaurito
+lod.ui.battle.ailment.confused=Confuso
+lod.ui.battle.ailment.bewitched=Stregato
+lod.ui.battle.ailment.petrified=Pietrificato
+lod.ui.battle.element.water=acqua
+lod.ui.battle.element.earth=terra
+lod.ui.battle.element.dark=oscurità
+lod.ui.battle.element.divine=divino
+lod.ui.battle.element.thunder=tuono
+lod.ui.battle.element.light=luce
+lod.ui.battle.element.wind=vento
+lod.ui.battle.element.fire=fuoco
+lod.ui.battle.element.none=nessuno
+lod.ui.battle.enemy_info.hp=HP: %d/%d (%d%%)
+lod.ui.battle.enemy_info.weak=Debole
+lod.ui.battle.enemy_info.resist=Resiste
+lod.ui.battle.enemy_info.immune=Immune
+lod.ui.battle.enemy_info.drops=Lascia
+lod.ui.battle.enemy_info.none=Niente
+lod.ui.battle.enemy_info.physical=Fis.
+lod.ui.battle.enemy_info.magical=Magia
+lod.ui.battle.timing.wrong_button=Sbagliato
+lod.ui.battle.timing.early=Presto (%df)
+lod.ui.battle.timing.late=Tardi (+%df)
+lod.ui.battle.timing.perfect=Perfetto (%+df)
+lod.ui.battle.timing.perfect_exact=Perfetto (0f)
+
+# Game over
+lod.ui.game_over.retry_battle=Riprova
+lod.ui.game_over.title_screen=Schermata Iniziale

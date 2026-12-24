@@ -1,5 +1,6 @@
 package legend.game.inventory.screens.controls;
 
+import legend.game.i18n.DiscLanguage;
 import legend.game.inventory.screens.FontOptions;
 import legend.game.saves.RetailSavedGame;
 
@@ -34,7 +35,7 @@ public class RetailSaveCard extends BlankSaveCard {
       renderText(this.savedGame.version, x - 3, y + 2, TINY);
 
       //LAB_80108ba0
-      renderText(this.savedGame.locationName, x + 258, y + 47, UI_TEXT_CENTERED);
+      renderText(DiscLanguage.nameOnOneLine(DiscLanguage.MENU, this.savedGame.locationName), x + 258, y + 47, UI_TEXT_CENTERED);
 
       final int charindex = this.savedGame.charIndices.getInt(0);
       final RetailSavedGame.SavedCharacter character = this.savedGame.characters[charindex];

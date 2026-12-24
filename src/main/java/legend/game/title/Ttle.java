@@ -194,7 +194,7 @@ public class Ttle extends EngineState<Ttle> {
   private final int[] _800ce7b0 = {255, 1, 255, 255};
   private final Rect4i fireWrapSrcRect = new Rect4i();
   private final Rect4i fireWrapDestRect = new Rect4i();
-  private final int[] menuTextWidth = {407, 257, 227, 141};
+  private int[] menuTextWidth;
 
   public static final FontOptions VERSION_FONT = new FontOptions().size(0.5f).colour(TextColour.LIGHT_BROWN).noShadow().horizontalAlign(HorizontalAlign.RIGHT);
 
@@ -355,7 +355,10 @@ public class Ttle extends EngineState<Ttle> {
       .translucency(Translucency.B_PLUS_F)
       .build();
 
-    this.menuTextTex = Texture.filteredPng("Menu", Path.of("gfx/ui/title_menu.png"));
+    // The menu is a picture, and there is one for Spanish too
+    final boolean spanish = "es".equals(CONFIG.getConfig(CoreMod.LANGUAGE_CONFIG.get()).getLanguage());
+    this.menuTextWidth = spanish ? new int[] {408, 275, 246, 143} : new int[] {407, 257, 227, 141};
+    this.menuTextTex = Texture.filteredPng("Menu", Path.of(spanish ? "gfx/ui/title_menu_es.png" : "gfx/ui/title_menu.png"));
     final QuadBuilder menuTextBuilder = new QuadBuilder("Title Screen Menu Text");
     for(int i = 0; i < MENU_OPTIONS; i++) {
       menuTextBuilder

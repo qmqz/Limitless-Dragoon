@@ -91,6 +91,16 @@ Press **Esc** in towns, on the world map or during your turn in battle to open t
 
 On a controller, press Select (also called Back, View, Share, Create or -) in towns and on the world map, or Start during your turn in battle. Press B (Circle) to go back.
 
+### Play in Spanish (optional)
+
+If you also own the Spanish release, you can play with its official text, voices and movies. You still need the US discs, and none of the Spanish text or sound comes with Limitless Dragoon.
+
+1. Put the four Spanish disc files in the `isos` folder, next to your US ones. The file names don't matter.
+2. Start the game. It reads the Spanish discs once, which takes less than a minute on most computers.
+3. If the game isn't in Spanish yet, open Options, **User Interface**, and set **Language** to **Español**.
+
+To hear the English voices with Spanish text, turn off **Language Disc Voices** on the **Audio** page. Without the Spanish discs, only the menus and settings are in Spanish.
+
 ### 4K texture pack (optional)
 
 The 4K art for the computer version is a separate 17.4 GB download. It adds remade 4K backgrounds, HD battle arenas, sharper characters and more effects. All three links have the same ZIP, so you only need one. If Google Drive says the download quota is exceeded, try another link.
@@ -153,6 +163,10 @@ Google Play Protect may warn that it doesn't know this app. That's because the a
 8. Wait while the game prepares its files. This only takes long the first time. Keep the app open until the title screen appears.
 
 When the game works, you can delete the disc files from your **Download** folder and from `Documents/Limitless Dragoon/ISOs`. The game doesn't need them again unless you reinstall it. Keep your own copies on your computer.
+
+**Play in Spanish (optional)**
+
+If you also own the Spanish release, add its four disc files under **Spanish discs (optional)** on the setup screen. This is new and hasn't been tried on a phone yet.
 
 **Open setup again**
 

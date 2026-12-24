@@ -38,6 +38,7 @@ import legend.game.SItem;
 import legend.game.characters.CharacterData2c;
 import legend.game.combat.encounters.Encounter;
 import legend.game.fmv.Fmv;
+import legend.game.i18n.DiscLanguage;
 import legend.game.i18n.I18n;
 import legend.game.inventory.WhichMenu;
 import legend.game.inventory.screens.CharSwapScreen;
@@ -185,6 +186,7 @@ import static legend.game.Text.scriptDeallocateAllTextboxes;
 import static legend.game.Text.textboxFits;
 import static legend.game.Text.textboxMode_80052b88;
 import static legend.game.Text.textboxTextType_80052ba8;
+import static legend.game.Text.translateScriptText;
 import static legend.game.Text.textboxText_800bdf38;
 import static legend.game.Text.textboxes_800be358;
 import static legend.game.modding.coremod.CoreMod.REDUCE_MOTION_FLASHING_CONFIG;
@@ -304,7 +306,7 @@ public class SMap extends EngineState<SMap> {
   public static void setEncounterRateMultiplier(final float multiplier) {
     final float clamped = clampEncounterRateMultiplier(multiplier);
     encounterRateMultiplier = clamped;
-    setEncounterToast(String.format("Encounters: %.1fx", clamped));
+    setEncounterToast(I18n.translate("lod.ui.submap.encounters", clamped));
   }
 
   public static boolean isEncountersEnabled() {
@@ -313,7 +315,7 @@ public class SMap extends EngineState<SMap> {
 
   public static void setEncountersEnabled(final boolean enabled) {
     encountersEnabled = enabled;
-    setEncounterToast(enabled ? String.format("Encounters: %.1fx", encounterRateMultiplier) : "Encounters: OFF");
+    setEncounterToast(enabled ? I18n.translate("lod.ui.submap.encounters", encounterRateMultiplier) : I18n.translate("lod.ui.submap.encounters_off"));
   }
 
   public static boolean toggleEncountersEnabled() {
@@ -1119,18 +1121,19 @@ public class SMap extends EngineState<SMap> {
       textbox.renderBorder_06 = renderBorder_80052b68[packed & 0xf];
       textbox.x_14 = 0;
       textbox.y_16 = 0;
-      textbox.chars_18 = script.params_20[3].get() + 1;
-      textbox.lines_1a = script.params_20[4].get() + 1;
+      final DiscLanguage.ScriptText text = translateScriptText(script, script.params_20[5]);
+      textbox.chars_18 = text.width(script.params_20[3].get()) + 1;
+      textbox.lines_1a = text.height(script.params_20[4].get()) + 1;
       clearTextboxText(textboxIndex);
 
       final TextboxText84 textboxText = textboxText_800bdf38[textboxIndex];
       textboxText.type_04 = textType;
-      textboxText.str_24 = LodString.fromParam(script.params_20[5]);
+      textboxText.str_24 = text.text();
       if(textboxText.str_24 != null) {
         recordDialogueLine(textboxText.str_24.get());
       }
 
-      if(textboxText.str_24.get().startsWith("?Cannot carry any more ")) {
+      if(text.original().get().startsWith("?Cannot carry any more ")) {
         // One padding space to be replaced with 0xb000
         final String str = ' ' + I18n.translate("lod.chests.no_room", I18n.translate(lastChestContents));
         textboxText.str_24 = new LodString(str);

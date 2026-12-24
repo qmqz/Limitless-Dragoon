@@ -21,6 +21,7 @@ import legend.core.renderer.TextureDataType;
 import legend.core.renderer.WidescreenMode;
 import legend.core.spu.XaAdpcm;
 import legend.game.EngineStateType;
+import legend.game.i18n.DiscLanguage;
 import legend.game.i18n.I18n;
 import legend.game.modding.coremod.CoreMod;
 import legend.game.unpacker.FileData;
@@ -233,7 +234,10 @@ public final class Fmv {
   private static final String[] HD_FMV_EXTENSIONS = { ".mp4", ".mkv", ".webm" };
   private static final Path MODS_DIR = Path.of("mods");
   private static final int RETAIL_SKIP_TEXT_FRAMES = 60;
+  private static final int EUROPEAN_SKIP_TEXT_FRAMES = 100;
   private static final int HD_SKIP_TEXT_FRAMES = 240;
+  private static final int EUROPEAN_SECTORS_PER_FRAME = 12;
+  private static final int VIDEO_SECTOR_MAGIC = 0x8001_0160;
   private static final int MAX_RETAIL_FMV_DIM = 1024;
 
   private static Runnable oldRenderer;
@@ -253,6 +257,8 @@ public final class Fmv {
   private static volatile boolean shouldStop;
   private static boolean stopping;
   private static boolean playingHd;
+  private static boolean repeatFrame;
+  private static float displayHeight;
 
   private static Obj texturedObj;
   private static Texture displayTexture;
@@ -311,7 +317,8 @@ public final class Fmv {
     final String retailFile = diskFmvs_80052d7c[fmvIndex];
     isPlaying = true;
 
-    final Path hdVideo = findHdFmv(retailFile);
+    // HD movies only have English voices
+    final Path hdVideo = DiscLanguage.hasVoiceFile(retailFile) ? null : findHdFmv(retailFile);
     if(hdVideo != null) {
       try {
         playHd(hdVideo);
@@ -584,17 +591,23 @@ public final class Fmv {
     shouldStop = false;
     stopping = false;
     playingHd = false;
-    skipTextDurationFrames = RETAIL_SKIP_TEXT_FRAMES;
 
     final byte[] data = new byte[2352];
     final SectorHeader header = new SectorHeader(data);
     final VideoSector video = new VideoSector(data);
 
-    final int sectorCount = doubleSpeed ? 10 : 5; // (150|75) sectors per second / 15 frames per second
+    final FileData fileData = Loader.loadFileSync(file);
+
+    // (150|75) sectors per second / 15 frames per second. Movies of European releases have 12.5 frames per second, those are drawn twice at 25.
+    final boolean european = doubleSpeed && getSectorsPerFrame(fileData) == EUROPEAN_SECTORS_PER_FRAME;
+    final int sectorCount = european ? EUROPEAN_SECTORS_PER_FRAME : doubleSpeed ? 10 : 5;
+    final int fps = european ? 25 : 15;
+    skipTextDurationFrames = european ? EUROPEAN_SKIP_TEXT_FRAMES : RETAIL_SKIP_TEXT_FRAMES;
+    repeatFrame = false;
+
     final byte[] demuxedRaw = new byte[2016 * sectorCount];
     final FrameHeader frameHeader = new FrameHeader(demuxedRaw);
 
-    final FileData fileData = Loader.loadFileSync(file);
     sector = 0;
     frame = 0;
     skipText = null;
@@ -623,8 +636,14 @@ public final class Fmv {
         return;
       }
 
-      RENDERER.window().setFpsLimit(15 * Config.getGameSpeedMultiplier());
-      PLATFORM.setInputTickRate(15 * Config.getGameSpeedMultiplier());
+      RENDERER.window().setFpsLimit(fps * Config.getGameSpeedMultiplier());
+      PLATFORM.setInputTickRate(fps * Config.getGameSpeedMultiplier());
+
+      if(repeatFrame) {
+        repeatFrame = false;
+        drawFrame();
+        return;
+      }
 
       int demuxedSize = 0;
 
@@ -877,36 +896,64 @@ public final class Fmv {
       displayTexture.use();
       displayTexture.data(0, 0, frameWidth, frameHeight, TextureDataType.UBYTE, framePixelsScratch);
 
-      final float windowHeight = RENDERER.getNativeHeight();
-      final float windowWidth = windowHeight * RENDERER.getRenderAspectRatio();
+      // The rumble data is made for 15 frames per second
+      if(european) {
+        for(int f = frame * 6 / 5; f < (frame + 1) * 6 / 5; f++) {
+          tickRumble(f);
+        }
+      } else {
+        tickRumble(frame);
+      }
 
-      final float scaleW = windowWidth / 320.0f;
-      final float scaleH = windowHeight / frameHeight;
-      final float scale = Math.min(scaleW, scaleH);
-
-      final float w = 320.0f * scale;
-      final float h = frameHeight * scale;
-
-      final float l = (windowWidth - w) / 2.0f;
-      final float t = (windowHeight - h) / 2.0f;
-
-      transforms
-        .translation(l, t, 100.0f)
-        .scale(w, h, 1.0f)
-      ;
-
-      RENDERER.queueOrthoModel(texturedObj, transforms, QueuedModelStandard.class)
-        .texture(displayTexture)
-      ;
-
-      tickRumble(frame);
-
-      handleSkipText();
-      displaySkipText();
       frame++;
+      repeatFrame = european;
 
-      DISCORD.tick();
+      // European movies are the same picture stretched from 192 to 224 lines, for televisions with more lines
+      displayHeight = european ? frameHeight * 6.0f / 7.0f : frameHeight;
+      drawFrame();
     });
+  }
+
+  private static void drawFrame() {
+    final float windowHeight = RENDERER.getNativeHeight();
+    final float windowWidth = windowHeight * RENDERER.getRenderAspectRatio();
+
+    final float scaleW = windowWidth / 320.0f;
+    final float scaleH = windowHeight / displayHeight;
+    final float scale = Math.min(scaleW, scaleH);
+
+    final float w = 320.0f * scale;
+    final float h = displayHeight * scale;
+
+    final float l = (windowWidth - w) / 2.0f;
+    final float t = (windowHeight - h) / 2.0f;
+
+    transforms
+      .translation(l, t, 100.0f)
+      .scale(w, h, 1.0f)
+    ;
+
+    RENDERER.queueOrthoModel(texturedObj, transforms, QueuedModelStandard.class)
+      .texture(displayTexture)
+    ;
+
+    handleSkipText();
+    displaySkipText();
+
+    DISCORD.tick();
+  }
+
+  /** Movies have the same number of sectors for every frame. The first sector of a frame has a header with the frame number. */
+  private static int getSectorsPerFrame(final FileData file) {
+    for(int i = 1; i <= EUROPEAN_SECTORS_PER_FRAME && (i + 1) * 2352 <= file.size(); i++) {
+      final int offset = i * 2352 + SectorHeader.HEADER_SIZE;
+
+      if(file.readInt(offset) == VIDEO_SECTOR_MAGIC && file.readUShort(offset + 0x4) == 0 && file.readInt(offset + 0x8) == 2) {
+        return i;
+      }
+    }
+
+    return 0;
   }
 
   private static void ensureDecodeScratch(final int blockW, final int blockH, final int frameWidth, final int frameHeight, final int chromaW, final int chromaH, final int lumaW, final int lumaH, final int macroblockCount, final int uncompressedSize) {

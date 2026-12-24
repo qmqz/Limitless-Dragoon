@@ -13,6 +13,7 @@ import legend.game.additions.AdditionSound;
 import legend.game.combat.AdditionCounterAmount;
 import legend.game.combat.bent.BattleEntity27c;
 import legend.game.combat.ui.AdditionOverlayMode;
+import legend.game.i18n.I18n;
 import legend.game.inventory.screens.FontOptions;
 import legend.game.inventory.screens.HorizontalAlign;
 import legend.game.inventory.screens.TextColour;
@@ -69,7 +70,15 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
     WRONG_BUTTON,
   }
 
-  public record TimingFeedback(TimingGrade grade, int frameDelta, String label) { }
+  public record TimingFeedback(TimingGrade grade, int frameDelta, String label) {
+    public String translate() {
+      if(this.grade == TimingGrade.PERFECT && this.frameDelta == 0) {
+        return I18n.translate("lod.ui.battle.timing.perfect_exact");
+      }
+
+      return I18n.translate("lod.ui.battle.timing." + this.grade.name().toLowerCase(java.util.Locale.ROOT), this.frameDelta);
+    }
+  }
 
   private static volatile AutoAdditionPreset autoAdditionPreset = parseAutoAdditionPreset(System.getProperty("sc.autoAdditionPreset"));
   private static volatile Float timingWindowMultiplierOverride;
@@ -862,7 +871,7 @@ public class AdditionOverlaysEffect44 implements Effect<EffectManagerParams.Void
           final int oldZ = textZ_800bdf00;
           textZ_800bdf00 = 0;
           try {
-            renderText(this.lastTimingFeedback.label(), centreScreenX_1f8003dc, centreScreenY_1f8003de - 8.0f, feedbackStyle);
+            renderText(this.lastTimingFeedback.translate(), centreScreenX_1f8003dc, centreScreenY_1f8003de - 8.0f, feedbackStyle);
           } finally {
             textZ_800bdf00 = oldZ;
           }

@@ -3,3 +3,5 @@ turn_order.name=Turn Order Display
 
 turn_order.config.show_turn_order.label=Show turn order
 turn_order.config.show_turn_order.help=Shows a box in the top-left corner during battle with who acts next.\nThe original game does not show this.
+
+turn_order.title=Turn Order

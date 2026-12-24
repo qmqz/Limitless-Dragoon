@@ -1,5 +1,6 @@
 package legend.game;
 
+import legend.core.GameEngine;
 import legend.core.platform.input.AxisInputActivation;
 import legend.core.platform.input.ButtonInputActivation;
 import legend.core.platform.input.InputActivation;
@@ -115,7 +116,9 @@ class Wave8QolTest {
   }
 
   @Test
-  void battleItemWrapAroundSortingAndEnemyInfoFormattingWork() {
+  void battleItemWrapAroundSortingAndEnemyInfoFormattingWork() throws IOException {
+    GameEngine.addLangOverrides(parseLangFile(Path.of("src/main/resources/lod/lang/en.lang")));
+
     assertEquals(0, BattleHud.wrapBattleListIndex(0, -1, 0));
     assertEquals(4, BattleHud.wrapBattleListIndex(0, -1, 5));
     assertEquals(0, BattleHud.wrapBattleListIndex(4, 1, 5));
@@ -250,7 +253,11 @@ class Wave8QolTest {
       new String[] {"src/main/resources/turn_order/lang/en.lang", "src/main/resources/turn_order/lang/it.lang"},
       new String[] {"src/main/resources/turn_order/lang/en.lang", "src/main/resources/turn_order/lang/pt_BR.lang"},
       new String[] {"lang/unpacker.en.lang", "lang/unpacker.it.lang"},
-      new String[] {"lang/unpacker.en.lang", "lang/unpacker.pt_BR.lang"}
+      new String[] {"lang/unpacker.en.lang", "lang/unpacker.pt_BR.lang"},
+      new String[] {"src/main/resources/lod/lang/en.lang", "src/main/resources/lod/lang/es.lang"},
+      new String[] {"src/main/resources/lod_core/lang/en.lang", "src/main/resources/lod_core/lang/es.lang"},
+      new String[] {"src/main/resources/turn_order/lang/en.lang", "src/main/resources/turn_order/lang/es.lang"},
+      new String[] {"lang/unpacker.en.lang", "lang/unpacker.es.lang"}
     );
 
     for(final String[] pair : pairs) {
@@ -260,6 +267,11 @@ class Wave8QolTest {
 
       final Map<String, String> enMap = parseLangFile(enPath);
       final Map<String, String> trMap = parseLangFile(trPath);
+
+      if(trPath.endsWith(Path.of("lod", "lang", "es.lang"))) {
+        // Names of items and so on come from the Spanish discs, so they must not be in our own file
+        enMap.keySet().removeIf(key -> RETAIL_NAME.matcher(key).matches() && !trMap.containsKey(key));
+      }
 
       assertEquals(enMap.keySet(), trMap.keySet(), "Key mismatch between " + enPath + " and " + trPath);
       for(final var entry : enMap.entrySet()) {
@@ -274,6 +286,8 @@ class Wave8QolTest {
       }
     }
   }
+
+  private static final Pattern RETAIL_NAME = Pattern.compile("^lod\\.(?:equipment|items|goods|additions)\\..+");
 
   private static Map<String, String> parseLangFile(final Path path) throws IOException {
     final Map<String, String> map = new LinkedHashMap<>();

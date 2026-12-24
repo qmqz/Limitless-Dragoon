@@ -1,0 +1,7 @@
+# Mod metadata
+turn_order.name=Orden de turnos
+
+turn_order.config.show_turn_order.label=Mostrar orden de turnos
+turn_order.config.show_turn_order.help=Muestra arriba a la izquierda, durante el combate, quién actúa después.\nEl juego original no muestra esto.
+
+turn_order.title=Orden de turnos

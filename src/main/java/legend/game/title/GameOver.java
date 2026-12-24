@@ -10,6 +10,7 @@ import legend.core.renderer.QueuedModelStandard;
 import legend.core.tags.Tag;
 import legend.game.EngineState;
 import legend.game.combat.Battle;
+import legend.game.i18n.I18n;
 import legend.game.inventory.screens.FontOptions;
 import legend.game.inventory.screens.HorizontalAlign;
 import legend.game.inventory.screens.TextColour;
@@ -131,8 +132,8 @@ public class GameOver extends EngineState<GameOver> {
     final int prevTextZ = textZ_800bdf00;
     textZ_800bdf00 = 32;
     try {
-      final String retryText = this.selectedOption == 0 ? "> Retry Battle" : "Retry Battle";
-      final String titleText = this.selectedOption == 1 ? "> Title Screen" : "Title Screen";
+      final String retryText = (this.selectedOption == 0 ? "> " : "") + I18n.translate("lod.ui.game_over.retry_battle");
+      final String titleText = (this.selectedOption == 1 ? "> " : "") + I18n.translate("lod.ui.game_over.title_screen");
       renderText(retryText, centreScreenX_1f8003dc, boxY + 6, this.selectedOption == 0 ? SELECTED_OPTION_FONT : UNSELECTED_OPTION_FONT);
       renderText(titleText, centreScreenX_1f8003dc, boxY + 20, this.selectedOption == 1 ? SELECTED_OPTION_FONT : UNSELECTED_OPTION_FONT);
     } finally {

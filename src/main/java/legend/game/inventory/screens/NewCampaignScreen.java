@@ -9,6 +9,7 @@ import legend.core.platform.input.InputAction;
 import legend.core.platform.input.InputBindings;
 import legend.game.SItem;
 import legend.game.Scus94491BpeSegment_800b;
+import legend.game.i18n.DiscLanguage;
 import legend.game.i18n.I18n;
 import legend.game.inventory.WhichMenu;
 import legend.game.inventory.screens.controls.Background;
@@ -249,7 +250,7 @@ public class NewCampaignScreen extends VerticalLayoutScreen {
       ConfigStorage.saveConfig(CONFIG, ConfigStorageLocation.CAMPAIGN, this.state.campaign.path.resolve("campaign_config.dcnf"));
 
       try {
-        SAVES.newSave(SItem.chapterNames_80114248[0], Scus94491BpeSegment_800b.campaignType.get(), LodEngineStateTypes.SUBMAP.get().constructor_00.get(), this.state);
+        SAVES.newSave(DiscLanguage.nameOnOneLine(DiscLanguage.MENU, SItem.chapterNames_80114248[0]), Scus94491BpeSegment_800b.campaignType.get(), LodEngineStateTypes.SUBMAP.get().constructor_00.get(), this.state);
       } catch(final SaveFailedException e) {
         LOGGER.warn("Failed to create initial save", e);
       }

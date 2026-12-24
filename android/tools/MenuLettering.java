@@ -27,8 +27,12 @@ public final class MenuLettering {
   private static final String[] LABELS = {
     "Next LV", "M-HIT", "M-AV", "Body", "Weapon", "Dragoon", "Magic", "DAM%", "Total", "Name", "ADD", "GOLD", "Ds", "LV", "D'LV", "SP",
     "Star", "Dust", "Menu", "ITEM", "HP", "MP", "EXP", "AT", "DF", "SPEED", "MAT", "MDF", "Spirit", "A-HIT", "A-AV",
+    "Próx. NL", "Cuerpo", "Armas", "Magia", "Daño%", "Nombre", "Golpes", "ORO", "NL", "NLD", "PE", "P.", "Est.", "Menú", "OBJ.", "PS", "PM", "VELOC", "Espíritu",
     "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ":", "/", "%",
   };
+
+  /** Polish letters. The ones for the other languages are all below 0x100. */
+  private static final String ACCENTS = "ĄąĆćĘęŁłŃńŚśŹźŻż";
 
   private record Entry(String face, String text, GlyphVector glyphs) { }
 
@@ -36,7 +40,7 @@ public final class MenuLettering {
     final List<Entry> entries = new ArrayList<>();
     final FontRenderContext letterContext = new FontRenderContext(null, true, true);
     final Font letters = font("Franklin Gothic Medium");
-    IntStream.rangeClosed(33, 126).mapToObj(Character::toString)
+    IntStream.concat(IntStream.concat(IntStream.rangeClosed(33, 126), IntStream.rangeClosed(0xa1, 0xff)), ACCENTS.chars()).filter(letters::canDisplay).mapToObj(Character::toString)
       .forEach(text -> entries.add(new Entry(letters.getName(), text, letters.createGlyphVector(letterContext, text))));
 
     final var labelGraphics = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics();

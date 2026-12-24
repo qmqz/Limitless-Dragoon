@@ -50,6 +50,7 @@ lod_core.ui.message_box.no=No
 lod_core.ui.input_box.accept=Accetta
 lod_core.ui.input_box.cancel=Annulla
 
+lod_core.ui.new_campaign.default_name=Nuova campagna
 lod_core.ui.new_campaign.campaign_name=Nome campagna
 lod_core.ui.new_campaign.campaign_name_in_use=Nome campagna già\nin uso
 lod_core.ui.new_campaign.campaign=Campagna
@@ -306,6 +307,8 @@ lod_core.config.sfx_volume.label=Volume - Effetti
 lod_core.config.sfx_volume.help=Volume dei soli effetti sonori.
 lod_core.config.fmv_volume.label=Volume - FMV
 lod_core.config.fmv_volume.help=Volume dei soli filmati.
+lod_core.config.language_voices.label=Voci dai dischi della lingua
+lod_core.config.language_voices.help=Usa le voci e i filmati dei tuoi dischi nella lingua scelta.\nNon ha effetto in inglese o se non hai quei dischi.\nDisattiva per sentire le voci inglesi con il testo tradotto.
 lod_core.config.music_interpolation_precision.label = Precisione Interpolazione
 lod_core.config.music_interpolation_precision.help=Quanto è fluida la riproduzione delle note. Originale è il suono del gioco\noriginale. Valori più alti sono più puliti ma usano più CPU.
 lod_core.config.music_interpolation_precision.Quarter = Un Quarto
@@ -338,8 +341,8 @@ lod_core.config.ignore_steam_input_mode.IGNORE_WHEN_GAMEPAD_USED=Ignora con game
 lod_core.config.ignore_steam_input_mode.NONE=Disattivato (consenti Steam Input)
 lod_core.config.retail_font.label=Carattere
 lod_core.config.retail_font.help=Il carattere usato per i testi del gioco.
-lod_core.config.language.label=Lingua (WIP, Solo Menu)
-lod_core.config.language.help=Il supporto linguistico è in sviluppo e gran parte del gioco apparirà ancora in inglese
+lod_core.config.language.label=Lingua
+lod_core.config.language.help=Cambia la lingua dei menu e delle impostazioni. Per lo spagnolo, anche\nstoria, nomi, voci e filmati sono tradotti se aggiungi i tuoi quattro dischi\nspagnoli accanto a quelli USA e riavvii il gioco. I dischi USA servono sempre.
 lod_core.config.show_fps.label=Mostra FPS
 lod_core.config.show_fps.help=Mostra a quanti fotogrammi al secondo gira il gioco.
 lod_core.config.disable_boat_rocking.label=Disabilita Rollio Barca
@@ -628,3 +631,13 @@ lod_core.config.orientation.help=Blocca lo schermo in verticale o orizzontale, o
 lod_core.config.orientation.AUTO=Auto
 lod_core.config.orientation.LANDSCAPE=Orizzontale
 lod_core.config.orientation.PORTRAIT=Verticale
+
+# Keybinds screen
+lod_core.ui.keybinds.section=Sezione
+lod_core.ui.keybinds.all=Tutti
+lod_core.ui.keybinds.keyboard=Tastiera
+lod_core.ui.keybinds.controller=Controller
+
+lod_core.ui.save_game.rename=Rinomina
+lod_core.ui.save_game.rename_save=Rinomina salvataggio:
+lod_core.ui.shop.unknown_entry=Sconosciuto

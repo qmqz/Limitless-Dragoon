@@ -4,6 +4,10 @@ import legend.core.platform.input.InputCodepoints;
 import legend.game.scripting.Param;
 
 public class LodString {
+  /** Letters the US game does not have. These use the codes that follow the retail ones. */
+  private static final String EXTENDED_CHARS = "¡¿ÁÉÍÓÚÜÑáéíóúüñªºÀÂÄÇÈÊËÌÎÏÒÔÖÙÛŒàâäçèêëìîïòôöùûœß«»";
+  private static final int EXTENDED_CHARS_START = 0x57;
+
   private final int[] chars;
 
   public LodString(final int length) {
@@ -203,7 +207,10 @@ public class LodString {
       case ';' -> 0x55;
       case '□' -> 0x56;
       case '\n' -> 0xa1ff;
-      default -> 0x05;
+      default -> {
+        final int extended = EXTENDED_CHARS.indexOf(chr);
+        yield extended == -1 ? 0x05 : EXTENDED_CHARS_START + extended;
+      }
     };
   }
 
@@ -301,7 +308,10 @@ public class LodString {
       case 0x55 -> ';';
       case 0x56 -> '□';
       case 0xa1ff -> '\n';
-      default -> '?';
+      default -> {
+        final int extended = lodChar - EXTENDED_CHARS_START;
+        yield extended >= 0 && extended < EXTENDED_CHARS.length() ? EXTENDED_CHARS.charAt(extended) : '?';
+      }
     };
   }
 

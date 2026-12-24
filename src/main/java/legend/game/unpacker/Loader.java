@@ -58,6 +58,14 @@ public final class Loader {
     clearCache();
   }
 
+  /** Registers an override root that is only used for files that no other override root has */
+  public static void registerFallbackOverrideRoot(final Path root) {
+    final Path normalized = root.toAbsolutePath().normalize();
+    OVERRIDE_ROOTS.remove(normalized);
+    OVERRIDE_ROOTS.add(normalized);
+    clearCache();
+  }
+
   public static void removeOverrideRoot(final Path root) {
     if(OVERRIDE_ROOTS.remove(root.toAbsolutePath().normalize())) {
       clearCache();

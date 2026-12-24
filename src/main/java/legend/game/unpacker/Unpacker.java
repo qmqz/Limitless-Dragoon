@@ -28,6 +28,7 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedDeque;
@@ -36,6 +37,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -44,7 +46,7 @@ public final class Unpacker {
 
   private static final Logger LOGGER = LogManager.getFormatterLogger(Unpacker.class);
 
-  private static final String[] DISK_IDS = {"SCUS94491", "SCUS94584", "SCUS94585", "SCUS94586"};
+  static final List<String> DISK_IDS = List.of("SCUS94491", "SCUS94584", "SCUS94585", "SCUS94586");
   private static final List<String> OTHER_REGION_IDS = List.of("SCES03043", "SCES13043", "SCES23043", "SCES33043", "SCES03044", "SCES13044", "SCES23044", "SCES33044", "SCES03045", "SCES13045", "SCES23045", "SCES33045", "SCES03046", "SCES13046", "SCES23046", "SCES33046", "SCES03047", "SCES13047", "SCES23047", "SCES33047", "SCPS10119", "SCPS10120", "SCPS10121", "SCPS10122", "SCPS45461", "SCPS45462", "SCPS45463", "SCPS45464");
   private static final String[] OTHER_REGION_NAMES = {"europe", "france", "germany", "italy", "spain", "japan", "asia"};
   private static final int PVD_SECTOR = 16;
@@ -132,6 +134,14 @@ public final class Unpacker {
 
   private static volatile Consumer<String> statusListener = status -> { };
   private static volatile boolean shouldStop;
+
+  static boolean isStopping() {
+    return shouldStop;
+  }
+
+  static void setStatus(final String status) {
+    statusListener.accept(status);
+  }
 
   public static void stop() {
     shouldStop = true;
@@ -309,7 +319,7 @@ public final class Unpacker {
           while((node = all.poll()) != null) {
             final PathNode finalNode = node;
             executor.execute(() -> {
-              writeFile(finalNode);
+              writeFile(ROOT, finalNode);
               remaining.decrementAndGet();
             });
           }
@@ -363,6 +373,32 @@ public final class Unpacker {
     }
   }
 
+  /**
+   * Runs files from another disc set through the same transformations as the main unpack and writes the results to a different directory.
+   *
+   * @param keep Given the relative path of an output file, returns whether it should be written
+   */
+  static void unpackTo(final Path outputRoot, final Map<String, FileData> input, final Predicate<String> keep) throws UnpackerException {
+    final PathNode files = new PathNode("", "", null, null);
+    final Transformations transformations = new Transformations(files, new LinkedList<>());
+    input.forEach(transformations::addNode);
+
+    final Set<String> flags = Collections.synchronizedSet(new HashSet<>());
+    PathNode node;
+    while((node = transformations.poll()) != null) {
+      transform(node, transformations, flags);
+    }
+
+    final List<PathNode> all = new ArrayList<>();
+    files.flatten(all);
+
+    for(final PathNode output : all) {
+      if(keep.test(output.fullPath)) {
+        writeFile(outputRoot, output);
+      }
+    }
+  }
+
   private static int getUnpackVersion() throws IOException {
     final Path versionFile = ROOT.resolve("version");
 
@@ -384,6 +420,8 @@ public final class Unpacker {
 
     try(final Stream<Path> files = Files.walk(ROOT)) {
       files
+        // Unpacked languages have their own version, and their discs may be gone
+        .filter(path -> !path.startsWith(ROOT.resolve("lang")))
         .sorted(Comparator.reverseOrder())
         .filter(path -> {
           try {
@@ -477,8 +515,8 @@ public final class Unpacker {
 
       final String readId = IoHelper.readString(sectorBuffer, 32).trim();
 
-      for(int i = 0; i < DISK_IDS.length; i++) {
-        if(DISK_IDS[i].equals(readId)) {
+      for(int i = 0; i < DISK_IDS.size(); i++) {
+        if(DISK_IDS.get(i).equals(readId)) {
           return new Tuple<>(reader, i);
         }
       }
@@ -500,7 +538,7 @@ public final class Unpacker {
     }
   }
 
-  private static DirectoryEntry loadRoot(final IsoReader reader, @Nullable final DirectoryEntry destinationTree) throws IOException, UnpackerException {
+  static DirectoryEntry loadRoot(final IsoReader reader, @Nullable final DirectoryEntry destinationTree) throws IOException, UnpackerException {
     final byte[] sectorData = new byte[0x800];
     final ByteBuffer sectorBuffer = ByteBuffer.wrap(sectorData);
     sectorBuffer.order(ByteOrder.LITTLE_ENDIAN);
@@ -1495,12 +1533,12 @@ public final class Unpacker {
     return data.slice(0x0, imageAddr + imageSize);
   }
 
-  private static void writeFile(final PathNode node) {
+  private static void writeFile(final Path root, final PathNode node) {
     if(node.data.realFileIndex() != -1) {
       return;
     }
 
-    final Path path = ROOT.resolve(node.fullPath);
+    final Path path = root.resolve(node.fullPath);
 
     try {
       if(node.data == EMPTY_DIRECTORY_SENTINEL) {

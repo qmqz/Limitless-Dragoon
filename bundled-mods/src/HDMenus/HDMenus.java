@@ -130,6 +130,8 @@ public final class HDMenus {
     /** Null if there's no HD art for this character */
     static Texture portrait(String name){return portraits.computeIfAbsent(name,MenuPortrait::load);}
 
+    static boolean spanish(){return "es".equals(CONFIG.getConfig(legend.game.modding.coremod.CoreMod.LANGUAGE_CONFIG.get()).getLanguage());}
+
     static boolean inMenu(){return Menus.whichMenu_800bdc38!=WhichMenu.NONE_0;}
 
     @SuppressWarnings("unchecked")
@@ -194,9 +196,9 @@ public final class HDMenus {
                 Vector2f tp=(Vector2f)page.get(model),cl=(Vector2f)palette.get(model);
                 if(tp.x!=64 || tp.y!=256 || cl.x<144 || cl.x>176 || cl.y<496 || cl.y>511)return;
                 if(cl.x==144 && cl.y==496 && u_00<128 && v_01<96 && Parchment.draw(this,model,mesh))return;
-                if(last==null || last.cx!=(int)cl.x || last.cy!=(int)cl.y) {
+                if(last==null || last.cx!=(int)cl.x || last.cy!=(int)cl.y || last.spanish!=spanish()) {
                     int w=Math.max(1,(int)textureWidth),h=Math.max(1,(int)textureHeight);
-                    last=new Key((int)u_00,(int)v_01,w,h,(int)cl.x,(int)cl.y);
+                    last=new Key((int)u_00,(int)v_01,w,h,(int)cl.x,(int)cl.y,spanish());
                     sprite=sprites.computeIfAbsent(last,HDMenus::create);
                 }
                 mesh.set(model,quad);
@@ -205,7 +207,7 @@ public final class HDMenus {
             } catch(IllegalAccessException e) {throw new IllegalStateException(e);}
         }
     }
-    private record Key(int u,int v,int w,int h,int cx,int cy){}
+    private record Key(int u,int v,int w,int h,int cx,int cy,boolean spanish){}
     private record Sprite(Texture texture,boolean blend){}
 
     private static Sprite create(Key k) {

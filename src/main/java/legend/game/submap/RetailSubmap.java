@@ -598,16 +598,16 @@ public class RetailSubmap extends Submap {
 
     final int objCount = scripts.size() - 2;
 
-    this.script = new ScriptFile("Submap controller", scripts.get(0).getBytes());
+    final IntRef drgnIndex = new IntRef();
+    final IntRef fileIndex = new IntRef();
+    this.newRoot.getDrgnFile(this.cut, drgnIndex, fileIndex);
+
+    this.script = new ScriptFile("Submap controller (DRGN2%d/%d/0)".formatted(drgnIndex.get(), fileIndex.get() + 2), scripts.get(0).getBytes());
 
     for(int objIndex = 0; objIndex < objCount; objIndex++) {
       final byte[] scriptData = scripts.get(objIndex + 1).getBytes();
 
       final FileData submapModel = assets.get(objIndex * 33);
-
-      final IntRef drgnIndex = new IntRef();
-      final IntRef fileIndex = new IntRef();
-      this.newRoot.getDrgnFile(this.cut, drgnIndex, fileIndex);
 
       final SubmapObject obj = new SubmapObject();
       obj.script = new ScriptFile("Submap object %d (DRGN2%d/%d/%d)".formatted(objIndex, drgnIndex.get(), fileIndex.get() + 2, objIndex + 1), scriptData);

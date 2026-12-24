@@ -17,22 +17,23 @@ final class TypeFace {
     private static final double HEIGHT=8.8,BASE=10.65;
     /** Slightly condensed, so text takes up no more room than in the original font */
     private static final double CONDENSE=.93;
-    /** Extra room around the cell for overhangs, and below it for descenders */
-    static final int PAD=1,DROP=3;
+    /** Extra room around the cell for overhangs, below it for descenders and above it for accents on capitals */
+    static final int PAD=1,DROP=3,RISE=2;
     private static double natural(char c) {
         double advance=DRAWN!=null?DRAWN.get(String.valueOf(c)).advance():FACE.createGlyphVector(FRC,String.valueOf(c)).getGlyphMetrics(0).getAdvance();
         return advance*HEIGHT/CAP*CONDENSE;
     }
     /** 0 if the face doesn't draw this character */
     static int advance(char c) {
-        return c<33 || c>126 || (DRAWN!=null?DRAWN.get(String.valueOf(c))==null:!FACE.canDisplay(c))?0:Math.max(2,(int)Math.round(natural(c)));
+        return c<33 || c>126 && c<0xa1 || c>0x17f || (DRAWN!=null?DRAWN.get(String.valueOf(c))==null:!FACE.canDisplay(c))?0:Math.max(2,(int)Math.round(natural(c)));
     }
+    /** The cell starts RISE below the top of the picture */
     static BufferedImage glyph(char c,int width,int height) {
         if(advance(c)==0)return null;
         double sy=HEIGHT*SCALE/CAP;
         if(DRAWN!=null) {
             var image=new BufferedImage((width+2*PAD)*SCALE,height*SCALE,BufferedImage.TYPE_INT_ARGB);
-            Letters.draw(image,DRAWN.get(String.valueOf(c)),(PAD+(width-natural(c))*.5)*SCALE,BASE*SCALE,sy*CONDENSE,sy,0xffffff);
+            Letters.draw(image,DRAWN.get(String.valueOf(c)),(PAD+(width-natural(c))*.5)*SCALE,(RISE+BASE)*SCALE,sy*CONDENSE,sy,0xffffff);
             return whiten(image);
         }
         var shape=FACE.createGlyphVector(FRC,String.valueOf(c)).getOutline();
@@ -40,7 +41,7 @@ final class TypeFace {
         var image=new BufferedImage((width+2*PAD)*SCALE,height*SCALE,BufferedImage.TYPE_INT_ARGB);
         var g=image.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
-        g.translate((PAD+(width-natural(c))*.5)*SCALE,BASE*SCALE);
+        g.translate((PAD+(width-natural(c))*.5)*SCALE,(RISE+BASE)*SCALE);
         g.scale(sy*CONDENSE,sy);
         g.setColor(Color.WHITE);
         g.fill(shape);

@@ -100,6 +100,7 @@ import legend.game.combat.ui.BattleAction;
 import legend.game.combat.ui.BattleActionTickFlowControl;
 import legend.game.combat.ui.BattleHud;
 import legend.game.combat.ui.BattleMenuStruct58;
+import legend.game.i18n.DiscLanguage;
 import legend.game.inventory.Equipment;
 import legend.game.inventory.EquipmentAttackType;
 import legend.game.inventory.Inventory;
@@ -5465,7 +5466,9 @@ public class Battle extends EngineState<Battle> {
    * NOTE: changed param from reference to value
    */
   @Method(0x800d3910L)
-  public int getCharDisplayWidth(final long chr) {
+  public int getCharDisplayWidth(final char accentedChr) {
+    final char chr = AdditionNameTextEffect1c.removeAccent(accentedChr);
+
     //LAB_800d391c
     int charTableOffset;
     for(charTableOffset = 0; ; charTableOffset++) {
@@ -8672,7 +8675,7 @@ public class Battle extends EngineState<Battle> {
 
     //LAB_800ee7b0
     for(int i = 0; i < 3; i++) {
-      this.melbuMonsterNames_800c6ba8[i] = monsterNames_80112068[melbuMonsterNameIndices_800c6e90[i]];
+      this.melbuMonsterNames_800c6ba8[i] = DiscLanguage.nameOnOneLine(DiscLanguage.MONSTERS, monsterNames_80112068[melbuMonsterNameIndices_800c6e90[i]]);
     }
 
     this.usedRepeatItems_800c6c3c.clear();
@@ -9296,7 +9299,7 @@ public class Battle extends EngineState<Battle> {
   public void loadMonster(final ScriptState<MonsterBattleEntity> state) {
     //LAB_800eeecc
     final MonsterBattleEntity monster = state.innerStruct_00;
-    this.currentEnemyNames_800c69d0[this.monsterCount_800c6b9c] = monsterNames_80112068[monster.charId_272];
+    this.currentEnemyNames_800c69d0[this.monsterCount_800c6b9c] = DiscLanguage.nameOnOneLine(DiscLanguage.MONSTERS, monsterNames_80112068[monster.charId_272]);
 
     //LAB_800eefa8
     this.monsterBents_800c6b78[this.monsterCount_800c6b9c] = state.index;
