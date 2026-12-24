@@ -5,7 +5,7 @@ import legend.core.gte.MV;
 import legend.core.memory.Method;
 import legend.core.memory.types.TriConsumer;
 import legend.core.renderer.BufferUsage;
-import legend.core.renderer.Obj;
+import legend.core.renderer.MeshObj;
 import legend.core.renderer.PolyBuilder;
 import legend.core.renderer.QueuedModelStandard;
 import legend.core.renderer.Translucency;
@@ -69,6 +69,7 @@ public class ElectricityEffect38 implements Effect<EffectManagerParams.Electrici
   public LightningBoltEffect14[] bolts_34;
 
   public final MV transforms = new MV();
+  private MeshObj cachedObj;
 
   public ElectricityEffect38(final int renderIndex, final int scriptIndex, final int boltAngleRangeCutoff, final int boltCount, final int segmentOriginTranslationMagnitude, final float boltAngleStep, final int segmentOriginTranslationModifier, final int boltSegmentCount, final int numColourFadeSteps, final boolean colourShouldFade, final boolean fadeSuccessiveSegments, final boolean reinitializeNodes, final boolean addSuccessiveSegmentOriginTranslations, final boolean type1RendererType, final boolean hasMonochromeBase) {
     this.renderIndex = renderIndex;
@@ -120,7 +121,10 @@ public class ElectricityEffect38 implements Effect<EffectManagerParams.Electrici
 
   @Override
   public void destroy(final ScriptState<EffectManagerData6c<EffectManagerParams.ElectricityType>> state) {
-
+    if(this.cachedObj != null) {
+      this.cachedObj.delete();
+      this.cachedObj = null;
+    }
   }
 
   @Method(0x80102618L)
@@ -431,11 +435,12 @@ public class ElectricityEffect38 implements Effect<EffectManagerParams.Electrici
     }
 
     if(builder.count() != 0) {
-      final Obj obj = builder.build();
-      obj.delete();
+      final int vertexCount = builder.count();
+      this.cachedObj = builder.buildOrUpdate(this.cachedObj);
 
       this.transforms.transfer.set(centreScreenX_1f8003dc, centreScreenY_1f8003de, 0.0f);
-      RENDERER.queueOrthoModel(obj, this.transforms, QueuedModelStandard.class);
+      RENDERER.queueOrthoModel(this.cachedObj, this.transforms, QueuedModelStandard.class)
+        .vertices(0, vertexCount);
     }
   }
 
@@ -627,12 +632,13 @@ public class ElectricityEffect38 implements Effect<EffectManagerParams.Electrici
         }
       }
 
-      if(effectShouldRender) {
-        final Obj obj = builder.build();
-        obj.delete();
+      if(effectShouldRender && builder.count() > 0) {
+        final int vertexCount = builder.count();
+        this.cachedObj = builder.buildOrUpdate(this.cachedObj);
 
         this.transforms.transfer.set(centreScreenX_1f8003dc, centreScreenY_1f8003de, 0.0f);
-        RENDERER.queueOrthoModel(obj, this.transforms, QueuedModelStandard.class);
+        RENDERER.queueOrthoModel(this.cachedObj, this.transforms, QueuedModelStandard.class)
+          .vertices(0, vertexCount);
       }
     }
   }

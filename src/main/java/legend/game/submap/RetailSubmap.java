@@ -199,6 +199,8 @@ public class RetailSubmap extends Submap {
   private final Rect4i[] foregroundRects = new Rect4i[32];
   private final boolean[] foregroundOwnedByManifest = new boolean[32];
   private final float[] lastEnvZs = new float[32];
+  private float[] sobjScreenZsScratch = new float[0];
+  private float[] envZsScratch = new float[0];
   private boolean baseTextureOwnedByManifest;
   private int drgnIndex;
   private int fileIndex;
@@ -1489,8 +1491,17 @@ public class RetailSubmap extends Submap {
   public void drawEnv(final MV[] sobjMatrices) {
     this.animateAndRenderSubmapModel(this.submapCutMatrix_800d4bb0);
 
-    final float[] sobjScreenZs = new float[sobjMatrices.length];
-    final float[] envZs = new float[this.envForegroundTextureCount_800cb580];
+    // Reused scratch arrays; every slot that's read is written first below
+    if(this.sobjScreenZsScratch.length < sobjMatrices.length) {
+      this.sobjScreenZsScratch = new float[sobjMatrices.length];
+    }
+    if(this.envZsScratch.length < this.envForegroundTextureCount_800cb580) {
+      this.envZsScratch = new float[this.envForegroundTextureCount_800cb580];
+    }
+    final float[] sobjScreenZs = this.sobjScreenZsScratch;
+    final float[] envZs = this.envZsScratch;
+    java.util.Arrays.fill(sobjScreenZs, 0, sobjMatrices.length, 0.0f);
+    java.util.Arrays.fill(envZs, 0, this.envForegroundTextureCount_800cb580, 0.0f);
 
     //LAB_800e79b8
     // Render background

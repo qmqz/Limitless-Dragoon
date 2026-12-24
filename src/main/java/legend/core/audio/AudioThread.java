@@ -63,6 +63,16 @@ public final class AudioThread implements Runnable {
   private XaPlayer xaPlayer;
   private FileData pendingXa;
   private final List<AudioSource> sources = new ArrayList<>();
+  /**
+   * Audio-thread-only snapshot of {@link #sources}, taken under the AudioThread monitor and then ticked outside it. Each
+   * source is ticked under its own monitor; every main-thread access to {@link #sequencer}, {@link #xaPlayer} and
+   * {@link #musicOverride} below takes that source's monitor too (lock order: AudioThread monitor, then source monitor).
+   */
+  private final List<AudioSource> tickSources = new ArrayList<>();
+
+  /** How often to poll ALC_CONNECTED for device loss */
+  private static final long CONNECTED_POLL_INTERVAL_NANOS = 200_000_000L;
+  private long lastConnectedPoll;
 
   private volatile boolean running;
   private volatile boolean paused;
@@ -155,24 +165,34 @@ public final class AudioThread implements Runnable {
 
       if(this.musicOverride != null && this.audioDevice == 0) {
         // Nothing ticks without a device, don't leave scripts waiting for the volume
-        this.musicOverride.finishSequenceVolumeChange();
+        synchronized(this.musicOverride) {
+          this.musicOverride.finishSequenceVolumeChange();
+        }
       }
 
       if(this.musicOverride != null && this.audioDevice != 0) {
-        if(this.musicOverride.open()) {
-          this.musicOverride.setPlayerVolume(this.lastMusicPlayerVolume);
-          this.musicOverride.setMainVolume(this.lastMainVolumeLeft, this.lastMainVolumeRight);
-          if(overrideWasPlaying) {
-            this.musicOverride.start();
+        final boolean opened;
+        synchronized(this.musicOverride) {
+          opened = this.musicOverride.open();
+          if(opened) {
+            this.musicOverride.setPlayerVolume(this.lastMusicPlayerVolume);
+            this.musicOverride.setMainVolume(this.lastMainVolumeLeft, this.lastMainVolumeRight);
+            if(overrideWasPlaying) {
+              this.musicOverride.start();
+            }
           }
-        } else {
+        }
+
+        if(!opened) {
           this.clearMusicOverride();
         }
       }
 
-      if(this.pendingXa != null && this.xaPlayer.isInitialized()) {
-        this.xaPlayer.loadXa(this.pendingXa);
-        this.pendingXa = null;
+      synchronized(this.xaPlayer) {
+        if(this.pendingXa != null && this.xaPlayer.isInitialized()) {
+          this.xaPlayer.loadXa(this.pendingXa);
+          this.pendingXa = null;
+        }
       }
     }
   }
@@ -374,7 +394,9 @@ public final class AudioThread implements Runnable {
             }
           }
 
-          if(this.alcCapabilities != null && this.alcCapabilities.ALC_EXT_disconnect && this.tmp != null) {
+          final long now = System.nanoTime();
+          if(this.alcCapabilities != null && this.alcCapabilities.ALC_EXT_disconnect && this.tmp != null && now - this.lastConnectedPoll >= CONNECTED_POLL_INTERVAL_NANOS) {
+            this.lastConnectedPoll = now;
             alcGetIntegerv(this.audioDevice, ALC_CONNECTED, this.tmp);
             final int connected = this.tmp.get(0);
 
@@ -388,21 +410,31 @@ public final class AudioThread implements Runnable {
             }
           }
 
+          // Snapshot under the lock (indexed adds, no toArray allocation), tick outside it
           for(int i = 0; i < this.sources.size(); i++) {
-            final AudioSource source = this.sources.get(i);
-
-            synchronized(source) {
-              final boolean sourceCanBuffer = source.canBuffer();
-              moreToBuffer = moreToBuffer || sourceCanBuffer && source.generatesAudio();
-
-              if(sourceCanBuffer) {
-                source.tick();
-              }
-
-              source.handleProcessedBuffers();
-            }
+            this.tickSources.add(this.sources.get(i));
           }
         }
+
+        // Ticking outside the AudioThread monitor keeps main-thread audio calls from blocking on the whole tick loop.
+        // Sources removed/destroyed (or reinitialized) after the snapshot are uninitialized here, so canBuffer() and
+        // handleProcessedBuffers() skip them.
+        for(int i = 0; i < this.tickSources.size(); i++) {
+          final AudioSource source = this.tickSources.get(i);
+
+          synchronized(source) {
+            final boolean sourceCanBuffer = source.canBuffer();
+            moreToBuffer = moreToBuffer || sourceCanBuffer && source.generatesAudio();
+
+            if(sourceCanBuffer) {
+              source.tick();
+            }
+
+            source.handleProcessedBuffers();
+          }
+        }
+
+        this.tickSources.clear();
 
         if(!moreToBuffer) {
           DebugHelper.sleep(IDLE_SLEEP_MS);
@@ -432,7 +464,9 @@ public final class AudioThread implements Runnable {
     if(this.musicOverride != null) {
       final MusicOverrideSource previous = this.musicOverride;
       this.musicOverride = null;
-      previous.close();
+      synchronized(previous) {
+        previous.close();
+      }
       this.removeSource(previous);
     }
   }
@@ -445,12 +479,16 @@ public final class AudioThread implements Runnable {
         final MusicOverrideSource override = MusicOverrideSource.createForSong(backgroundMusic.getSongId());
         if(override != null) {
           if(override.open()) {
-            this.sequencer.stopSequence();
-            this.sequencer.unloadMusic();
+            synchronized(this.sequencer) {
+              this.sequencer.stopSequence();
+              this.sequencer.unloadMusic();
+            }
             override.setPlayerVolume(this.lastMusicPlayerVolume);
             override.setMainVolume(this.lastMainVolumeLeft, this.lastMainVolumeRight);
             this.musicOverride = this.addSource(override);
-            override.start();
+            synchronized(override) {
+              override.start();
+            }
             return;
           }
 
@@ -458,8 +496,10 @@ public final class AudioThread implements Runnable {
         }
       }
 
-      if(this.sequencer.isInitialized()) {
-        this.sequencer.loadBackgroundMusic(backgroundMusic);
+      synchronized(this.sequencer) {
+        if(this.sequencer.isInitialized()) {
+          this.sequencer.loadBackgroundMusic(backgroundMusic);
+        }
       }
     }
   }
@@ -470,14 +510,18 @@ public final class AudioThread implements Runnable {
         return this.musicOverride.getSongId();
       }
 
-      return this.sequencer.getSongId();
+      synchronized(this.sequencer) {
+        return this.sequencer.getSongId();
+      }
     }
   }
 
   public void unloadMusic() {
     synchronized(this) {
       this.clearMusicOverride();
-      this.sequencer.unloadMusic();
+      synchronized(this.sequencer) {
+        this.sequencer.unloadMusic();
+      }
     }
   }
 
@@ -485,15 +529,21 @@ public final class AudioThread implements Runnable {
     synchronized(this) {
       this.lastMusicPlayerVolume = volume;
       if(this.musicOverride != null) {
-        this.musicOverride.setPlayerVolume(volume);
+        synchronized(this.musicOverride) {
+          this.musicOverride.setPlayerVolume(volume);
+        }
       }
-      this.sequencer.setPlayerVolume(volume);
+      synchronized(this.sequencer) {
+        this.sequencer.setPlayerVolume(volume);
+      }
     }
   }
 
   public void setXaPlayerVolume(final float volume) {
     synchronized(this) {
-      this.xaPlayer.setPlayerVolume(volume);
+      synchronized(this.xaPlayer) {
+        this.xaPlayer.setPlayerVolume(volume);
+      }
     }
   }
 
@@ -504,19 +554,27 @@ public final class AudioThread implements Runnable {
       this.lastMainVolumeLeft = left;
       this.lastMainVolumeRight = right;
       if(this.musicOverride != null) {
-        this.musicOverride.setMainVolume(left, right);
+        synchronized(this.musicOverride) {
+          this.musicOverride.setMainVolume(left, right);
+        }
       }
-      this.sequencer.setMainVolume(left, right);
+      synchronized(this.sequencer) {
+        this.sequencer.setMainVolume(left, right);
+      }
     }
   }
 
   public int getSequenceVolume() {
     synchronized(this) {
       if(this.musicOverride != null) {
-        return this.musicOverride.getSequenceVolume();
+        synchronized(this.musicOverride) {
+          return this.musicOverride.getSequenceVolume();
+        }
       }
 
-      return this.sequencer.getSequenceVolume();
+      synchronized(this.sequencer) {
+        return this.sequencer.getSequenceVolume();
+      }
     }
   }
 
@@ -525,10 +583,14 @@ public final class AudioThread implements Runnable {
 
     synchronized(this) {
       if(this.musicOverride != null) {
-        return this.musicOverride.setSequenceVolume(volume);
+        synchronized(this.musicOverride) {
+          return this.musicOverride.setSequenceVolume(volume);
+        }
       }
 
-      return this.sequencer.setSequenceVolume(volume);
+      synchronized(this.sequencer) {
+        return this.sequencer.setSequenceVolume(volume);
+      }
     }
   }
 
@@ -538,16 +600,22 @@ public final class AudioThread implements Runnable {
     synchronized(this) {
       if(this.musicOverride != null) {
         // Nothing ticks without a device, so the change has to happen right away
-        return this.musicOverride.changeSequenceVolumeOverTime(volume, this.audioDevice != 0 ? time : 0);
+        synchronized(this.musicOverride) {
+          return this.musicOverride.changeSequenceVolumeOverTime(volume, this.audioDevice != 0 ? time : 0);
+        }
       }
 
-      return this.sequencer.changeSequenceVolumeOverTime(volume, time);
+      synchronized(this.sequencer) {
+        return this.sequencer.changeSequenceVolumeOverTime(volume, time);
+      }
     }
   }
 
   public void setReverbVolume(final int left, final int right) {
     synchronized(this) {
-      this.sequencer.setReverbVolume(left, right);
+      synchronized(this.sequencer) {
+        this.sequencer.setReverbVolume(left, right);
+      }
     }
   }
 
@@ -556,12 +624,16 @@ public final class AudioThread implements Runnable {
 
     synchronized(this) {
       if(this.musicOverride != null) {
-        this.musicOverride.fadeIn(time, volume);
+        synchronized(this.musicOverride) {
+          this.musicOverride.fadeIn(time, volume);
+        }
         return;
       }
 
-      if(this.sequencer.isInitialized()) {
-        this.sequencer.fadeIn(time, volume);
+      synchronized(this.sequencer) {
+        if(this.sequencer.isInitialized()) {
+          this.sequencer.fadeIn(time, volume);
+        }
       }
     }
   }
@@ -571,12 +643,16 @@ public final class AudioThread implements Runnable {
 
     synchronized(this) {
       if(this.musicOverride != null) {
-        this.musicOverride.fadeOut(time);
+        synchronized(this.musicOverride) {
+          this.musicOverride.fadeOut(time);
+        }
         return;
       }
 
-      if(this.sequencer.isInitialized()) {
-        this.sequencer.fadeOut(time);
+      synchronized(this.sequencer) {
+        if(this.sequencer.isInitialized()) {
+          this.sequencer.fadeOut(time);
+        }
       }
     }
   }
@@ -586,12 +662,16 @@ public final class AudioThread implements Runnable {
 
     synchronized(this) {
       if(this.musicOverride != null) {
-        this.musicOverride.start();
+        synchronized(this.musicOverride) {
+          this.musicOverride.start();
+        }
         return;
       }
 
-      if(this.sequencer.isInitialized()) {
-        this.sequencer.startSequence();
+      synchronized(this.sequencer) {
+        if(this.sequencer.isInitialized()) {
+          this.sequencer.startSequence();
+        }
       }
     }
   }
@@ -601,24 +681,31 @@ public final class AudioThread implements Runnable {
 
     synchronized(this) {
       if(this.musicOverride != null) {
-        this.musicOverride.pause();
+        synchronized(this.musicOverride) {
+          this.musicOverride.pause();
+        }
         return;
       }
 
-      if(this.sequencer.isInitialized()) {
-        this.sequencer.stopSequence();
+      synchronized(this.sequencer) {
+        if(this.sequencer.isInitialized()) {
+          this.sequencer.stopSequence();
+        }
       }
     }
   }
 
   public void loadXa(final FileData fileData) {
     synchronized(this) {
-      if(this.xaPlayer.isInitialized()) {
-        this.xaPlayer.loadXa(fileData);
-      } else {
-        this.xaPlayer.stop();
-        this.xaPlayer.unloadOpusFile();
-        this.pendingXa = new FileData(fileData.getBytes());
+      // Source monitor before XaPlayer.playbackLock, same order as the audio thread's tick
+      synchronized(this.xaPlayer) {
+        if(this.xaPlayer.isInitialized()) {
+          this.xaPlayer.loadXa(fileData);
+        } else {
+          this.xaPlayer.stop();
+          this.xaPlayer.unloadOpusFile();
+          this.pendingXa = new FileData(fileData.getBytes());
+        }
       }
     }
   }
@@ -626,34 +713,46 @@ public final class AudioThread implements Runnable {
   public void stopXa() {
     synchronized(this) {
       this.pendingXa = null;
-      this.xaPlayer.stop();
-      this.xaPlayer.unloadOpusFile();
+      synchronized(this.xaPlayer) {
+        this.xaPlayer.stop();
+        this.xaPlayer.unloadOpusFile();
+      }
     }
   }
 
   public boolean isMusicPlaying() {
     synchronized(this) {
       if(this.musicOverride != null) {
-        return this.musicOverride.isActive() && this.musicOverride.isPlaying();
+        synchronized(this.musicOverride) {
+          return this.musicOverride.isActive() && this.musicOverride.isPlaying();
+        }
       }
 
-      return this.sequencer.isActive() && this.sequencer.isPlaying();
+      synchronized(this.sequencer) {
+        return this.sequencer.isActive() && this.sequencer.isPlaying();
+      }
     }
   }
 
   public void setReverb(final int config) {
     synchronized(this) {
-      this.sequencer.setReverbConfig(config);
+      synchronized(this.sequencer) {
+        this.sequencer.setReverbConfig(config);
+      }
     }
   }
 
   public int getSequenceVolumeOverTimeFlags() {
     synchronized(this) {
       if(this.musicOverride != null) {
-        return this.musicOverride.getSequenceVolumeOverTimeFlags();
+        synchronized(this.musicOverride) {
+          return this.musicOverride.getSequenceVolumeOverTimeFlags();
+        }
       }
 
-      return this.sequencer.getVolumeOverTimeFlags();
+      synchronized(this.sequencer) {
+        return this.sequencer.getVolumeOverTimeFlags();
+      }
     }
   }
 
@@ -661,7 +760,9 @@ public final class AudioThread implements Runnable {
     synchronized(this) {
       if(this.interpolationPrecision != bitDepth) {
         this.interpolationPrecision = bitDepth;
-        this.sequencer.changeInterpolationBitDepth(this.interpolationPrecision);
+        synchronized(this.sequencer) {
+          this.sequencer.changeInterpolationBitDepth(this.interpolationPrecision);
+        }
       }
     }
   }
@@ -670,7 +771,9 @@ public final class AudioThread implements Runnable {
     synchronized(this) {
       if(this.pitchResolution != pitchResolution) {
         this.pitchResolution = pitchResolution;
-        this.sequencer.changePitchResolution(this.pitchResolution);
+        synchronized(this.sequencer) {
+          this.sequencer.changePitchResolution(this.pitchResolution);
+        }
       }
     }
   }
@@ -679,7 +782,9 @@ public final class AudioThread implements Runnable {
     synchronized(this) {
       if(this.effectsGranularity != effectsGranularity) {
         this.effectsGranularity = effectsGranularity;
-        this.sequencer.changeEffectsOverTimeGranularity(effectsGranularity);
+        synchronized(this.sequencer) {
+          this.sequencer.changeEffectsOverTimeGranularity(effectsGranularity);
+        }
       }
     }
   }

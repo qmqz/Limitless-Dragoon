@@ -24,6 +24,7 @@ import org.apache.logging.log4j.core.config.Configuration;
 import org.apache.logging.log4j.core.config.NullConfiguration;
 import org.apache.logging.log4j.core.layout.PatternLayout;
 
+import java.io.BufferedOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -335,6 +336,7 @@ public final class GameLog {
 
   /** Writes a crash-<ts>.log with the given throwable + device/GL info. Safe to call during a crash. */
   public static void writeCrashLog(final Throwable throwable) {
+    flushVerbose();
     if(!writable()) {
       return;
     }
@@ -400,6 +402,18 @@ public final class GameLog {
 
   private static OutputStream verboseStream;
 
+  /** Flushes the buffered verbose stream if open (e.g. on crash or shutdown). */
+  public static synchronized void flushVerbose() {
+    if(verboseStream == null) {
+      return;
+    }
+    try {
+      verboseStream.flush();
+    } catch(final IOException e) {
+      Log.w(TAG, "Verbose log flush failed", e);
+    }
+  }
+
   /** Writes directly into the verbose debug log if it's open (no-op on release). */
   private static synchronized void writeVerbose(final String text) {
     if(verboseStream == null) {
@@ -436,7 +450,8 @@ public final class GameLog {
     final LoggerContext ctx = (LoggerContext)LogManager.getContext(false);
     if(verboseStream == null) {
       try {
-        verboseStream = newLog("debug-" + timestamp() + ".log");
+        verboseStream = new BufferedOutputStream(newLog("debug-" + timestamp() + ".log"), 32 * 1024);
+        Runtime.getRuntime().addShutdownHook(new Thread(GameLog::flushVerbose, "GameLog-Flush"));
         writeVerbose("=== Limitless Dragoon Android " + timestamp() + " ===\n=== Device ===\n" + deviceBlock());
       } catch(final IOException e) {
         Log.e(TAG, "Failed to open verbose log", e);
@@ -466,14 +481,14 @@ public final class GameLog {
 
     final PatternLayout layout = PatternLayout.newBuilder()
       .withConfiguration(config)
-      .withPattern("%d{yyy-MM-dd HH:mm:ss.SSS} [%t %c:%L] %-5level: %msg%n%throwable")
+      .withPattern("%d{yyy-MM-dd HH:mm:ss.SSS} [%t %c] %-5level: %msg%n%throwable")
       .build();
     final OutputStreamAppender appender = OutputStreamAppender.newBuilder()
       .setName("gameLog")
       .setConfiguration(config)
       .setLayout(layout)
       .setTarget(verboseStream)
-      .setImmediateFlush(true)
+      .setImmediateFlush(false)
       .build();
     appender.start();
     config.addAppender(appender);

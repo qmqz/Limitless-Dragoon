@@ -293,6 +293,7 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
   private class Uniform {
     private final String name;
     int loc;
+    boolean initialized;
 
     private Uniform(final String name) {
       this.name = name;
@@ -302,6 +303,7 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
 
     private void refresh() {
       this.loc = glGetUniformLocation(GlesShader.this.shader, this.name);
+      this.initialized = false;
 
       if(this.loc == GL_INVALID_INDEX) {
         LOGGER.error("Uniform %s not found in shader %d", this.name, GlesShader.this.shader);
@@ -310,64 +312,115 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
   }
 
   public class UniformVec2 extends Uniform implements ShaderUniformVec2 {
+    private float lastX;
+    private float lastY;
+
     private UniformVec2(final String name) {
       super(name);
     }
 
     @Override
     public void set(final FloatBuffer buffer) {
+      if(buffer.remaining() == 2) {
+        final int pos = buffer.position();
+        this.set(buffer.get(pos), buffer.get(pos + 1));
+        return;
+      }
+      this.initialized = false;
       glUniform2fv(this.loc, buffer);
     }
 
     @Override
     public void set(final Vector2fc vec) {
-      glUniform2f(this.loc, vec.x(), vec.y());
+      this.set(vec.x(), vec.y());
     }
 
     @Override
     public void set(final float x, final float y) {
+      if(this.initialized && this.lastX == x && this.lastY == y) {
+        return;
+      }
+      this.lastX = x;
+      this.lastY = y;
+      this.initialized = true;
       glUniform2f(this.loc, x, y);
     }
   }
 
   public class UniformVec3 extends Uniform implements ShaderUniformVec3 {
+    private float lastX;
+    private float lastY;
+    private float lastZ;
+
     private UniformVec3(final String name) {
       super(name);
     }
 
     @Override
     public void set(final FloatBuffer buffer) {
+      if(buffer.remaining() == 3) {
+        final int pos = buffer.position();
+        this.set(buffer.get(pos), buffer.get(pos + 1), buffer.get(pos + 2));
+        return;
+      }
+      this.initialized = false;
       glUniform3fv(this.loc, buffer);
     }
 
     @Override
     public void set(final Vector3fc vec) {
-      glUniform3f(this.loc, vec.x(), vec.y(), vec.z());
+      this.set(vec.x(), vec.y(), vec.z());
     }
 
     @Override
     public void set(final float x, final float y, final float z) {
+      if(this.initialized && this.lastX == x && this.lastY == y && this.lastZ == z) {
+        return;
+      }
+      this.lastX = x;
+      this.lastY = y;
+      this.lastZ = z;
+      this.initialized = true;
       glUniform3f(this.loc, x, y, z);
     }
   }
 
   public class UniformVec4 extends Uniform implements ShaderUniformVec4 {
+    private float lastX;
+    private float lastY;
+    private float lastZ;
+    private float lastW;
+
     private UniformVec4(final String name) {
       super(name);
     }
 
     @Override
     public void set(final FloatBuffer buffer) {
+      if(buffer.remaining() == 4) {
+        final int pos = buffer.position();
+        this.set(buffer.get(pos), buffer.get(pos + 1), buffer.get(pos + 2), buffer.get(pos + 3));
+        return;
+      }
+      this.initialized = false;
       glUniform4fv(this.loc, buffer);
     }
 
     @Override
     public void set(final Vector4fc vec) {
-      glUniform4f(this.loc, vec.x(), vec.y(), vec.z(), vec.w());
+      this.set(vec.x(), vec.y(), vec.z(), vec.w());
     }
 
     @Override
     public void set(final float x, final float y, final float z, final float w) {
+      if(this.initialized && this.lastX == x && this.lastY == y && this.lastZ == z && this.lastW == w) {
+        return;
+      }
+      this.lastX = x;
+      this.lastY = y;
+      this.lastZ = z;
+      this.lastW = w;
+      this.initialized = true;
       glUniform4f(this.loc, x, y, z, w);
     }
   }
@@ -375,6 +428,9 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
   private final FloatBuffer uniformMatrixBuffer = BufferUtils.createFloatBuffer(4 * 4);
 
   public class UniformMat4 extends Uniform implements ShaderUniformMat4 {
+    private final float[] lastMat = new float[16];
+    private boolean lastTranspose;
+
     private UniformMat4(final String name) {
       super(name);
     }
@@ -397,28 +453,64 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
 
     @Override
     public void set(final FloatBuffer mat, final boolean transpose) {
+      if(mat.remaining() == 16) {
+        final int pos = mat.position();
+        if(this.initialized && this.lastTranspose == transpose) {
+          boolean same = true;
+          for(int i = 0; i < 16; i++) {
+            if(this.lastMat[i] != mat.get(pos + i)) {
+              same = false;
+              break;
+            }
+          }
+          if(same) {
+            return;
+          }
+        }
+        for(int i = 0; i < 16; i++) {
+          this.lastMat[i] = mat.get(pos + i);
+        }
+        this.lastTranspose = transpose;
+        this.initialized = true;
+      } else {
+        this.initialized = false;
+      }
       glUniformMatrix4fv(this.loc, transpose, mat);
     }
   }
 
   public class UniformInt extends Uniform implements ShaderUniformInt {
+    private int lastVal;
+
     private UniformInt(final String name) {
       super(name);
     }
 
     @Override
     public void set(final int val) {
+      if(this.initialized && this.lastVal == val) {
+        return;
+      }
+      this.lastVal = val;
+      this.initialized = true;
       glUniform1i(this.loc, val);
     }
   }
 
   public class UniformFloat extends Uniform implements ShaderUniformFloat {
+    private float lastVal;
+
     private UniformFloat(final String name) {
       super(name);
     }
 
     @Override
     public void set(final float val) {
+      if(this.initialized && this.lastVal == val) {
+        return;
+      }
+      this.lastVal = val;
+      this.initialized = true;
       glUniform1f(this.loc, val);
     }
   }

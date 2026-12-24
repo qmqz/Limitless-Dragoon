@@ -129,7 +129,10 @@ public final class Sequencer extends AudioSource {
     int samplePosition = 0;
     for(int effect = 0; effect < this.effectsOverTimeGranularity.scale; effect++) {
       for(int sample = 0; sample < this.effectsOverTimeGranularity.samples; sample++, samplePosition += 2) {
-        this.clearFinishedVoices();
+        // playingVoices always equals the number of used voices, so there's nothing to clear when it's 0
+        if(this.playingVoices != 0) {
+          this.clearFinishedVoices();
+        }
 
         if(!this.paused) {
           this.tickSequence();

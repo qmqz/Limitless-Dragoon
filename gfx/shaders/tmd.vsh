@@ -117,16 +117,18 @@ void main() {
       vs_out.vertClut = clutOverride;
     }
 
-    for(int clutAnimationIndex = 0; clutAnimationIndex < 1024; clutAnimationIndex++) {
-      vec4 anim = clutAnimations[clutAnimationIndex];
+    if(vs_out.vertBpp != 3) {
+      for(int clutAnimationIndex = 0; clutAnimationIndex < 1024; clutAnimationIndex++) {
+        vec4 anim = clutAnimations[clutAnimationIndex];
 
-      if(anim.x == -1) {
-        break;
-      }
+        if(anim.x == -1) {
+          break;
+        }
 
-      if(anim.xy == vs_out.vertClut.xy) {
-        vs_out.vertClut.xy = anim.zw;
-        break;
+        if(anim.xy == vs_out.vertClut.xy) {
+          vs_out.vertClut.xy = anim.zw;
+          break;
+        }
       }
     }
 
@@ -135,7 +137,7 @@ void main() {
       vs_out.widthMultiplier = 1.0 / widthDivisor;
       vs_out.widthMask = widthDivisor - 1;
       vs_out.indexShift = vs_out.vertBpp + 2;
-      vs_out.indexMask = int(pow(16, vs_out.vertBpp + 1) - 1);
+      vs_out.indexMask = vs_out.vertBpp == 0 ? 15 : 255;
     }
   }
 

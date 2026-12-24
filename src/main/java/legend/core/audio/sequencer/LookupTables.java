@@ -14,6 +14,7 @@ final public class LookupTables {
   private int interpolationStep;
   private final float[][] interpolationWeights = new float[2][];
   private final float[] pan = new float[0x80];
+  private final FloatFloatImmutablePair[] panPairs = new FloatFloatImmutablePair[0x80];
 
   LookupTables(final InterpolationPrecision bitDepth, final PitchResolution pitchResolution) {
     this.pitchResolution = pitchResolution;
@@ -60,6 +61,11 @@ final public class LookupTables {
     for(int pan = 0; pan < panTable.length; pan++) {
       this.pan[pan] = panTable[pan] / 128.0f;
     }
+
+    // Pairs are immutable, so getPan can hand out shared instances instead of allocating
+    for(int panIndex = 0; panIndex < this.panPairs.length; panIndex++) {
+      this.panPairs[panIndex] = new FloatFloatImmutablePair(this.pan[127 - panIndex], this.pan[panIndex]);
+    }
   }
 
   long calculateSampleRate(final int rootKey, final int note, final int finePitch, final int pitchBend, final int pitchBendMultiplier) {
@@ -100,7 +106,7 @@ final public class LookupTables {
   FloatFloatImmutablePair getPan(final int channelPan, final int instrumentPan, final int layerPan) {
     final int panIndex = mergePan(channelPan, mergePan(instrumentPan, layerPan));
 
-    return new FloatFloatImmutablePair(this.pan[127 - panIndex], this.pan[panIndex]);
+    return this.panPairs[panIndex];
   }
 
   private static int mergePan(final int pan1, final int pan2) {

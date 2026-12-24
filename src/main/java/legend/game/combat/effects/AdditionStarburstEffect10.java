@@ -4,7 +4,7 @@ import legend.core.MathHelper;
 import legend.core.gte.MV;
 import legend.core.memory.Method;
 import legend.core.renderer.BufferUsage;
-import legend.core.renderer.Obj;
+import legend.core.renderer.MeshObj;
 import legend.core.renderer.PolyBuilder;
 import legend.core.renderer.QueuedModelStandard;
 import legend.core.renderer.Translucency;
@@ -69,6 +69,7 @@ public class AdditionStarburstEffect10 implements Effect<EffectManagerParams.Voi
   }
 
   private final MV transforms = new MV();
+  private MeshObj cachedObj;
 
   public AdditionStarburstEffect10(final int type, final int parentIndex, final int rayCount) {
     this.type = type;
@@ -96,7 +97,10 @@ public class AdditionStarburstEffect10 implements Effect<EffectManagerParams.Voi
 
   @Override
   public void destroy(final ScriptState<EffectManagerData6c<EffectManagerParams.VoidType>> state) {
-
+    if(this.cachedObj != null) {
+      this.cachedObj.delete();
+      this.cachedObj = null;
+    }
   }
 
   /** If a secondary script is specified, modifies the translations of the starburst rays by the secondary script's translation. */
@@ -191,11 +195,14 @@ public class AdditionStarburstEffect10 implements Effect<EffectManagerParams.Voi
       }
     }
 
-    final Obj obj = builder.build();
-    obj.delete();
+    final int vertexCount = builder.count();
+    if(vertexCount > 0) {
+      this.cachedObj = builder.buildOrUpdate(this.cachedObj);
 
-    this.transforms.transfer.set(centreScreenX_1f8003dc, centreScreenY_1f8003de, 120.0f);
-    RENDERER.queueOrthoModel(obj, this.transforms, QueuedModelStandard.class);
+      this.transforms.transfer.set(centreScreenX_1f8003dc, centreScreenY_1f8003de, 120.0f);
+      RENDERER.queueOrthoModel(this.cachedObj, this.transforms, QueuedModelStandard.class)
+        .vertices(0, vertexCount);
+    }
   }
 
   @Method(0x800d15d8L)
@@ -249,10 +256,13 @@ public class AdditionStarburstEffect10 implements Effect<EffectManagerParams.Voi
       }
     }
 
-    final Obj obj = builder.build();
-    obj.delete();
+    final int vertexCount = builder.count();
+    if(vertexCount > 0) {
+      this.cachedObj = builder.buildOrUpdate(this.cachedObj);
 
-    this.transforms.transfer.set(centreScreenX_1f8003dc, centreScreenY_1f8003de, 120.0f);
-    RENDERER.queueOrthoModel(obj, this.transforms, QueuedModelStandard.class);
+      this.transforms.transfer.set(centreScreenX_1f8003dc, centreScreenY_1f8003de, 120.0f);
+      RENDERER.queueOrthoModel(this.cachedObj, this.transforms, QueuedModelStandard.class)
+        .vertices(0, vertexCount);
+    }
   }
 }

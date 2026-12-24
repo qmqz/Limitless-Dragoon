@@ -18,7 +18,7 @@ import legend.game.saves.ConfigStorageLocation;
  */
 public class DebugLogConfigEntry extends BoolConfigEntry {
   public DebugLogConfigEntry() {
-    super(true, ConfigStorageLocation.GLOBAL, ConfigCategory.OTHER);
+    super(false, ConfigStorageLocation.GLOBAL, ConfigCategory.OTHER);
 
     this.setEditControl((current, gameState) -> {
       final Checkbox checkbox = new Checkbox();

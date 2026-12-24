@@ -124,6 +124,9 @@ public final class MenuNav {
 
   /** Per-tick pump — reads pending commands and advances the stepper. */
   public static void tick() {
+    if(!AndroidEnv.isDebuggable()) {
+      return;
+    }
     final File cmd = commandFile();
     if(cmd.isFile() && cmd.length() > 0) {
       try {

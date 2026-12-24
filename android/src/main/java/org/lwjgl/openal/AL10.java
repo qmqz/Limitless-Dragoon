@@ -549,27 +549,44 @@ public final class AL10 {
     }
   }
 
+  private static byte[] acquireBufferArray(final int bufferId, final int size) {
+    synchronized(AL10.class) {
+      final AlBuffer buffer = buffers.get(bufferId);
+      if(buffer != null && buffer.data != null && buffer.data.length == size) {
+        return buffer.data;
+      }
+    }
+    return new byte[size];
+  }
+
   public static void alBufferData(final int bufferId, final int format, final ByteBuffer data, final int sampleRate) {
-    final byte[] copy = new byte[data.remaining()];
-    data.get(copy);
+    final int size = data.remaining();
+    final byte[] copy = acquireBufferArray(bufferId, size);
+    data.get(copy, 0, size);
     setBufferData(bufferId, format, copy, sampleRate);
   }
 
   public static void alBufferData(final int bufferId, final int format, final short[] data, final int sampleRate) {
-    final ByteBuffer bb = ByteBuffer.allocate(data.length * 2).order(ByteOrder.LITTLE_ENDIAN);
-    bb.asShortBuffer().put(data);
-    setBufferData(bufferId, format, bb.array(), sampleRate);
+    final byte[] bytes = acquireBufferArray(bufferId, data.length * 2);
+    for(int i = 0; i < data.length; i++) {
+      final short s = data[i];
+      bytes[i * 2] = (byte)s;
+      bytes[i * 2 + 1] = (byte)(s >>> 8);
+    }
+    setBufferData(bufferId, format, bytes, sampleRate);
   }
 
   public static void alBufferData(final int bufferId, final int format, final float[] data, final int sampleRate) {
     // See AL_FORMAT_STEREO_FLOAT32 in ensureTrack: floats are converted to
     // little-endian 16-bit PCM.
-    final ByteBuffer bb = ByteBuffer.allocate(data.length * 2).order(ByteOrder.LITTLE_ENDIAN);
-    for(final float sample : data) {
-      final float clamped = Math.max(-1.0f, Math.min(1.0f, sample));
-      bb.putShort((short)(clamped * Short.MAX_VALUE));
+    final byte[] bytes = acquireBufferArray(bufferId, data.length * 2);
+    for(int i = 0; i < data.length; i++) {
+      final float clamped = Math.max(-1.0f, Math.min(1.0f, data[i]));
+      final short s = (short)(clamped * Short.MAX_VALUE);
+      bytes[i * 2] = (byte)s;
+      bytes[i * 2 + 1] = (byte)(s >>> 8);
     }
-    setBufferData(bufferId, format, bb.array(), sampleRate);
+    setBufferData(bufferId, format, bytes, sampleRate);
   }
 
   private static void setBufferData(final int bufferId, final int format, final byte[] data, final int sampleRate) {
@@ -642,25 +659,20 @@ public final class AL10 {
   }
 
   public static int alGetSourcei(final int sourceId, final int param) {
-    final IntBuffer out = IntBuffer.allocate(1);
-    alGetSourcei(sourceId, param, out);
-    return out.get(0);
+    final AlSource source = getSource(sourceId);
+    if(source == null) {
+      return 0;
+    }
+    return switch(param) {
+      case AL_SOURCE_STATE -> source.getState();
+      case AL_BUFFERS_PROCESSED -> source.getProcessedCount();
+      case AL_BUFFERS_QUEUED -> source.getQueuedCount();
+      default -> 0;
+    };
   }
 
   public static void alGetSourcei(final int sourceId, final int param, final IntBuffer out) {
-    final AlSource source = getSource(sourceId);
-    final int value;
-    if(source == null) {
-      value = 0;
-    } else {
-      value = switch(param) {
-        case AL_SOURCE_STATE -> source.getState();
-        case AL_BUFFERS_PROCESSED -> source.getProcessedCount();
-        case AL_BUFFERS_QUEUED -> source.getQueuedCount();
-        default -> 0;
-      };
-    }
-    out.put(out.position(), value);
+    out.put(out.position(), alGetSourcei(sourceId, param));
   }
 
   public static float alGetSourcef(final int sourceId, final int param) {

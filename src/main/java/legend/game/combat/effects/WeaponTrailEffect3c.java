@@ -3,7 +3,7 @@ package legend.game.combat.effects;
 import legend.core.gte.MV;
 import legend.core.memory.Method;
 import legend.core.renderer.BufferUsage;
-import legend.core.renderer.Obj;
+import legend.core.renderer.MeshObj;
 import legend.core.renderer.PolyBuilder;
 import legend.core.renderer.QueuedModelStandard;
 import legend.core.renderer.Translucency;
@@ -38,6 +38,7 @@ public class WeaponTrailEffect3c implements Effect<EffectManagerParams.WeaponTra
   private WeaponTrailEffectSegment2c currentSegment_38;
 
   private final MV transforms = new MV();
+  private MeshObj cachedObj;
 
   public WeaponTrailEffect3c(final int dobjIndex, final BattleObject parent) {
     Arrays.setAll(this.segments_34, WeaponTrailEffectSegment2c::new);
@@ -182,18 +183,19 @@ public class WeaponTrailEffect3c implements Effect<EffectManagerParams.WeaponTra
       }
 
       float zFinal = z + manager.params_10.z_22;
-      if(zFinal >= 0xa0) {
+      if(zFinal >= 0xa0 && builder.count() > 0) {
         if(zFinal >= 0xffe) {
           zFinal = 0xffe;
         }
 
-        final Obj obj = builder.build();
-        obj.growing = true;
-        obj.delete(); // mark for deletion at end of frame
+        final int vertexCount = builder.count();
+        this.cachedObj = builder.buildOrUpdate(this.cachedObj);
+        this.cachedObj.growing = true;
 
         //LAB_800ce138
         this.transforms.transfer.set(centreScreenX_1f8003dc, centreScreenY_1f8003de, zFinal * 4.0f);
-        RENDERER.queueOrthoModel(obj, this.transforms, QueuedModelStandard.class);
+        RENDERER.queueOrthoModel(this.cachedObj, this.transforms, QueuedModelStandard.class)
+          .vertices(0, vertexCount);
       }
 
       //LAB_800ce1a0
@@ -293,7 +295,10 @@ public class WeaponTrailEffect3c implements Effect<EffectManagerParams.WeaponTra
 
   @Override
   public void destroy(final ScriptState<EffectManagerData6c<EffectManagerParams.WeaponTrailType>> state) {
-
+    if(this.cachedObj != null) {
+      this.cachedObj.delete();
+      this.cachedObj = null;
+    }
   }
 
   @Method(0x800ce83cL)

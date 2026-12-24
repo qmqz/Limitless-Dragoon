@@ -30,6 +30,23 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
   return JNI_VERSION_1_6;
 }
 
+/* Address of a direct buffer's data at a caller-supplied element offset (no JNI upcall). */
+static void *ptrAtOffset(JNIEnv *env, jobject buf, jint position, jint elemSize) {
+  if(buf == NULL) {
+    return NULL;
+  }
+  char *addr = (char *)(*env)->GetDirectBufferAddress(env, buf);
+  if(addr == NULL) {
+    jclass iae = (*env)->FindClass(env, "java/lang/IllegalArgumentException");
+    if(iae != NULL) {
+      (*env)->ThrowNew(env, iae, "buffer is not direct");
+      (*env)->DeleteLocalRef(env, iae);
+    }
+    return NULL;
+  }
+  return addr + (size_t)position * elemSize;
+}
+
 /* Address of a direct buffer's data at its current position. */
 static void *ptrAtPosition(JNIEnv *env, jobject buf, jint elemSize) {
   if(buf == NULL) {
@@ -105,30 +122,28 @@ Java_org_lwjgl_util_opus_Opus_nopus_1encoder_1ctl_1i(
 
 JNIEXPORT jint JNICALL
 Java_org_lwjgl_util_opus_Opus_nopus_1encode(
-    JNIEnv *env, jclass clazz, jlong st, jobject pcm, jint frameSize,
-    jobject data) {
-  opus_int16 *pcmPtr = (opus_int16 *)ptrAtPosition(env, pcm, sizeof(jshort));
-  unsigned char *dataPtr = (unsigned char *)ptrAtPosition(env, data, sizeof(jbyte));
+    JNIEnv *env, jclass clazz, jlong st, jobject pcm, jint pcmPos,
+    jint frameSize, jobject data, jint dataPos, jint dataRem) {
+  opus_int16 *pcmPtr = (opus_int16 *)ptrAtOffset(env, pcm, pcmPos, sizeof(jshort));
+  unsigned char *dataPtr = (unsigned char *)ptrAtOffset(env, data, dataPos, sizeof(jbyte));
   if(pcmPtr == NULL || dataPtr == NULL) {
     return OPUS_BAD_ARG;
   }
-  const jint dataCapacity = remaining(env, data);
   return opus_encode((OpusEncoder *)(uintptr_t)st, pcmPtr, frameSize, dataPtr,
-                     dataCapacity);
+                     dataRem);
 }
 
 JNIEXPORT jint JNICALL
 Java_org_lwjgl_util_opus_Opus_nopus_1encode_1float(
-    JNIEnv *env, jclass clazz, jlong st, jobject pcm, jint frameSize,
-    jobject data) {
-  float *pcmPtr = (float *)ptrAtPosition(env, pcm, sizeof(jfloat));
-  unsigned char *dataPtr = (unsigned char *)ptrAtPosition(env, data, sizeof(jbyte));
+    JNIEnv *env, jclass clazz, jlong st, jobject pcm, jint pcmPos,
+    jint frameSize, jobject data, jint dataPos, jint dataRem) {
+  float *pcmPtr = (float *)ptrAtOffset(env, pcm, pcmPos, sizeof(jfloat));
+  unsigned char *dataPtr = (unsigned char *)ptrAtOffset(env, data, dataPos, sizeof(jbyte));
   if(pcmPtr == NULL || dataPtr == NULL) {
     return OPUS_BAD_ARG;
   }
-  const jint dataCapacity = remaining(env, data);
   return opus_encode_float((OpusEncoder *)(uintptr_t)st, pcmPtr, frameSize,
-                           dataPtr, dataCapacity);
+                           dataPtr, dataRem);
 }
 
 JNIEXPORT void JNICALL
@@ -212,20 +227,20 @@ Java_org_lwjgl_util_opus_OpusFile_op_1pcm_1total(
 
 JNIEXPORT jint JNICALL
 Java_org_lwjgl_util_opus_OpusFile_nop_1read(
-    JNIEnv *env, jclass clazz, jlong of, jobject pcm, jobject li) {
-  opus_int16 *pcmPtr = (opus_int16 *)ptrAtPosition(env, pcm, sizeof(jshort));
+    JNIEnv *env, jclass clazz, jlong of, jobject pcm, jint pcmPos,
+    jint pcmRem, jobject li, jint liPos) {
+  opus_int16 *pcmPtr = (opus_int16 *)ptrAtOffset(env, pcm, pcmPos, sizeof(jshort));
   if(pcmPtr == NULL) {
     return OP_EFAULT;
   }
-  const jint bufSize = remaining(env, pcm);
-  if(bufSize <= 0) {
+  if(pcmRem <= 0) {
     return 0;
   }
   jint liValue = 0;
-  const int ret = op_read((OggOpusFile *)(uintptr_t)of, pcmPtr, bufSize,
+  const int ret = op_read((OggOpusFile *)(uintptr_t)of, pcmPtr, pcmRem,
                           li != NULL ? &liValue : NULL);
   if(li != NULL) {
-    jint *liPtr = (jint *)ptrAtPosition(env, li, sizeof(jint));
+    jint *liPtr = (jint *)ptrAtOffset(env, li, liPos, sizeof(jint));
     if(liPtr != NULL) {
       *liPtr = liValue;
     }

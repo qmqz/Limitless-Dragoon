@@ -26,7 +26,8 @@ public class GlesFrameBuffer implements FrameBuffer {
 
   GlesFrameBuffer(final String name, final FrameBufferAttachment[] attachments) {
     this.name = name;
-    final int oldFramebuffer = glGetInteger(GL_FRAMEBUFFER_BINDING);
+    final GlesApi api = RENDERER.api() instanceof final GlesApi glesApi ? glesApi : null;
+    final int oldFramebuffer = api != null ? api.getActiveFramebuffer() : glGetInteger(GL_FRAMEBUFFER_BINDING);
 
     this.id = glGenFramebuffers();
     boolean complete = false;
@@ -58,7 +59,11 @@ public class GlesFrameBuffer implements FrameBuffer {
 
       complete = true;
     } finally {
-      glBindFramebuffer(GL_FRAMEBUFFER, oldFramebuffer);
+      if(api != null) {
+        api.bindFramebuffer(oldFramebuffer);
+      } else {
+        glBindFramebuffer(GL_FRAMEBUFFER, oldFramebuffer);
+      }
       if(!complete) {
         glDeleteFramebuffers(this.id);
       }
@@ -67,12 +72,19 @@ public class GlesFrameBuffer implements FrameBuffer {
 
   @Override
   public void delete() {
+    if(RENDERER.api() instanceof final GlesApi api) {
+      api.onFramebufferDeleted(this.id);
+    }
     glDeleteFramebuffers(this.id);
   }
 
   @Override
   public void bind() {
-    glBindFramebuffer(GL_FRAMEBUFFER, this.id);
+    if(RENDERER.api() instanceof final GlesApi api) {
+      api.bindFramebuffer(this.id);
+    } else {
+      glBindFramebuffer(GL_FRAMEBUFFER, this.id);
+    }
   }
 
 }

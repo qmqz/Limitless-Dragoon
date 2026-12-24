@@ -110,16 +110,18 @@ void main() {
       vertClut = clutOverride;
     }
 
-    for(int clutAnimationIndex = 0; clutAnimationIndex < 1024; clutAnimationIndex++) {
-      vec4 anim = clutAnimations[clutAnimationIndex];
+    if(vertBpp != 3) {
+      for(int clutAnimationIndex = 0; clutAnimationIndex < 1024; clutAnimationIndex++) {
+        vec4 anim = clutAnimations[clutAnimationIndex];
 
-      if(anim.x == -1) {
-        break;
-      }
+        if(anim.x == -1) {
+          break;
+        }
 
-      if(anim.xy == vertClut.xy) {
-        vertClut.xy = anim.zw;
-        break;
+        if(anim.xy == vertClut.xy) {
+          vertClut.xy = anim.zw;
+          break;
+        }
       }
     }
 
@@ -128,7 +130,7 @@ void main() {
       widthMultiplier = 1.0 / widthDivisor;
       widthMask = widthDivisor - 1;
       indexShift = vertBpp + 2;
-      indexMask = int(pow(16, vertBpp + 1) - 1);
+      indexMask = vertBpp == 0 ? 15 : 255;
     }
   }
 

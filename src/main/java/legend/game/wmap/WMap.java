@@ -209,6 +209,8 @@ import static legend.lodmod.LodMod.INPUT_ACTION_WMAP_ZOOM_IN;
 import static legend.lodmod.LodMod.INPUT_ACTION_WMAP_ZOOM_OUT;
 
 public class WMap extends EngineState<WMap> {
+  private static final Comparator<LocationDistance18> LOCATION_DISTANCE_ORDER = (a, b) -> Double.compare(a.distanceFromPlayer_04, b.distanceFromPlayer_04);
+  private static final Comparator<WmapLocationLabelMetrics0c> LABEL_Z_ORDER = (a, b) -> Double.compare(a.z_00, b.z_00);
   private static final Logger LOGGER = LogManager.getFormatterLogger(WMap.class);
 
   private enum WorldMapState {
@@ -1164,7 +1166,7 @@ public class WMap extends EngineState<WMap> {
     }
 
     //LAB_800d2088
-    Arrays.sort(cameraAndLights.locationDistances_154, 0, count, Comparator.comparingDouble(a -> a.distanceFromPlayer_04));
+    Arrays.sort(cameraAndLights.locationDistances_154, 0, count, LOCATION_DISTANCE_ORDER);
   }
 
   @Method(0x800d219cL)
@@ -4569,7 +4571,7 @@ public class WMap extends EngineState<WMap> {
     // Render world map place names when start is held down
 
     //LAB_800e6f54
-    labelList.sort(Comparator.comparingDouble(o -> o.z_00));
+    labelList.sort(LABEL_Z_ORDER);
 
     //LAB_800e6fa0
     int i;

@@ -459,7 +459,7 @@ public class ScriptManager {
       if(scriptState != null && (scriptState.hasExecuted() || isScriptFrame)) {
         try {
           final InterpolationMode mode = scriptState.innerStruct_00 != null ? scriptState.innerStruct_00.getInterpolationMode() : InterpolationMode.INDIVIDUAL;
-          RENDERER.renderInterpolated(scriptState, mode, scriptState::render);
+          RENDERER.renderInterpolated(scriptState, mode, scriptState.renderRunnable);
         } catch(final Throwable t) {
           this.handleScriptFault(scriptState, i, "rendering scripted object", t);
         }

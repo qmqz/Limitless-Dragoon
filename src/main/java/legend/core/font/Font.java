@@ -76,24 +76,26 @@ public class Font {
 
     return RENDERER.queueOrthoModel(this.obj, transforms, QueuedModelStandard.class)
       .texture(this.texture)
-      .vertices(this.glyphs.get(chr).index * 4, 4)
+      .vertices(glyph.index * 4, 4)
     ;
   }
 
-  public boolean usesColour(final char chr) {
+  public boolean hasGlyph(final char chr) {
     if(!this.glyphs.containsKey(chr)) {
       return false;
     }
 
-    return this.glyphs.get(chr).colour;
+    return true;
+  }
+
+  public boolean usesColour(final char chr) {
+    final Glyph glyph = this.glyphs.get(chr);
+    return glyph != null && glyph.colour;
   }
 
   public int charWidth(final char chr) {
-    if(!this.glyphs.containsKey(chr)) {
-      return 8;
-    }
-
-    return this.glyphs.get(chr).w;
+    final Glyph glyph = this.glyphs.get(chr);
+    return glyph == null ? 8 : glyph.w;
   }
 
   /** Measures the width of a single line (up to the first linebreak encountered) */

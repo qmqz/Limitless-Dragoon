@@ -46,6 +46,7 @@ public abstract class GlCommonBase implements RenderApi {
   // Cached GL bindings to eliminate redundant driver calls on the hot path
   private int activeProgramId = -1;
   private int activeUniformBufferId = -1;
+  protected int activeVao = -1;
 
   // Cached hardware capability flags
   protected boolean supportsBc1;
@@ -70,6 +71,7 @@ public abstract class GlCommonBase implements RenderApi {
   protected abstract void glSetBlendMode(Translucency translucency);
   protected abstract void glClearBuffers(boolean colour, boolean depth, boolean stencil);
   protected abstract void glSetLineWidth(float width);
+  protected abstract void glBindVao(int vao);
 
   /** Called by {@link RenderEngine} whenever {@code WIDESCREEN_MODE_CONFIG} changes. */
   public void setCachedWidescreenMode(@Nullable final WidescreenMode mode) {
@@ -79,11 +81,25 @@ public abstract class GlCommonBase implements RenderApi {
   protected void resetCachedBindings() {
     this.activeProgramId = -1;
     this.activeUniformBufferId = -1;
+    this.activeVao = -1;
     this.backfaceCulling = false;
     this.depthTest = false;
     this.translucency = null;
     this.activeDepthComparator = null;
     this.activeScissorRect.set(0, 0, 0, 0);
+  }
+
+  public void bindVao(final int vao) {
+    if(this.activeVao != vao) {
+      this.activeVao = vao;
+      this.glBindVao(vao);
+    }
+  }
+
+  public void onVaoDeleted(final int vao) {
+    if(this.activeVao == vao) {
+      this.activeVao = -1;
+    }
   }
 
   /**

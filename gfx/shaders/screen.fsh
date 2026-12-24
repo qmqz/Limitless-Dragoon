@@ -133,9 +133,8 @@ float vignette(vec2 uv) {
 }
 
 void main() {
-  frag = vec4(texture(screen, vertUv).rgb, 1.0f);
-
   if(!enableCrt) {
+  frag = vec4(texture(screen, vertUv).rgb, 1.0f);
     return;
   }
 
@@ -186,8 +185,6 @@ void main() {
   float r = text.r;
   float g = text.g;
   float b = text.b;
-
-  uv = warp(UV);
 
   // CRT monitors don't have pixels but groups of red, green and blue dots or lines, called grille. We isolate the texture's color channels
   // and divide it up in 3 offsetted lines to show the red, green and blue colors next to each other, with a small black gap between.

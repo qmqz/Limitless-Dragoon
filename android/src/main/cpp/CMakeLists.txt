@@ -6,8 +6,8 @@ project(scopus C CXX)
 set(TP ${CMAKE_CURRENT_SOURCE_DIR}/../../../build/third_party/src)
 
 # AGP builds Debug variants without optimization; opus encode/decode must not
-# run at -O0 (upstream warns it is "very slow"), so force -O2 for all targets.
-add_compile_options(-O2)
+# run at -O0 (upstream warns it is "very slow"), so force -O3 for all targets.
+add_compile_options(-O3)
 
 if(NOT EXISTS ${TP}/libogg-1.3.5/CMakeLists.txt
    OR NOT EXISTS ${TP}/opus-1.5.2/CMakeLists.txt

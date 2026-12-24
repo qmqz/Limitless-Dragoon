@@ -40,12 +40,14 @@ public class GLES30 extends GLES20 {
   public static final int GL_DRAW_FRAMEBUFFER = android.opengl.GLES30.GL_DRAW_FRAMEBUFFER;
   public static final int GL_DEPTH_STENCIL = android.opengl.GLES30.GL_DEPTH_STENCIL;
 
+  private static final ThreadLocal<int[]> TMP_INT2 = ThreadLocal.withInitial(() -> new int[1]);
+
   public static void glBindVertexArray(final int array) {
     legend.game.android.GlNative.glBindVertexArray(array);
   }
 
   public static int glGenVertexArrays() {
-    final int[] out = new int[1];
+    final int[] out = TMP_INT.get();
     legend.game.android.GlNative.glGenVertexArraysA(1, out, 0);
     return out[0];
   }
@@ -55,7 +57,9 @@ public class GLES30 extends GLES20 {
   }
 
   public static void glDeleteVertexArrays(final int array) {
-    legend.game.android.GlNative.glDeleteVertexArraysA(1, new int[] {array}, 0);
+    final int[] tmp = TMP_INT.get();
+    tmp[0] = array;
+    legend.game.android.GlNative.glDeleteVertexArraysA(1, tmp, 0);
   }
 
   public static void glBindBufferBase(final int target, final int index, final int buffer) {
@@ -90,6 +94,14 @@ public class GLES30 extends GLES20 {
     legend.game.android.GlNative.glDrawBuffers(n, bufs, byteOff(bufs));
   }
 
+  public static void glInvalidateFramebuffer(final int target, final IntBuffer attachments) {
+    legend.game.android.GlNative.glInvalidateFramebuffer(target, remaining(attachments), attachments, byteOff(attachments));
+  }
+
+  public static void glInvalidateFramebuffer(final int target, final int[] attachments) {
+    legend.game.android.GlNative.glInvalidateFramebufferA(target, attachments.length, attachments, 0);
+  }
+
   public static void glBlitFramebuffer(final int srcX0, final int srcY0, final int srcX1, final int srcY1, final int dstX0, final int dstY0, final int dstX1, final int dstY1, final int mask, final int filter) {
     legend.game.android.GlNative.glBlitFramebuffer(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1, mask, filter);
   }
@@ -112,8 +124,8 @@ public class GLES30 extends GLES20 {
 
   /** Returns the program binary format, or -1 if the query failed. */
   public static int glGetProgramBinary(final int program, final Buffer binary) {
-    final int[] length = new int[1];
-    final int[] format = new int[1];
+    final int[] length = TMP_INT.get();
+    final int[] format = TMP_INT2.get();
     final int capacity = remaining(binary);
     legend.game.android.GlNative.glGetProgramBinary(program, capacity, length, 0, format, 0, binary, byteOff(binary));
     if(length[0] <= 0 || length[0] > capacity || GLES20.glGetError() != GLES20.GL_NO_ERROR) {

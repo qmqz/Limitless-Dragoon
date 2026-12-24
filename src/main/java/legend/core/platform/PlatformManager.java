@@ -75,6 +75,10 @@ public abstract class PlatformManager {
   }
 
   protected void removeWindows(final Collection<Window> windows) {
+    if(windows.isEmpty()) {
+      return;
+    }
+
     this.windows.removeAll(windows);
   }
 
@@ -109,6 +113,7 @@ public abstract class PlatformManager {
       }
 
       this.removeWindows(toRemove);
+      toRemove.clear();
 
       Action nextAction = null;
 

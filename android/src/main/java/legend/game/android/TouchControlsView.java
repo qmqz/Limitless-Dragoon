@@ -3,6 +3,7 @@ package legend.game.android;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
@@ -159,6 +160,9 @@ public class TouchControlsView extends View {
   private final Paint letterPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Path triPath = new Path();
   private final RectF tmpRect = new RectF();
+  private final Matrix haloMatrix = new Matrix();
+  private RadialGradient haloShader;
+  private int haloColor;
 
   /** Face-button glyph style pushed from the Controls config (game thread -> UI). */
   private volatile TouchFaceButtonStyle faceButtonStyle = TouchFaceButtonStyle.PLAYSTATION;
@@ -168,6 +172,8 @@ public class TouchControlsView extends View {
   private final SparseArray<float[]> active = new SparseArray<>();
   /** Tokens (InputButton / InputAxis) currently held by active pointers */
   private final Set<Object> heldTokens = new HashSet<>();
+  private final Set<Object> tmpTokens = new HashSet<>();
+  private final Set<Object> tmpReleased = new HashSet<>();
   private boolean gestureConsumed;
 
   private float dpadBoundR;
@@ -836,6 +842,7 @@ public class TouchControlsView extends View {
       dy = 0;
     }
 
+    final boolean changed = dx != this.stickDeflX || dy != this.stickDeflY;
     this.stickDeflX = dx;
     this.stickDeflY = dy;
 
@@ -848,11 +855,13 @@ public class TouchControlsView extends View {
       AndroidInput.gamepadAxis(AndroidInput.TOUCH_DEVICE_ID, InputAxis.LEFT_Y, dy);
     }
 
-    this.invalidate();
+    if(changed) {
+      this.invalidate();
+    }
   }
 
   private void updateHeldTokens() {
-    final Set<Object> tokens = new HashSet<>();
+    this.tmpTokens.clear();
 
     for(int i = 0; i < this.active.size(); i++) {
       if(this.active.keyAt(i) == this.stickPointerId) {
@@ -863,7 +872,7 @@ public class TouchControlsView extends View {
 
       if(this.dpadPointers.contains(this.active.keyAt(i))) {
         final float[] pos = this.active.valueAt(i);
-        this.collectDpad(pos[0], pos[1], tokens);
+        this.collectDpad(pos[0], pos[1], this.tmpTokens);
         continue;
       }
 
@@ -874,26 +883,30 @@ public class TouchControlsView extends View {
       }
 
       if(c.axis != null) {
-        tokens.add(c.axis);
+        this.tmpTokens.add(c.axis);
       } else if(c.button != null) {
-        tokens.add(c.button);
+        this.tmpTokens.add(c.button);
       }
     }
 
-    for(final Object token : tokens) {
+    boolean changed = false;
+    for(final Object token : this.tmpTokens) {
       if(this.heldTokens.add(token)) {
         this.emit(token, true);
+        changed = true;
       }
     }
 
-    final Set<Object> released = new HashSet<>(this.heldTokens);
-    released.removeAll(tokens);
-    for(final Object token : released) {
+    this.tmpReleased.clear();
+    this.tmpReleased.addAll(this.heldTokens);
+    this.tmpReleased.removeAll(this.tmpTokens);
+    for(final Object token : this.tmpReleased) {
       this.heldTokens.remove(token);
       this.emit(token, false);
+      changed = true;
     }
 
-    if(!released.isEmpty() || !tokens.isEmpty()) {
+    if(changed) {
       this.invalidate();
     }
   }
@@ -1138,9 +1151,20 @@ public class TouchControlsView extends View {
 
   /** Soft radial glow behind a control. */
   private void halo(final Canvas canvas, final float x, final float y, final float r, final int color, final int alpha) {
-    this.haloPaint.setShader(new RadialGradient(x, y, r,
-        Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color)), Color.TRANSPARENT,
-        Shader.TileMode.CLAMP));
+    if(alpha <= 0 || r <= 0f) {
+      return;
+    }
+    if(this.haloShader == null || this.haloColor != color) {
+      this.haloColor = color;
+      this.haloShader = new RadialGradient(0f, 0f, 1f,
+        Color.argb(255, Color.red(color), Color.green(color), Color.blue(color)), Color.TRANSPARENT,
+        Shader.TileMode.CLAMP);
+      this.haloPaint.setShader(this.haloShader);
+    }
+    this.haloMatrix.setScale(r, r);
+    this.haloMatrix.postTranslate(x, y);
+    this.haloShader.setLocalMatrix(this.haloMatrix);
+    this.haloPaint.setAlpha(alpha);
     canvas.drawCircle(x, y, r, this.haloPaint);
   }
 

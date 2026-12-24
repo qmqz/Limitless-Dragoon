@@ -38,9 +38,9 @@ public final class OpusFile {
 
   public static native long op_pcm_total(long of, int li);
 
-  private static native int nop_read(long of, ShortBuffer pcm, IntBuffer li);
+  private static native int nop_read(long of, ShortBuffer pcm, int pcmPos, int pcmRem, IntBuffer li, int liPos);
 
   public static int op_read(final long of, final ShortBuffer pcm, final IntBuffer li) {
-    return nop_read(of, pcm, li);
+    return nop_read(of, pcm, pcm != null ? pcm.position() : 0, pcm != null ? pcm.remaining() : 0, li, li != null ? li.position() : 0);
   }
 }

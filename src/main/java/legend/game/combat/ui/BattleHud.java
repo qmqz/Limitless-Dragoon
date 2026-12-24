@@ -1405,8 +1405,25 @@ public class BattleHud {
                 //LAB_800f4110
 
               if(CONFIG.getConfig(DISPLAY_ELEMENT_ICON_CONFIG.get()) && i == 0) {
-                final List<ElementIcon> attackElements = this.currentAttackElements.stream().distinct().toList();
-                for(int x = 0; x < attackElements.size(); x++) {
+                final List<ElementIcon> attackElements = this.currentAttackElements;
+                int iconIndex = 0;
+                for(int e = 0; e < attackElements.size(); e++) {
+                  final ElementIcon element = attackElements.get(e);
+
+                  // Skip duplicates without allocating a deduplicated copy every frame
+                  boolean duplicate = false;
+                  for(int prev = 0; prev < e; prev++) {
+                    if(java.util.Objects.equals(attackElements.get(prev), element)) {
+                      duplicate = true;
+                      break;
+                    }
+                  }
+
+                  if(duplicate) {
+                    continue;
+                  }
+
+                  final int x = iconIndex++;
                   this.elementTransforms.transfer.set(digit.x_0e + num.x_1c - 18 - (16 * x), digit.y_10 + num.y_20, 0);
                   RENDERER
                     .queueOrthoModel(this.elementIconQuad, this.elementTransforms, QueuedModelStandard.class)
@@ -1414,7 +1431,7 @@ public class BattleHud {
                     .alpha(num.shade_0c / 128.0f)
                     .useTextureAlpha()
                     .uvOffset(0, 0)
-                    .texture(this.elementIcon.get(attackElements.get(x).getRegistryId()));
+                    .texture(this.elementIcon.get(element.getRegistryId()));
                 }
               }
             }

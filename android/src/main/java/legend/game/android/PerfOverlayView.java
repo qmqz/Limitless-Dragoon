@@ -33,6 +33,8 @@ public class PerfOverlayView extends View {
   private static final int BAD = Color.rgb(255, 90, 80);
 
   private static final long TICK_MS = 250;
+  private static final long BATTERY_REFRESH_MS = 3000;
+  private static final IntentFilter BATTERY_FILTER = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
 
   private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -41,11 +43,15 @@ public class PerfOverlayView extends View {
   private final Paint statPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint graphPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Path graphPath = new Path();
+  private final Path goodPath = new Path();
+  private final Path warnPath = new Path();
+  private final Path badPath = new Path();
   private final RectF panel = new RectF();
 
   private final long[] frameTimes = new long[120];
   private PerfOverlayMode mode = PerfOverlayMode.OFF;
+  private float cachedBatteryTempC = Float.NaN;
+  private long lastBatteryReadMs;
 
   private final Runnable ticker = new Runnable() {
     @Override
@@ -123,12 +129,19 @@ public class PerfOverlayView extends View {
     }
 
     if(mode != PerfOverlayMode.OFF) {
+      if(mode == PerfOverlayMode.FULL) {
+        final long now = android.os.SystemClock.uptimeMillis();
+        if(now - this.lastBatteryReadMs >= BATTERY_REFRESH_MS || Float.isNaN(this.cachedBatteryTempC)) {
+          this.lastBatteryReadMs = now;
+          this.cachedBatteryTempC = this.batteryTempC();
+        }
+      }
       this.invalidate();
     }
   }
 
   private float batteryTempC() {
-    final Intent battery = this.getContext().registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+    final Intent battery = this.getContext().registerReceiver(null, BATTERY_FILTER);
     if(battery == null) {
       return Float.NaN;
     }
@@ -180,14 +193,34 @@ public class PerfOverlayView extends View {
       final float stepX = graphW / (this.frameTimes.length - 1);
       final float startX = graphLeft + graphW - count * stepX;
 
+      this.goodPath.rewind();
+      this.warnPath.rewind();
+      this.badPath.rewind();
+
       for(int i = 0; i < count - 1; i++) {
         final float ms0 = this.frameTimes[i] / 1_000_000.0f;
         final float ms1 = this.frameTimes[i + 1] / 1_000_000.0f;
+        final float x0 = startX + i * stepX;
+        final float x1 = startX + (i + 1) * stepX;
         final float y0 = graphBottom - Math.min(ms0 / 50.0f, 1.0f) * graphH;
         final float y1 = graphBottom - Math.min(ms1 / 50.0f, 1.0f) * graphH;
         final float worst = Math.max(ms0, ms1);
-        this.graphPaint.setColor(worst <= 20.0f ? GOOD : worst <= 33.4f ? WARN : BAD);
-        canvas.drawLine(startX + i * stepX, y0, startX + (i + 1) * stepX, y1, this.graphPaint);
+        final Path target = worst <= 20.0f ? this.goodPath : worst <= 33.4f ? this.warnPath : this.badPath;
+        target.moveTo(x0, y0);
+        target.lineTo(x1, y1);
+      }
+
+      if(!this.goodPath.isEmpty()) {
+        this.graphPaint.setColor(GOOD);
+        canvas.drawPath(this.goodPath, this.graphPaint);
+      }
+      if(!this.warnPath.isEmpty()) {
+        this.graphPaint.setColor(WARN);
+        canvas.drawPath(this.warnPath, this.graphPaint);
+      }
+      if(!this.badPath.isEmpty()) {
+        this.graphPaint.setColor(BAD);
+        canvas.drawPath(this.badPath, this.graphPaint);
       }
     }
 
@@ -205,7 +238,7 @@ public class PerfOverlayView extends View {
       );
 
       statY += 13 * density;
-      final float tempC = this.batteryTempC();
+      final float tempC = this.cachedBatteryTempC;
       final String stats = Float.isNaN(tempC)
         ? "Limit -- • Batt --"
         : String.format(Locale.US, "Limit %s • Batt %.0f°C", engineUp ? String.valueOf(RENDERER.window().getFpsLimit()) : "--", tempC);

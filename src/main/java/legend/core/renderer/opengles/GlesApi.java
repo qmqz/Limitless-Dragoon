@@ -87,6 +87,7 @@ import static org.lwjgl.opengles.GLES20.glGetString;
 import static org.lwjgl.opengles.GLES20.glLineWidth;
 import static org.lwjgl.opengles.GLES20.glViewport;
 import static org.lwjgl.opengles.GLES30.GL_VERTEX_ARRAY_BINDING;
+import static org.lwjgl.opengles.GLES30.glBindVertexArray;
 import static org.lwjgl.opengles.GLES32.GL_BUFFER;
 import static org.lwjgl.opengles.GLES32.GL_CONTEXT_FLAG_DEBUG_BIT;
 import static org.lwjgl.opengles.GLES32.GL_DEBUG_OUTPUT;
@@ -110,6 +111,12 @@ public class GlesApi extends GlCommonBase {
 
   private boolean wireframeWarningShown;
   private int copyFbo;
+  private int activeFramebuffer;
+  private int viewportX;
+  private int viewportY;
+  private int viewportW;
+  private int viewportH;
+  private boolean viewportTracked;
   private final int[] viewportScratch = new int[4];
 
   @Nullable
@@ -223,8 +230,37 @@ public class GlesApi extends GlCommonBase {
   }
 
   @Override
+  protected void resetCachedBindings() {
+    super.resetCachedBindings();
+    this.activeFramebuffer = 0;
+    this.viewportTracked = false;
+  }
+
+  @Override
   protected void glSetLineWidth(final float width) {
     glLineWidth(width);
+  }
+
+  @Override
+  protected void glBindVao(final int vao) {
+    glBindVertexArray(vao);
+  }
+
+  int getActiveFramebuffer() {
+    return this.activeFramebuffer;
+  }
+
+  void bindFramebuffer(final int fbo) {
+    if(this.activeFramebuffer != fbo) {
+      this.activeFramebuffer = fbo;
+      glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    }
+  }
+
+  void onFramebufferDeleted(final int fbo) {
+    if(this.activeFramebuffer == fbo) {
+      this.activeFramebuffer = 0;
+    }
   }
 
   @Override
@@ -273,21 +309,28 @@ public class GlesApi extends GlCommonBase {
       return false;
     }
 
-    savedState[0] = glGetInteger(GL_FRAMEBUFFER_BINDING);
-    glGetIntegerv(GL_VIEWPORT, this.viewportScratch);
-    savedState[1] = this.viewportScratch[0];
-    savedState[2] = this.viewportScratch[1];
-    savedState[3] = this.viewportScratch[2];
-    savedState[4] = this.viewportScratch[3];
+    savedState[0] = this.activeFramebuffer;
+    if(this.viewportTracked) {
+      savedState[1] = this.viewportX;
+      savedState[2] = this.viewportY;
+      savedState[3] = this.viewportW;
+      savedState[4] = this.viewportH;
+    } else {
+      glGetIntegerv(GL_VIEWPORT, this.viewportScratch);
+      savedState[1] = this.viewportScratch[0];
+      savedState[2] = this.viewportScratch[1];
+      savedState[3] = this.viewportScratch[2];
+      savedState[4] = this.viewportScratch[3];
+    }
 
     if(this.copyFbo == 0) {
       this.copyFbo = glGenFramebuffers();
-      glBindFramebuffer(GL_FRAMEBUFFER, this.copyFbo);
+      this.bindFramebuffer(this.copyFbo);
       if(this.debugEnabled) {
         glObjectLabel(GL_FRAMEBUFFER, this.copyFbo, "Persistent texture copy FBO");
       }
     } else {
-      glBindFramebuffer(GL_FRAMEBUFFER, this.copyFbo);
+      this.bindFramebuffer(this.copyFbo);
     }
 
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, glesTarget.id, 0);
@@ -295,7 +338,7 @@ public class GlesApi extends GlCommonBase {
       final int status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
       if(status != GL_FRAMEBUFFER_COMPLETE) {
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
-        glBindFramebuffer(GL_FRAMEBUFFER, savedState[0]);
+        this.bindFramebuffer(savedState[0]);
         throw new RuntimeException("Persistent copy FBO incomplete for " + target.name + ": 0x" + Integer.toHexString(status));
       }
     }
@@ -307,8 +350,8 @@ public class GlesApi extends GlCommonBase {
     if(this.copyFbo != 0) {
       glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
     }
-    glBindFramebuffer(GL_FRAMEBUFFER, savedState[0]);
-    glViewport(savedState[1], savedState[2], savedState[3], savedState[4]);
+    this.bindFramebuffer(savedState[0]);
+    this.viewport(savedState[1], savedState[2], savedState[3], savedState[4]);
   }
 
   @Override
@@ -357,12 +400,19 @@ public class GlesApi extends GlCommonBase {
 
   @Override
   public void viewport(final int x, final int y, final int w, final int h) {
-    glViewport(x, y, w, h);
+    if(!this.viewportTracked || this.viewportX != x || this.viewportY != y || this.viewportW != w || this.viewportH != h) {
+      this.viewportX = x;
+      this.viewportY = y;
+      this.viewportW = w;
+      this.viewportH = h;
+      this.viewportTracked = true;
+      glViewport(x, y, w, h);
+    }
   }
 
   @Override
   public void unbindFramebuffer() {
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    this.bindFramebuffer(0);
   }
 
   @Override

@@ -128,6 +128,8 @@ SPECS = [
   # GLES30
   ("glDrawBuffersA", "V", "glDrawBuffers", [("i","n"),("ai","d")]),
   ("glDrawBuffers", "V", "glDrawBuffers", [("i","n"),("b","d")]),
+  ("glInvalidateFramebufferA", "V", "glInvalidateFramebuffer", [("i","t"),("i","n"),("ai","a")]),
+  ("glInvalidateFramebuffer", "V", "glInvalidateFramebuffer", [("i","t"),("i","n"),("b","a")]),
   ("glBlitFramebuffer", "V", "glBlitFramebuffer", [("i","a"),("i","b2"),("i","c"),("i","d"),("i","e"),("i","f"),("i","g"),("i","h"),("i","m"),("i","fl")]),
   ("glReadBuffer", "V", "glReadBuffer", [("i","s")]),
   ("glGetUniformBlockIndex", "I", "glGetUniformBlockIndex", [("i","p"),("s","n")], "glGetUniformBlockIndex(p, n_str)"),
@@ -184,9 +186,12 @@ def default_ret(ret):
 def locals_for(spec, ret, allow_null_arrays=False):
   # Copy primitive arrays via Get*ArrayRegion / Set*ArrayRegion instead of
   # GetPrimitiveArrayCritical so synchronous GL debug callbacks never invoke
-  # JNI while a critical pin is held.
+  # JNI while a critical pin is held. Large arrays reuse a thread_local
+  # scratch buffer so steady-state uploads do zero malloc/free.
   out = []
   dret = default_ret(ret)
+  has_sz = any(c == "i" and n == "sz" for c, n in spec)
+  scratch_idx = 0
   for code, name in spec:
     if code == "b":
       out.append(f"  void* {name}_p = NULL;")
@@ -207,6 +212,8 @@ def locals_for(spec, ret, allow_null_arrays=False):
     elif code in GET:
       ctype = GET[code]
       rfn = REGION_FN[code]
+      sidx = scratch_idx
+      scratch_idx += 1
       out.append(f"  {ctype} {name}_stack[64];")
       out.append(f"  {ctype}* {name}_e = NULL;")
       out.append(f"  jsize {name}_len = 0;")
@@ -218,8 +225,13 @@ def locals_for(spec, ret, allow_null_arrays=False):
       out.append(f"    const jsize {name}_total = env->GetArrayLength({name});")
       out.append(f"    if({name}Off < 0 || {name}Off > {name}_total) {{ {dret} }}")
       out.append(f"    {name}_len = {name}_total - {name}Off;")
+      if has_sz and code not in ("Ai", "Af"):
+        out.append(f"    if(sz > 0) {{")
+        out.append(f"      const jsize {name}_max = (jsize)((size_t)sz / sizeof({ctype}));")
+        out.append(f"      if({name}_len > {name}_max) {{ {name}_len = {name}_max; }}")
+        out.append(f"    }}")
       out.append(f"    if({name}_len > 0) {{")
-      out.append(f"      {name}_e = {name}_len <= 64 ? {name}_stack : ({ctype}*)malloc((size_t){name}_len * sizeof({ctype}));")
+      out.append(f"      {name}_e = {name}_len <= 64 ? {name}_stack : ({ctype}*)g_scratch[{sidx}].ensure((size_t){name}_len * sizeof({ctype}));")
       out.append(f"      if({name}_e == NULL) {{ {dret} }}")
       if code not in ("Ai", "Af"):
         out.append(f"      env->Get{rfn}ArrayRegion({name}, {name}Off, {name}_len, {name}_e);")
@@ -235,10 +247,7 @@ def releases_for(spec):
       rfn = REGION_FN[code]
       out.append(f"  if({name}_e != NULL) {{")
       out.append(f"    if(!env->ExceptionCheck()) {{ env->Set{rfn}ArrayRegion({name}, {name}Off, {name}_len, {name}_e); }}")
-      out.append(f"    if({name}_e != {name}_stack) {{ free({name}_e); }}")
       out.append(f"  }}")
-    elif code in GET:
-      out.append(f"  if({name}_e != NULL && {name}_e != {name}_stack) {{ free({name}_e); }}")
   for code, name in spec:
     if code == "s":
       out.append(f"  env->ReleaseStringUTFChars({name}, {name}_str);")
@@ -422,6 +431,24 @@ public final class GlNative {{
 
 {table}
 static GlTable g_fn;
+
+struct ScratchBuf {{
+  void* ptr = NULL;
+  size_t cap = 0;
+  ~ScratchBuf() {{ free(ptr); }}
+  void* ensure(size_t bytes) {{
+    if(bytes > cap) {{
+      size_t next = cap ? cap : 4096;
+      while(next < bytes) {{ next *= 2; }}
+      void* p = realloc(ptr, next);
+      if(p == NULL) {{ return NULL; }}
+      ptr = p;
+      cap = next;
+    }}
+    return ptr;
+  }}
+}};
+static thread_local ScratchBuf g_scratch[2];
 
 // EGL function table (ANGLE path)
 typedef EGLDisplay (APIENTRY *PFNEGLGETPLATFORMDISPLAY)(EGLenum, void*, const EGLAttrib*);

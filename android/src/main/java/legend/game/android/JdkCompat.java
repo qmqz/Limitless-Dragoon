@@ -258,16 +258,11 @@ public final class JdkCompat {
   // behaves exactly like the JDK methods.
 
   public static byte get(final ByteBuffer buffer, final int index) {
-    final ByteBuffer dup = buffer.duplicate();
-    dup.position(index);
-    return dup.get();
+    return buffer.get(index);
   }
 
   public static ByteBuffer put(final ByteBuffer buffer, final int index, final byte value) {
-    final ByteBuffer dup = buffer.duplicate();
-    dup.position(index);
-    dup.put(value);
-    return buffer;
+    return buffer.put(index, value);
   }
 
   public static ByteBuffer put(final ByteBuffer buffer, final int index, final byte[] src) {
@@ -291,16 +286,11 @@ public final class JdkCompat {
   }
 
   public static short get(final ShortBuffer buffer, final int index) {
-    final ShortBuffer dup = buffer.duplicate();
-    dup.position(index);
-    return dup.get();
+    return buffer.get(index);
   }
 
   public static ShortBuffer put(final ShortBuffer buffer, final int index, final short value) {
-    final ShortBuffer dup = buffer.duplicate();
-    dup.position(index);
-    dup.put(value);
-    return buffer;
+    return buffer.put(index, value);
   }
 
   public static ShortBuffer put(final ShortBuffer buffer, final int index, final short[] src) {
@@ -333,16 +323,11 @@ public final class JdkCompat {
   }
 
   public static int get(final IntBuffer buffer, final int index) {
-    final IntBuffer dup = buffer.duplicate();
-    dup.position(index);
-    return dup.get();
+    return buffer.get(index);
   }
 
   public static IntBuffer put(final IntBuffer buffer, final int index, final int value) {
-    final IntBuffer dup = buffer.duplicate();
-    dup.position(index);
-    dup.put(value);
-    return buffer;
+    return buffer.put(index, value);
   }
 
   public static IntBuffer put(final IntBuffer buffer, final int index, final IntBuffer src) {
@@ -364,16 +349,11 @@ public final class JdkCompat {
   }
 
   public static long get(final LongBuffer buffer, final int index) {
-    final LongBuffer dup = buffer.duplicate();
-    dup.position(index);
-    return dup.get();
+    return buffer.get(index);
   }
 
   public static LongBuffer put(final LongBuffer buffer, final int index, final long value) {
-    final LongBuffer dup = buffer.duplicate();
-    dup.position(index);
-    dup.put(value);
-    return buffer;
+    return buffer.put(index, value);
   }
 
   public static LongBuffer put(final LongBuffer buffer, final int index, final long[] src) {
@@ -406,16 +386,11 @@ public final class JdkCompat {
   }
 
   public static float get(final FloatBuffer buffer, final int index) {
-    final FloatBuffer dup = buffer.duplicate();
-    dup.position(index);
-    return dup.get();
+    return buffer.get(index);
   }
 
   public static FloatBuffer put(final FloatBuffer buffer, final int index, final float value) {
-    final FloatBuffer dup = buffer.duplicate();
-    dup.position(index);
-    dup.put(value);
-    return buffer;
+    return buffer.put(index, value);
   }
 
   public static FloatBuffer put(final FloatBuffer buffer, final int index, final float[] src) {
@@ -448,16 +423,11 @@ public final class JdkCompat {
   }
 
   public static double get(final DoubleBuffer buffer, final int index) {
-    final DoubleBuffer dup = buffer.duplicate();
-    dup.position(index);
-    return dup.get();
+    return buffer.get(index);
   }
 
   public static DoubleBuffer put(final DoubleBuffer buffer, final int index, final double value) {
-    final DoubleBuffer dup = buffer.duplicate();
-    dup.position(index);
-    dup.put(value);
-    return buffer;
+    return buffer.put(index, value);
   }
 
   public static DoubleBuffer put(final DoubleBuffer buffer, final int index, final double[] src) {
@@ -490,16 +460,11 @@ public final class JdkCompat {
   }
 
   public static char get(final CharBuffer buffer, final int index) {
-    final CharBuffer dup = buffer.duplicate();
-    dup.position(index);
-    return dup.get();
+    return buffer.get(index);
   }
 
   public static CharBuffer put(final CharBuffer buffer, final int index, final char value) {
-    final CharBuffer dup = buffer.duplicate();
-    dup.position(index);
-    dup.put(value);
-    return buffer;
+    return buffer.put(index, value);
   }
 
   public static CharBuffer put(final CharBuffer buffer, final int index, final char[] src) {
@@ -618,7 +583,7 @@ public final class JdkCompat {
 
   public static byte mmapReadByte(final RandomAccessFile file, final int fileOffset) {
     try {
-      return get(mappedUnpackFile(file), fileOffset);
+      return mappedUnpackFile(file).get(fileOffset);
     } catch(final IOException e) {
       throw new RuntimeException(e);
     }

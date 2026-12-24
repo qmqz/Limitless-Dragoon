@@ -9,6 +9,7 @@ import org.joml.Matrix4f;
 import java.nio.FloatBuffer;
 
 import static legend.core.GameEngine.CONFIG;
+import static legend.core.GameEngine.RENDERER;
 import static legend.core.MathHelper.PI;
 
 public class RenderBatch {
@@ -191,14 +192,7 @@ public class RenderBatch {
   private final Matrix4f temp = new Matrix4f();
 
   static boolean shouldSnap() {
-    if(!CoreMod.SHADER_ENABLE_CRT_CONFIG.isValid() || !CoreMod.SHADER_PIXELATE_CONFIG.isValid()) {
-      return false;
-    }
-    if(!Boolean.TRUE.equals(CONFIG.getConfig(CoreMod.SHADER_ENABLE_CRT_CONFIG.get()))) {
-      return false;
-    }
-    final PixelateMode pixelateMode = CONFIG.getConfig(CoreMod.SHADER_PIXELATE_CONFIG.get());
-    return pixelateMode != null && pixelateMode != PixelateMode.NONE;
+    return RENDERER != null && RENDERER.isSnapOrthoToPixels();
   }
 
   private static Matrix4f setSnappedTranslation(final Matrix4f dest, final float x, final float y, final float z) {

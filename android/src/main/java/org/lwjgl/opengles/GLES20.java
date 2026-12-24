@@ -107,6 +107,9 @@ public class GLES20 {
   public static final int GL_VIEWPORT = android.opengl.GLES20.GL_VIEWPORT;
   public static final int GL_LINEAR_MIPMAP_LINEAR = android.opengl.GLES20.GL_LINEAR_MIPMAP_LINEAR;
 
+  protected static final ThreadLocal<int[]> TMP_INT = ThreadLocal.withInitial(() -> new int[1]);
+  private static final ThreadLocal<FloatBuffer> TMP_FLOAT_BUF = ThreadLocal.withInitial(() -> org.lwjgl.BufferUtils.createFloatBuffer(1));
+
   protected static int byteOff(final Buffer buffer) {
     return buffer == null ? 0 : buffer.position() * elementSize(buffer);
   }
@@ -214,7 +217,9 @@ public class GLES20 {
   }
 
   public static void glDeleteBuffers(final int buffer) {
-    legend.game.android.GlNative.glDeleteBuffersA(1, new int[] {buffer}, 0);
+    final int[] tmp = TMP_INT.get();
+    tmp[0] = buffer;
+    legend.game.android.GlNative.glDeleteBuffersA(1, tmp, 0);
   }
 
   public static void glDeleteBuffers(final IntBuffer buffers) {
@@ -226,7 +231,9 @@ public class GLES20 {
   }
 
   public static void glDeleteFramebuffers(final int framebuffer) {
-    legend.game.android.GlNative.glDeleteFramebuffersA(1, new int[] {framebuffer}, 0);
+    final int[] tmp = TMP_INT.get();
+    tmp[0] = framebuffer;
+    legend.game.android.GlNative.glDeleteFramebuffersA(1, tmp, 0);
   }
 
   public static void glDeleteProgram(final int program) {
@@ -238,7 +245,9 @@ public class GLES20 {
   }
 
   public static void glDeleteTextures(final int texture) {
-    legend.game.android.GlNative.glDeleteTexturesA(1, new int[] {texture}, 0);
+    final int[] tmp = TMP_INT.get();
+    tmp[0] = texture;
+    legend.game.android.GlNative.glDeleteTexturesA(1, tmp, 0);
   }
 
   public static void glDeleteTextures(final IntBuffer textures) {
@@ -290,7 +299,7 @@ public class GLES20 {
   }
 
   public static int glGenBuffers() {
-    final int[] out = new int[1];
+    final int[] out = TMP_INT.get();
     legend.game.android.GlNative.glGenBuffersA(1, out, 0);
     return out[0];
   }
@@ -300,13 +309,13 @@ public class GLES20 {
   }
 
   public static int glGenFramebuffers() {
-    final int[] out = new int[1];
+    final int[] out = TMP_INT.get();
     legend.game.android.GlNative.glGenFramebuffersA(1, out, 0);
     return out[0];
   }
 
   public static int glGenTextures() {
-    final int[] out = new int[1];
+    final int[] out = TMP_INT.get();
     legend.game.android.GlNative.glGenTexturesA(1, out, 0);
     return out[0];
   }
@@ -320,7 +329,7 @@ public class GLES20 {
   }
 
   public static int glGetInteger(final int pname) {
-    final int[] out = new int[1];
+    final int[] out = TMP_INT.get();
     legend.game.android.GlNative.glGetIntegervA(pname, out, 0);
     return out[0];
   }
@@ -334,7 +343,7 @@ public class GLES20 {
   }
 
   public static int glGetProgrami(final int program, final int pname) {
-    final int[] out = new int[1];
+    final int[] out = TMP_INT.get();
     legend.game.android.GlNative.glGetProgramivA(program, pname, out, 0);
     return out[0];
   }
@@ -344,7 +353,7 @@ public class GLES20 {
   }
 
   public static int glGetShaderi(final int shader, final int pname) {
-    final int[] out = new int[1];
+    final int[] out = TMP_INT.get();
     legend.game.android.GlNative.glGetShaderivA(shader, pname, out, 0);
     return out[0];
   }
@@ -432,7 +441,7 @@ public class GLES20 {
   }
 
   public static float glGetFloat(final int pname) {
-    final FloatBuffer out = org.lwjgl.BufferUtils.createFloatBuffer(1);
+    final FloatBuffer out = TMP_FLOAT_BUF.get();
     legend.game.android.GlNative.glGetFloatv(pname, out, 0);
     return out.get(0);
   }

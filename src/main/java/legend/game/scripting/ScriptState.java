@@ -54,6 +54,8 @@ public class ScriptState<T extends ScriptedObject> {
   public static final int FLAG_DESTRUCTOR_NOT_SET = 0x800_0000;
 
   private final ScriptManager manager;
+  /** Cached so the per-frame render dispatch doesn't allocate a new method reference */
+  final Runnable renderRunnable = this::render;
   private final QueuePool<Param> paramPool;
   public final RunningScript<T> context = new RunningScript<>(this);
 

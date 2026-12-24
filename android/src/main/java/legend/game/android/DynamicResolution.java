@@ -32,15 +32,31 @@ public final class DynamicResolution {
   private static Resolution cap;
   private static int capHeight;
   private static long lastFrameNanos;
+  private static volatile boolean enabled;
+  private static volatile boolean initialized;
+  private static volatile boolean togglePending;
 
   private DynamicResolution() { }
 
   public static boolean enabled() {
-    return AndroidEnv.prefs().getBoolean(PREF, false);
+    if(!initialized) {
+      enabled = AndroidEnv.prefs().getBoolean(PREF, false);
+      initialized = true;
+    }
+    return enabled;
   }
 
   public static void setEnabled(final boolean enabled) {
+    final boolean prev = enabled();
+    DynamicResolution.enabled = enabled;
+    initialized = true;
     AndroidEnv.prefs().edit().putBoolean(PREF, enabled).apply();
+    if(prev != enabled) {
+      if(scaler != null) {
+        scaler.reset();
+      }
+      togglePending = true;
+    }
   }
 
   /**
@@ -103,6 +119,11 @@ public final class DynamicResolution {
     // Nothing has been allocated yet
     if(rungs == null) {
       return false;
+    }
+
+    if(togglePending) {
+      togglePending = false;
+      return true;
     }
 
     if(enabled()) {

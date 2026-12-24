@@ -90,6 +90,7 @@ import static org.lwjgl.opengl.GL30C.GL_FRAMEBUFFER_BINDING;
 import static org.lwjgl.opengl.GL30C.GL_FRAMEBUFFER_COMPLETE;
 import static org.lwjgl.opengl.GL30C.GL_VERTEX_ARRAY_BINDING;
 import static org.lwjgl.opengl.GL30C.glBindFramebuffer;
+import static org.lwjgl.opengl.GL30C.glBindVertexArray;
 import static org.lwjgl.opengl.GL30C.glCheckFramebufferStatus;
 import static org.lwjgl.opengl.GL30C.glDeleteFramebuffers;
 import static org.lwjgl.opengl.GL30C.glFramebufferTexture2D;
@@ -242,6 +243,11 @@ public class GlApi extends GlCommonBase {
     if(!Version.isMac()) {
       glLineWidth(width);
     }
+  }
+
+  @Override
+  protected void glBindVao(final int vao) {
+    glBindVertexArray(vao);
   }
 
   @Override

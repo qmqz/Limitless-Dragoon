@@ -100,11 +100,13 @@ public class Spu {
         this.keyOn = 0;
         this.keyOff = 0;
 
-        if(edgeKeyOn != 0) {
+        final boolean keyDebug = (edgeKeyOn | edgeKeyOff) != 0 && LOGGER.isDebugEnabled(SPU_KEY_MARKER);
+
+        if(keyDebug && edgeKeyOn != 0) {
           LOGGER.debug(SPU_KEY_MARKER, "Keying on %x", edgeKeyOn);
         }
 
-        if(edgeKeyOff != 0) {
+        if(keyDebug && edgeKeyOff != 0) {
           LOGGER.debug(SPU_KEY_MARKER, "Keying off %x", edgeKeyOff);
         }
 
@@ -115,12 +117,16 @@ public class Spu {
 
           //keyOn and KeyOff are edge triggered on 0 to 1
           if((edgeKeyOn & 0x1L << voiceIndex) != 0) {
-            LOGGER.debug(SPU_KEY_MARKER, "Keying on voice %d", voiceIndex);
+            if(keyDebug) {
+              LOGGER.debug(SPU_KEY_MARKER, "Keying on voice %d", voiceIndex);
+            }
             v.keyOn();
           }
 
           if((edgeKeyOff & 0x1L << voiceIndex) != 0) {
-            LOGGER.debug(SPU_KEY_MARKER, "Keying off voice %d", voiceIndex);
+            if(keyDebug) {
+              LOGGER.debug(SPU_KEY_MARKER, "Keying off voice %d", voiceIndex);
+            }
             v.keyOff();
           }
 
@@ -145,14 +151,20 @@ public class Spu {
           v.latest = sample;
 
           //Sum each voice sample
-          if(!this.muted) {
-            sumLeft += sample * v.processVolume(v.volumeLeft) >> 15;
-            sumRight += sample * v.processVolume(v.volumeRight) >> 15;
-          }
+          final boolean reverbVoice = (this.channelReverbMode & 0x1L << voiceIndex) != 0;
+          if(!this.muted || reverbVoice) {
+            final int voiceLeft = sample * v.processVolume(v.volumeLeft) >> 15;
+            final int voiceRight = sample * v.processVolume(v.volumeRight) >> 15;
 
-          if((this.channelReverbMode & 0x1L << voiceIndex) != 0) {
-            sumLeftReverb += sample * v.processVolume(v.volumeLeft) >> 15;
-            sumRightReverb += sample * v.processVolume(v.volumeRight) >> 15;
+            if(!this.muted) {
+              sumLeft += voiceLeft;
+              sumRight += voiceRight;
+            }
+
+            if(reverbVoice) {
+              sumLeftReverb += voiceLeft;
+              sumRightReverb += voiceRight;
+            }
           }
         }
 
@@ -177,6 +189,15 @@ public class Spu {
   }
 
   public void processReverb(final int lInput, final int rInput) {
+    if(!this.reverbEnabled) {
+      // With reverb disabled every loadReverb returns 0 and writeReverb is a no-op, so the output is always 0. Only the
+      // address advance has any lasting effect.
+      this.reverbCurrentAddress = this.reverbCurrentAddress + 1 & (this.reverbWorkArea.length - 1);
+      this.reverbL = 0;
+      this.reverbR = 0;
+      return;
+    }
+
     final int dAPF1 = this.reverb.dAPF1;
     final int dAPF2 = this.reverb.dAPF2;
     final float vIIR = this.reverb.vIIR;
@@ -408,7 +429,9 @@ public class Spu {
   }
 
   public void keyOff(final long voices) {
-    LOGGER.debug(SPU_KEY_MARKER, "Setting SPU key off to %08x", voices);
+    if(LOGGER.isDebugEnabled(SPU_KEY_MARKER)) {
+      LOGGER.debug(SPU_KEY_MARKER, "Setting SPU key off to %08x", voices);
+    }
 
     synchronized(Spu.class) {
       this.keyOff |= voices;
@@ -416,7 +439,9 @@ public class Spu {
   }
 
   public void keyOn(final long voices) {
-    LOGGER.debug(SPU_KEY_MARKER, "Setting SPU key on to %08x", voices);
+    if(LOGGER.isDebugEnabled(SPU_KEY_MARKER)) {
+      LOGGER.debug(SPU_KEY_MARKER, "Setting SPU key on to %08x", voices);
+    }
 
     synchronized(Spu.class) {
       this.keyOn |= voices;

@@ -30,6 +30,7 @@ public final class AndroidEnv {
   private AndroidEnv() { }
 
   private static Context context;
+  private static boolean debuggable;
 
   // ------------------------------------------------------------------
   // Surface lifecycle handshake between the UI thread (SurfaceHolder
@@ -104,6 +105,11 @@ public final class AndroidEnv {
 
   public static void init(final Context context) {
     AndroidEnv.context = context.getApplicationContext();
+    debuggable = (AndroidEnv.context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+  }
+
+  public static boolean isDebuggable() {
+    return debuggable;
   }
 
   public static void setImeView(final android.view.View view) {
@@ -481,6 +487,7 @@ public final class AndroidEnv {
   private static final String PREF_GL_INIT_OK = "gl_init_ok";
   /** Sticky: a single ANGLE init death stops auto mode from retrying Vulkan. */
   private static final String PREF_ANGLE_FAILED = "angle_failed";
+  private static volatile boolean glBackendPending;
 
   /** "auto" (default), "gles" or "vulkan". */
   public static String rendererBackend() {
@@ -500,7 +507,7 @@ public final class AndroidEnv {
   /** Whether the verbose debug-<ts>.log should be written (release builds). */
   public static boolean debugLogging() {
     return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-      .getBoolean(PREF_DEBUG_LOGGING, true);
+      .getBoolean(PREF_DEBUG_LOGGING, false);
   }
 
   public static void setDebugLogging(final boolean enabled) {
@@ -535,6 +542,7 @@ public final class AndroidEnv {
 
   /** Records which backend init began; cleared when the first frame lands. */
   public static void markGlBackend(final String backend) {
+    glBackendPending = true;
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
       .putString(PREF_LAST_GL_BACKEND, backend)
       .putBoolean(PREF_GL_INIT_OK, false)
@@ -542,6 +550,10 @@ public final class AndroidEnv {
   }
 
   public static void glBackendOk() {
+    if(!glBackendPending) {
+      return;
+    }
+    glBackendPending = false;
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
       .putBoolean(PREF_GL_INIT_OK, true)
       .apply();

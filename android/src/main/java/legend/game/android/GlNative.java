@@ -145,6 +145,8 @@ public final class GlNative {
   public static native void glViewport(int x, int y, int w, int h);
   public static native void glDrawBuffersA(int n, int[] d, int dOff);
   public static native void glDrawBuffers(int n, java.nio.Buffer d, int dOff);
+  public static native void glInvalidateFramebufferA(int t, int n, int[] a, int aOff);
+  public static native void glInvalidateFramebuffer(int t, int n, java.nio.Buffer a, int aOff);
   public static native void glBlitFramebuffer(int a, int b2, int c, int d, int e, int f, int g, int h, int m, int fl);
   public static native void glReadBuffer(int s);
   public static native int glGetUniformBlockIndex(int p, String n);

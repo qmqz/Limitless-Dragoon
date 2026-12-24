@@ -37,6 +37,7 @@ public class Gpu implements AutoCloseable {
 
   private static final int STANDARD_VRAM_WIDTH = 1024;
   private static final int STANDARD_VRAM_HEIGHT = 512;
+  private static final int MAX_DIRTY_RECTS = 8;
 
   private final Object vramLock = new Object();
   private final int[] vram24 = new int[STANDARD_VRAM_WIDTH * STANDARD_VRAM_HEIGHT];
@@ -45,13 +46,22 @@ public class Gpu implements AutoCloseable {
   public Texture vramTexture15;
   private Texture vramTexture24;
   private boolean vram15Dirty;
-  private final Rect4i vram15DirtyRect = new Rect4i();
+  private final Rect4i[] vram15DirtyRects = new Rect4i[MAX_DIRTY_RECTS];
+  private int vram15DirtyCount;
   private boolean vram24Dirty;
+  private boolean vram24OutOfSync;
   private final Rect4i vram24DirtyRect = new Rect4i();
   private boolean useR16ui;
   private ByteBuffer vram15UploadBuffer;
+  private ShortBuffer vram15UploadShortBuffer;
   private ByteBuffer vram24UploadBuffer;
   private int[] vram15FallbackUpload;
+
+  public Gpu() {
+    for(int i = 0; i < MAX_DIRTY_RECTS; i++) {
+      this.vram15DirtyRects[i] = new Rect4i();
+    }
+  }
 
   private Shader<SimpleShaderOptions> vramShader;
   private SimpleShaderOptions vramShaderOptions;
@@ -134,8 +144,11 @@ public class Gpu implements AutoCloseable {
       this.vramCopyQueue.clear();
       this.legacyCommandQueue.clear();
       this.vram15Dirty = false;
+      this.vram15DirtyCount = 0;
       this.vram24Dirty = false;
+      this.vram24OutOfSync = false;
       this.vram15UploadBuffer = null;
+      this.vram15UploadShortBuffer = null;
       this.vram24UploadBuffer = null;
       this.vram15FallbackUpload = null;
     }
@@ -152,49 +165,54 @@ public class Gpu implements AutoCloseable {
         return;
       }
 
-      final int dx = this.vram15DirtyRect.x;
-      final int dy = this.vram15DirtyRect.y;
-      final int dw = this.vram15DirtyRect.w;
-      final int dh = this.vram15DirtyRect.h;
+      for(int r = 0; r < this.vram15DirtyCount; r++) {
+        final Rect4i dirtyRect = this.vram15DirtyRects[r];
+        final int dx = dirtyRect.x;
+        final int dy = dirtyRect.y;
+        final int dw = dirtyRect.w;
+        final int dh = dirtyRect.h;
 
-      if(dw <= 0 || dh <= 0) {
-        this.vram15Dirty = false;
-        return;
-      }
-
-      if(this.useR16ui) {
-        final int requiredBytes = dw * dh * Short.BYTES;
-        if(this.vram15UploadBuffer == null || this.vram15UploadBuffer.capacity() < requiredBytes) {
-          final int allocBytes = Math.max(requiredBytes, Math.min(STANDARD_VRAM_WIDTH * STANDARD_VRAM_HEIGHT * Short.BYTES, Math.max(requiredBytes, 64 * 1024)));
-          this.vram15UploadBuffer = ByteBuffer.allocateDirect(allocBytes).order(ByteOrder.nativeOrder());
+        if(dw <= 0 || dh <= 0) {
+          continue;
         }
 
-        final ShortBuffer out = this.vram15UploadBuffer.asShortBuffer();
-        for(int row = 0; row < dh; row++) {
-          final int srcOffset = (dy + row) * STANDARD_VRAM_WIDTH + dx;
-          out.put(row * dw, this.vram15, srcOffset, dw);
-        }
-        this.vram15UploadBuffer.position(0).limit(requiredBytes);
-        try {
-          this.vramTexture15.data(dx, dy, dw, dh, TextureDataType.UINT, this.vram15UploadBuffer);
-        } finally {
-          this.vram15UploadBuffer.clear();
-        }
-      } else {
-        final int pixelCount = dw * dh;
-        if(this.vram15FallbackUpload == null || this.vram15FallbackUpload.length < pixelCount) {
-          this.vram15FallbackUpload = new int[pixelCount];
-        }
-        int outIdx = 0;
-        for(int row = 0; row < dh; row++) {
-          final int srcOffset = (dy + row) * STANDARD_VRAM_WIDTH + dx;
-          for(int col = 0; col < dw; col++) {
-            this.vram15FallbackUpload[outIdx++] = this.vram15[srcOffset + col] & 0xFFFF;
+        if(this.useR16ui) {
+          final int requiredBytes = dw * dh * Short.BYTES;
+          if(this.vram15UploadBuffer == null || this.vram15UploadBuffer.capacity() < requiredBytes) {
+            final int allocBytes = Math.max(requiredBytes, Math.min(STANDARD_VRAM_WIDTH * STANDARD_VRAM_HEIGHT * Short.BYTES, Math.max(requiredBytes, 64 * 1024)));
+            this.vram15UploadBuffer = ByteBuffer.allocateDirect(allocBytes).order(ByteOrder.nativeOrder());
+            this.vram15UploadShortBuffer = this.vram15UploadBuffer.asShortBuffer();
           }
+
+          final ShortBuffer out = this.vram15UploadShortBuffer;
+          out.clear();
+          for(int row = 0; row < dh; row++) {
+            final int srcOffset = (dy + row) * STANDARD_VRAM_WIDTH + dx;
+            out.put(this.vram15, srcOffset, dw);
+          }
+          this.vram15UploadBuffer.position(0).limit(requiredBytes);
+          try {
+            this.vramTexture15.data(dx, dy, dw, dh, TextureDataType.UINT, this.vram15UploadBuffer);
+          } finally {
+            this.vram15UploadBuffer.clear();
+          }
+        } else {
+          final int pixelCount = dw * dh;
+          if(this.vram15FallbackUpload == null || this.vram15FallbackUpload.length < pixelCount) {
+            this.vram15FallbackUpload = new int[pixelCount];
+          }
+          int outIdx = 0;
+          for(int row = 0; row < dh; row++) {
+            final int srcOffset = (dy + row) * STANDARD_VRAM_WIDTH + dx;
+            for(int col = 0; col < dw; col++) {
+              this.vram15FallbackUpload[outIdx++] = this.vram15[srcOffset + col] & 0xFFFF;
+            }
+          }
+          this.vramTexture15.data(dx, dy, dw, dh, TextureDataType.UINT, this.vram15FallbackUpload);
         }
-        this.vramTexture15.data(dx, dy, dw, dh, TextureDataType.UINT, this.vram15FallbackUpload);
       }
 
+      this.vram15DirtyCount = 0;
       this.vram15Dirty = false;
     }
   }
@@ -251,6 +269,7 @@ public class Gpu implements AutoCloseable {
     }
 
     synchronized(this.vramLock) {
+      final boolean updateVram24 = RenderEngine.vramViewer;
       int minX = STANDARD_VRAM_WIDTH;
       int minY = STANDARD_VRAM_HEIGHT;
       int maxX = -1;
@@ -266,9 +285,11 @@ public class Gpu implements AutoCloseable {
 
           if(x >= 0 && x < STANDARD_VRAM_WIDTH && y >= 0 && y < STANDARD_VRAM_HEIGHT) {
             final int packed = data.readUShort(i);
-            final int unpacked = MathHelper.colour15To24(packed);
-
-            this.setVramPixel(x, y, unpacked, packed);
+            final int index = y * STANDARD_VRAM_WIDTH + x;
+            this.vram15[index] = (short)packed;
+            if(updateVram24) {
+              this.vram24[index] = MathHelper.colour15To24(packed);
+            }
             if(x < minX) minX = x;
             if(x > maxX) maxX = x;
             if(y < minY) minY = y;
@@ -280,6 +301,9 @@ public class Gpu implements AutoCloseable {
       }
 
       if(maxX >= minX && maxY >= minY) {
+        if(!updateVram24) {
+          this.vram24OutOfSync = true;
+        }
         this.markDirty(minX, minY, maxX - minX + 1, maxY - minY + 1);
       }
     }
@@ -296,6 +320,7 @@ public class Gpu implements AutoCloseable {
     }
 
     synchronized(this.vramLock) {
+      final boolean updateVram24 = RenderEngine.vramViewer;
       int minX = STANDARD_VRAM_WIDTH;
       int minY = STANDARD_VRAM_HEIGHT;
       int maxX = -1;
@@ -308,7 +333,12 @@ public class Gpu implements AutoCloseable {
             break;
           }
           if(x >= 0 && x < STANDARD_VRAM_WIDTH && y >= 0 && y < STANDARD_VRAM_HEIGHT) {
-            this.setVramPixel(x, y, colour15To24(data[i]), data[i]);
+            final int packed = data[i];
+            final int index = y * STANDARD_VRAM_WIDTH + x;
+            this.vram15[index] = (short)packed;
+            if(updateVram24) {
+              this.vram24[index] = colour15To24(packed);
+            }
             if(x < minX) minX = x;
             if(x > maxX) maxX = x;
             if(y < minY) minY = y;
@@ -319,6 +349,9 @@ public class Gpu implements AutoCloseable {
       }
 
       if(maxX >= minX && maxY >= minY) {
+        if(!updateVram24) {
+          this.vram24OutOfSync = true;
+        }
         this.markDirty(minX, minY, maxX - minX + 1, maxY - minY + 1);
       }
     }
@@ -389,47 +422,40 @@ public class Gpu implements AutoCloseable {
         sourceX, sourceY, destX, destY, width, height, STANDARD_VRAM_WIDTH, STANDARD_VRAM_HEIGHT);
     }
 
-    final int startY = destY > sourceY ? height - 1 : 0;
-    final int endY = destY > sourceY ? -1 : height;
-    final int stepY = destY > sourceY ? -1 : 1;
+    final int clipLeft = Math.max(0, Math.max(-sourceX, -destX));
+    final int clipTop = Math.max(0, Math.max(-sourceY, -destY));
+    final int clipRight = Math.min(width, Math.min(STANDARD_VRAM_WIDTH - sourceX, STANDARD_VRAM_WIDTH - destX));
+    final int clipBottom = Math.min(height, Math.min(STANDARD_VRAM_HEIGHT - sourceY, STANDARD_VRAM_HEIGHT - destY));
+    final int copyW = clipRight - clipLeft;
+    final int copyH = clipBottom - clipTop;
+    if(copyW <= 0 || copyH <= 0) {
+      return;
+    }
 
-    final int startX = destX > sourceX ? width - 1 : 0;
-    final int endX = destX > sourceX ? -1 : width;
-    final int stepX = destX > sourceX ? -1 : 1;
+    final int sx0 = sourceX + clipLeft;
+    final int sy0 = sourceY + clipTop;
+    final int dx0 = destX + clipLeft;
+    final int dy0 = destY + clipTop;
+
+    final int startY = dy0 > sy0 ? copyH - 1 : 0;
+    final int endY = dy0 > sy0 ? -1 : copyH;
+    final int stepY = dy0 > sy0 ? -1 : 1;
 
     synchronized(this.vramLock) {
-      int minDx = STANDARD_VRAM_WIDTH;
-      int minDy = STANDARD_VRAM_HEIGHT;
-      int maxDx = -1;
-      int maxDy = -1;
-
+      final boolean updateVram24 = RenderEngine.vramViewer;
       for(int y = startY; y != endY; y += stepY) {
-        final int sy = sourceY + y;
-        final int dy = destY + y;
-        if(sy < 0 || sy >= STANDARD_VRAM_HEIGHT || dy < 0 || dy >= STANDARD_VRAM_HEIGHT) {
-          continue;
-        }
-
-        for(int x = startX; x != endX; x += stepX) {
-          final int sx = sourceX + x;
-          final int dx = destX + x;
-          if(sx < 0 || sx >= STANDARD_VRAM_WIDTH || dx < 0 || dx >= STANDARD_VRAM_WIDTH) {
-            continue;
-          }
-
-          final int colour15 = this.getPixel15(sx, sy);
-          final int colour24 = this.getPixel(sx, sy);
-          this.setVramPixel(dx, dy, colour24, colour15);
-          if(dx < minDx) minDx = dx;
-          if(dx > maxDx) maxDx = dx;
-          if(dy < minDy) minDy = dy;
-          if(dy > maxDy) maxDy = dy;
+        final int srcOffset = (sy0 + y) * STANDARD_VRAM_WIDTH + sx0;
+        final int dstOffset = (dy0 + y) * STANDARD_VRAM_WIDTH + dx0;
+        System.arraycopy(this.vram15, srcOffset, this.vram15, dstOffset, copyW);
+        if(updateVram24) {
+          System.arraycopy(this.vram24, srcOffset, this.vram24, dstOffset, copyW);
         }
       }
 
-      if(maxDx >= minDx && maxDy >= minDy) {
-        this.markDirty(minDx, minDy, maxDx - minDx + 1, maxDy - minDy + 1);
+      if(!updateVram24) {
+        this.vram24OutOfSync = true;
       }
+      this.markDirty(dx0, dy0, copyW, copyH);
     }
   }
 
@@ -484,6 +510,15 @@ public class Gpu implements AutoCloseable {
     this.vramShaderOptions.apply();
     this.vramTexture24.use();
     synchronized(this.vramLock) {
+      if(this.vram24OutOfSync) {
+        for(int i = 0; i < this.vram15.length; i++) {
+          this.vram24[i] = colour15To24(this.vram15[i] & 0xFFFF);
+        }
+        this.vram24OutOfSync = false;
+        this.vram24DirtyRect.set(0, 0, STANDARD_VRAM_WIDTH, STANDARD_VRAM_HEIGHT);
+        this.vram24Dirty = true;
+      }
+
       if(this.vram24Dirty) {
         final int dx = this.vram24DirtyRect.x;
         final int dy = this.vram24DirtyRect.y;
@@ -496,9 +531,10 @@ public class Gpu implements AutoCloseable {
             this.vram24UploadBuffer = ByteBuffer.allocateDirect(requiredBytes).order(ByteOrder.nativeOrder());
           }
           final IntBuffer out = this.vram24UploadBuffer.asIntBuffer();
+          out.clear();
           for(int row = 0; row < dh; row++) {
             final int srcOffset = (dy + row) * STANDARD_VRAM_WIDTH + dx;
-            out.put(row * dw, this.vram24, srcOffset, dw);
+            out.put(this.vram24, srcOffset, dw);
           }
           this.vram24UploadBuffer.position(0).limit(requiredBytes);
           try {
@@ -514,17 +550,15 @@ public class Gpu implements AutoCloseable {
   }
 
   public int getPixel(final int x, final int y) {
-    return this.vram24[y * STANDARD_VRAM_WIDTH + x];
+    final int index = y * STANDARD_VRAM_WIDTH + x;
+    if(this.vram24OutOfSync) {
+      return colour15To24(this.vram15[index] & 0xFFFF);
+    }
+    return this.vram24[index];
   }
 
   public int getPixel15(final int x, final int y) {
     return this.vram15[y * STANDARD_VRAM_WIDTH + x] & 0xFFFF;
-  }
-
-  private void setVramPixel(final int x, final int y, final int pixel24, final int pixel15) {
-    final int index = y * STANDARD_VRAM_WIDTH + x;
-    this.vram24[index] = pixel24;
-    this.vram15[index] = (short)pixel15;
   }
 
   private void markDirty(final int x, final int y, final int w, final int h) {
@@ -536,18 +570,57 @@ public class Gpu implements AutoCloseable {
       return;
     }
 
-    if(!this.vram15Dirty) {
-      this.vram15DirtyRect.set(x0, y0, x1 - x0, y1 - y0);
-      this.vram15Dirty = true;
-    } else {
-      expandRect(this.vram15DirtyRect, x0, y0, x1, y1);
+    // Merge into overlapping/adjacent dirty rect if any, cascading merges
+    int mergedIdx = -1;
+    for(int i = 0; i < this.vram15DirtyCount; i++) {
+      final Rect4i r = this.vram15DirtyRects[i];
+      if(x0 <= r.x + r.w && x1 >= r.x && y0 <= r.y + r.h && y1 >= r.y) {
+        if(mergedIdx < 0) {
+          expandRect(r, x0, y0, x1, y1);
+          mergedIdx = i;
+        } else {
+          final Rect4i target = this.vram15DirtyRects[mergedIdx];
+          expandRect(target, r.x, r.y, r.x + r.w, r.y + r.h);
+          this.vram15DirtyCount--;
+          if(i < this.vram15DirtyCount) {
+            this.vram15DirtyRects[i].set(this.vram15DirtyRects[this.vram15DirtyCount]);
+            i--;
+          }
+        }
+      }
     }
 
-    if(!this.vram24Dirty) {
-      this.vram24DirtyRect.set(x0, y0, x1 - x0, y1 - y0);
-      this.vram24Dirty = true;
-    } else {
-      expandRect(this.vram24DirtyRect, x0, y0, x1, y1);
+    if(mergedIdx < 0) {
+      if(this.vram15DirtyCount < MAX_DIRTY_RECTS) {
+        this.vram15DirtyRects[this.vram15DirtyCount++].set(x0, y0, x1 - x0, y1 - y0);
+      } else {
+        // Merge into the existing rect that adds the least bounding-box area
+        int bestIdx = 0;
+        int bestDelta = Integer.MAX_VALUE;
+        for(int i = 0; i < this.vram15DirtyCount; i++) {
+          final Rect4i r = this.vram15DirtyRects[i];
+          final int minX = Math.min(r.x, x0);
+          final int minY = Math.min(r.y, y0);
+          final int maxX = Math.max(r.x + r.w, x1);
+          final int maxY = Math.max(r.y + r.h, y1);
+          final int delta = (maxX - minX) * (maxY - minY) - r.w * r.h;
+          if(delta < bestDelta) {
+            bestDelta = delta;
+            bestIdx = i;
+          }
+        }
+        expandRect(this.vram15DirtyRects[bestIdx], x0, y0, x1, y1);
+      }
+    }
+    this.vram15Dirty = true;
+
+    if(RenderEngine.vramViewer) {
+      if(!this.vram24Dirty) {
+        this.vram24DirtyRect.set(x0, y0, x1 - x0, y1 - y0);
+        this.vram24Dirty = true;
+      } else {
+        expandRect(this.vram24DirtyRect, x0, y0, x1, y1);
+      }
     }
   }
 

@@ -3,6 +3,7 @@ package legend.core.renderer.opengles;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import legend.core.renderer.BufferUsage;
+import legend.core.renderer.GlCommonBase;
 import legend.core.renderer.Mesh;
 import legend.core.renderer.Translucency;
 import legend.core.renderer.VertexOrder;
@@ -79,7 +80,7 @@ public class GlesMesh implements Mesh {
     final int usage = this.getUsage(bufferUsage);
 
     this.vao = glGenVertexArrays();
-    glBindVertexArray(this.vao);
+    bindVao(this.vao);
 
     if(RENDERER.api().debugEnabled()) {
       glObjectLabel(GlesApi.GL_VERTEX_ARRAY, this.vao, name);
@@ -101,7 +102,7 @@ public class GlesMesh implements Mesh {
       glObjectLabel(GL_BUFFER, this.ebo, name);
     }
 
-    glBindVertexArray(0);
+    bindVao(0);
 
     if(usedVaos.containsKey(this.vao)) {
       throw new RuntimeException("Allocated already-used VAO " + this.vao);
@@ -133,7 +134,7 @@ public class GlesMesh implements Mesh {
     this.useIndices = false;
 
     this.vao = glGenVertexArrays();
-    glBindVertexArray(this.vao);
+    bindVao(this.vao);
 
     if(RENDERER.api().debugEnabled()) {
       glObjectLabel(GlesApi.GL_VERTEX_ARRAY, this.vao, name);
@@ -149,7 +150,7 @@ public class GlesMesh implements Mesh {
 
     this.ebo = -1;
 
-    glBindVertexArray(0);
+    bindVao(0);
 
     if(usedVaos.containsKey(this.vao)) {
       throw new RuntimeException("Allocated already-used VAO " + this.vao);
@@ -186,6 +187,14 @@ public class GlesMesh implements Mesh {
     usedVbos.clear();
   }
 
+  private static void bindVao(final int vao) {
+    if(RENDERER.api() instanceof final GlCommonBase base) {
+      base.bindVao(vao);
+    } else {
+      glBindVertexArray(vao);
+    }
+  }
+
   @Override
   public void delete() {
     if(this.deleted) {
@@ -198,6 +207,9 @@ public class GlesMesh implements Mesh {
     }
 
     glDeleteBuffers(this.vbo);
+    if(RENDERER.api() instanceof final GlCommonBase base) {
+      base.onVaoDeleted(this.vao);
+    }
     glDeleteVertexArrays(this.vao);
 
     usedVaos.remove(this.vao);
@@ -207,10 +219,10 @@ public class GlesMesh implements Mesh {
   @Override
   public void attribute(final int index, final long offset, final int size, final int stride) {
     this.stride = stride;
-    glBindVertexArray(this.vao);
+    bindVao(this.vao);
     glVertexAttribPointer(index, size, GL_FLOAT, false, stride * Float.BYTES, offset * Float.BYTES);
     glEnableVertexAttribArray(index);
-    glBindVertexArray(0);
+    bindVao(0);
   }
 
   @Override
@@ -219,7 +231,7 @@ public class GlesMesh implements Mesh {
       return;
     }
 
-    glBindVertexArray(this.vao);
+    bindVao(this.vao);
 
     if(this.useIndices) {
       glDrawElements(this.mode, this.count, GL_UNSIGNED_INT, 0L);
@@ -239,7 +251,7 @@ public class GlesMesh implements Mesh {
       return;
     }
 
-    glBindVertexArray(this.vao);
+    bindVao(this.vao);
 
     if(this.useIndices) {
       glDrawElements(this.mode, count, GL_UNSIGNED_INT, (long)start * Integer.BYTES);

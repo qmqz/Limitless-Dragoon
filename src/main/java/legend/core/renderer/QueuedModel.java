@@ -8,7 +8,6 @@ import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.nio.FloatBuffer;
-import java.util.Arrays;
 
 import static legend.core.GameEngine.GPU;
 
@@ -37,6 +36,7 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
   int vertexCount;
 
   final Texture[] textures = new Texture[32];
+  int textureUnitMask;
   boolean texturesUsed;
 
   DepthComparator opaqueDepthComparator;
@@ -142,7 +142,13 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
 
   public T texture(final Texture texture, final int textureUnit) {
     this.textures[textureUnit] = texture;
-    this.texturesUsed = true;
+    if(texture != null) {
+      this.textureUnitMask |= 1 << textureUnit;
+      this.texturesUsed = true;
+    } else {
+      this.textureUnitMask &= ~(1 << textureUnit);
+      this.texturesUsed = this.textureUnitMask != 0;
+    }
     //noinspection unchecked
     return (T)this;
   }
@@ -198,7 +204,13 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
     this.modelScissor.set(0, 0, 0, 0);
     this.startVertex = 0;
     this.vertexCount = 0;
-    Arrays.fill(this.textures, null);
+    int mask = this.textureUnitMask;
+    while(mask != 0) {
+      final int unit = Integer.numberOfTrailingZeros(mask);
+      this.textures[unit] = null;
+      mask &= mask - 1;
+    }
+    this.textureUnitMask = 0;
     this.texturesUsed = false;
     this.worldScissor.set(this.batch.engine.scissorStack.top());
     this.opaqueDepthComparator = DepthComparator.LESS;
@@ -241,10 +253,14 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
 
   void useTexture() {
     if(this.texturesUsed) {
-      for(int i = 0; i < this.textures.length; i++) {
-        if(this.textures[i] != null) {
-          this.textures[i].use(i);
+      int mask = this.textureUnitMask;
+      while(mask != 0) {
+        final int unit = Integer.numberOfTrailingZeros(mask);
+        final Texture tex = this.textures[unit];
+        if(tex != null) {
+          tex.use(unit);
         }
+        mask &= mask - 1;
       }
     } else {
       GPU.useVramTexture();

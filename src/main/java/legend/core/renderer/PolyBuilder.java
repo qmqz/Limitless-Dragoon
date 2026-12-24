@@ -6,6 +6,7 @@ import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -218,6 +219,35 @@ public class PolyBuilder {
     mesh.attribute(meshIndex, meshOffset, FLAGS_SIZE, VERTEX_SIZE);
 
     return new MeshObj(this.name, new Mesh[] { mesh }, (this.flags & TEXTURED_FLAG) != 0 && !this.disableBackfaceCulling);
+  }
+
+  /**
+   * Reuses {@code existing} in place via {@link Mesh#update()} when its backing buffer and
+   * render state are compatible, avoiding per-frame VAO/VBO allocation and deletion.
+   * Callers should pass {@code .vertices(0, builder.count())} when queueing the returned object.
+   */
+  public MeshObj buildOrUpdate(@Nullable final MeshObj existing) {
+    final int neededFloats = this.vertices.size() * VERTEX_SIZE;
+    final boolean textured = (this.flags & TEXTURED_FLAG) != 0;
+    if(existing != null
+      && !existing.deleted
+      && existing.meshes.length == 1
+      && existing.meshes[0].textured() == textured
+      && existing.meshes[0].translucencyMode() == this.translucency
+      && existing.meshes[0].vertices().length >= neededFloats) {
+      final float[] verts = existing.meshes[0].vertices();
+      for(int i = 0; i < this.vertices.size(); i++) {
+        this.setVertex(verts, i);
+      }
+      existing.meshes[0].update();
+      return existing;
+    }
+
+    if(existing != null) {
+      existing.delete();
+    }
+
+    return this.build();
   }
 
   private static class Vertex {

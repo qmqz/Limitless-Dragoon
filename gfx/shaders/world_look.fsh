@@ -36,14 +36,13 @@ float hash(vec2 p) {
 
 // The small blur hides the blocks of the smaller copies
 vec3 bright(sampler2D tex, float scale) {
-  vec3 c = vec3(0.0);
-
-  for(int y = -1; y <= 1; y++) {
-    for(int x = -1; x <= 1; x++) {
-      float weight = (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0) / 16.0;
-      c += weight * texture(tex, vertUv + vec2(float(x), float(y)) * pixel * scale).rgb;
-    }
-  }
+  vec2 d = pixel * scale * 0.5;
+  vec3 c = (
+    texture(tex, vertUv + vec2(-d.x, -d.y)).rgb +
+    texture(tex, vertUv + vec2( d.x, -d.y)).rgb +
+    texture(tex, vertUv + vec2(-d.x,  d.y)).rgb +
+    texture(tex, vertUv + vec2( d.x,  d.y)).rgb
+  ) * 0.25;
 
   return max(c - 0.35, 0.0) * 1.6;
 }

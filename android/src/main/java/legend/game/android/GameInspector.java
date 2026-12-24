@@ -1,8 +1,10 @@
 package legend.game.android;
 
+import android.content.Context;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.view.View;
+import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeProvider;
 
@@ -67,10 +69,22 @@ public final class GameInspector {
   /** Elements queued by the last completed frame; immutable once published. */
   private static volatile List<El> current = List.of();
   private static volatile long frame;
+  private static volatile boolean accessibilityActive;
+  private static AccessibilityManager.AccessibilityStateChangeListener a11yListener;
+
+  private static boolean active() {
+    return serverStarted || accessibilityActive;
+  }
 
   /** Called at the top of RenderEngine.renderFrame (game thread). Publishes
    *  the previous frame's elements and starts a fresh list. */
   public static void beginFrame() {
+    if(!active()) {
+      if(!pending.isEmpty()) {
+        pending.clear();
+      }
+      return;
+    }
     current = pending;
     pending = new ArrayList<>();
     frame++;
@@ -78,6 +92,9 @@ public final class GameInspector {
 
   /** Called from Text.renderText (game thread). */
   public static void text(final String text, final float x, final float y) {
+    if(!active()) {
+      return;
+    }
     if(text != null && !text.isBlank()) {
       pending.add(new El(text, x, y));
     }
@@ -90,6 +107,9 @@ public final class GameInspector {
    *  at its origin; includes chars not yet typed out, which is fine for a
    *  "what is being said" read. */
   public static void textbox(final TextboxText84 box) {
+    if(!active()) {
+      return;
+    }
     if(box == null || box.str_24 == null) {
       return;
     }
@@ -124,11 +144,20 @@ public final class GameInspector {
   /** Installs the virtual-node provider on the game surface. {@code injector}
    *  receives view-local px and must feed a tap into the input queue. */
   public static void attach(final View surface, final TapInjector injector) {
+    final AccessibilityManager am = (AccessibilityManager)surface.getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
+    if(am != null) {
+      accessibilityActive = am.isEnabled();
+      if(a11yListener == null) {
+        a11yListener = enabled -> accessibilityActive = enabled;
+        am.addAccessibilityStateChangeListener(a11yListener);
+      }
+    }
     surface.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
     surface.setContentDescription("Game screen");
     surface.setAccessibilityDelegate(new View.AccessibilityDelegate() {
       @Override
       public AccessibilityNodeProvider getAccessibilityNodeProvider(final View host) {
+        accessibilityActive = true;
         return provider(surface, injector);
       }
     });
@@ -209,7 +238,7 @@ public final class GameInspector {
   // ------------------------------------------------------------------
 
   public static final int PORT = 15234;
-  private static boolean serverStarted;
+  private static volatile boolean serverStarted;
 
   /** Starts the loopback HTTP endpoint on a daemon thread. Safe to call once. */
   public static synchronized void startServer() {

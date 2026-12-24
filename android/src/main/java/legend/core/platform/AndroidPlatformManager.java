@@ -41,6 +41,7 @@ import legend.core.renderer.WidescreenMode;
 import legend.game.android.AndroidEnv;
 import legend.game.android.MenuNav;
 import legend.game.android.TouchControlsView;
+import legend.game.modding.events.config.ConfigLoadedEvent;
 import legend.game.modding.events.config.ConfigUpdatedEvent;
 import legend.game.modding.events.input.InputPressedEvent;
 import legend.game.modding.events.input.InputReleasedEvent;
@@ -117,6 +118,7 @@ public class AndroidPlatformManager extends PlatformManager {
   private TouchMoveControl lastMoveControlConfig;
   private TouchShoulderLayout lastShoulderLayout;
   private float[] lastTouchLayout;
+  private float[] touchLayoutScratch;
   /** A movie is playing, so the widescreen mode is the movie's and not the player's. */
   private boolean movie;
   private boolean moviePortrait;
@@ -153,6 +155,32 @@ public class AndroidPlatformManager extends PlatformManager {
     if(!this.eventsRegistered) {
       this.eventsRegistered = true;
       EVENTS.register(this);
+    }
+  }
+
+  @EventListener
+  public void onConfigLoaded(final ConfigLoadedEvent event) {
+    if(event.storageLocation == ConfigStorageLocation.GLOBAL && event.configCollection == CONFIG) {
+      this.syncDynamicResolutionConfig();
+    }
+  }
+
+  private void syncDynamicResolutionConfig() {
+    for(final RegistryId configId : REGISTRIES.config) {
+      final ConfigEntry<?> entry = REGISTRIES.config.getEntry(configId).get();
+      if(entry instanceof legend.game.android.DynamicResolutionConfigEntry dynEntry) {
+        if(CONFIG.hasConfig(dynEntry)) {
+          legend.game.android.DynamicResolution.setEnabled(CONFIG.getConfig(dynEntry));
+        } else if(legend.game.android.DynamicResolution.enabled()) {
+          this.suppressAutoSave = true;
+          try {
+            CONFIG.setConfig(dynEntry, true);
+          } finally {
+            this.suppressAutoSave = false;
+          }
+        }
+        break;
+      }
     }
   }
 
@@ -643,8 +671,10 @@ public class AndroidPlatformManager extends PlatformManager {
     // settings — stashed under separate keys when the orientation flips.
     this.syncOrientationScopedConfigs();
 
-    // Programmatic menu navigation — command file + location reporting
-    MenuNav.tick();
+    // Programmatic menu navigation — command file + location reporting (debug builds only)
+    if(AndroidEnv.isDebuggable()) {
+      MenuNav.tick();
+    }
 
     // Widescreen is forced 4:3 + locked only in portrait — the portrait band
     // layout needs it. Landscape leaves both widescreen modes selectable.
@@ -708,15 +738,19 @@ public class AndroidPlatformManager extends PlatformManager {
     }
 
     // Push the layout of the touch controls when it changes
-    final float[] touchLayout = new float[TOUCH_LAYOUT_CONFIGS.size()];
-    for(int i = 0; i < touchLayout.length; i++) {
-      touchLayout[i] = CONFIG.getConfig(TOUCH_LAYOUT_CONFIGS.get(i).get());
+    final int layoutSize = TOUCH_LAYOUT_CONFIGS.size();
+    if(this.touchLayoutScratch == null || this.touchLayoutScratch.length != layoutSize) {
+      this.touchLayoutScratch = new float[layoutSize];
     }
-    if(!Arrays.equals(touchLayout, this.lastTouchLayout)) {
-      this.lastTouchLayout = touchLayout;
+    for(int i = 0; i < layoutSize; i++) {
+      this.touchLayoutScratch[i] = CONFIG.getConfig(TOUCH_LAYOUT_CONFIGS.get(i).get());
+    }
+    if(!Arrays.equals(this.touchLayoutScratch, this.lastTouchLayout)) {
+      final float[] copy = this.touchLayoutScratch.clone();
+      this.lastTouchLayout = copy;
       final TouchControlsView overlay = AndroidInput.overlay;
       if(overlay != null) {
-        overlay.post(() -> overlay.setTouchLayout(touchLayout));
+        overlay.post(() -> overlay.setTouchLayout(copy));
       }
     }
   }
@@ -1098,6 +1132,7 @@ public class AndroidPlatformManager extends PlatformManager {
       // Cold start: the config file holds whichever orientation was active when
       // it was last saved — restore this orientation's own values over it.
       this.loadOrientationConfigs(portrait);
+      this.syncDynamicResolutionConfig();
       return;
     }
 

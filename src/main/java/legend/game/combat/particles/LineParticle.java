@@ -1,17 +1,18 @@
 package legend.game.combat.particles;
 
 import legend.core.MathHelper;
+import legend.core.gte.MV;
 import legend.core.memory.Method;
 import legend.core.renderer.BufferUsage;
-import legend.core.renderer.Obj;
+import legend.core.renderer.MeshObj;
 import legend.core.renderer.PolyBuilder;
+import legend.core.renderer.QueuedModelStandard;
 import legend.core.renderer.Translucency;
 import legend.core.renderer.VertexOrder;
 import legend.game.combat.effects.EffectManagerData6c;
 import legend.game.combat.effects.EffectManagerParams;
 import legend.game.combat.types.BattleObject;
 import legend.game.scripting.ScriptState;
-import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
@@ -23,7 +24,15 @@ import static legend.game.Graphics.centreScreenY_1f8003de;
 import static legend.game.combat.SEffe.FUN_800cfc20;
 
 public class LineParticle extends ParticleEffectData98 {
-  private final Matrix4f identity = new Matrix4f();
+  private final MV transforms = new MV();
+  private final ParticleMetrics48 particleMetrics = new ParticleMetrics48();
+  private final Vector3f tempColour = new Vector3f();
+  private final Vector3f tempColourMod = new Vector3f();
+  private final Vector3f tempStepColour = new Vector3f();
+  @Nullable
+  private MeshObj lineObj;
+  @Nullable
+  private PolyBuilder frameBuilder;
 
   public LineParticle(final ParticleManager manager, @Nullable final BattleObject parentBobj, final ParticleEffectData98Inner24 effectInner, final int type, final int count) {
     super(manager, parentBobj, effectInner, type, count);
@@ -56,7 +65,10 @@ public class LineParticle extends ParticleEffectData98 {
     this.countFramesRendered_52++;
 
     if(this.countParticleInstance_50 != 0) {
-      final ParticleMetrics48 particleMetrics = new ParticleMetrics48();
+      final ParticleMetrics48 particleMetrics = this.particleMetrics;
+      this.frameBuilder = new PolyBuilder("Line particle", VertexOrder.TRIANGLES)
+        .bufferUsage(BufferUsage.STREAMING)
+        .translucency(Translucency.B_PLUS_F);
 
       //LAB_800fd8dc
       for(int i = 0; i < this.countParticleInstance_50; i++) {
@@ -72,10 +84,10 @@ public class LineParticle extends ParticleEffectData98 {
           inst.subParticlePositionsArray_44[0].set(inst.particlePosition_50);
           inst.beforeRender(manager);
 
-          final Vector3f colour = new Vector3f();
+          final Vector3f colour = this.tempColour.zero();
           inst.tickAttributes(manager, colour);
 
-          final Vector3f colourMod = new Vector3f();
+          final Vector3f colourMod = this.tempColourMod;
           if((this.effectInner_08.particleInnerStuff_1c & 0x1000_0000) == 0 || (inst.flags_90 & 0x8) == 0) {
             //LAB_800fd9f4
             colourMod.set(0, 0, 0);
@@ -98,7 +110,7 @@ public class LineParticle extends ParticleEffectData98 {
           }
 
           //LAB_800fdb14
-          final Vector3f stepColour = new Vector3f();
+          final Vector3f stepColour = this.tempStepColour;
           stepColour.set(colour).div(this.countParticleSub_54);
 
           float z = FUN_800cfc20(inst.managerRotation_68, inst.managerTranslation_2c, inst.subParticlePositionsArray_44[0], particleMetrics.p0) / 4;
@@ -124,6 +136,16 @@ public class LineParticle extends ParticleEffectData98 {
           }
         }
       }
+
+      final int vertexCount = this.frameBuilder.count();
+      if(vertexCount > 0) {
+        this.lineObj = this.frameBuilder.buildOrUpdate(this.lineObj);
+        this.transforms.transfer.set(0.0f, 0.0f, 0.0f);
+        RENDERER.queueOrthoModel(this.lineObj, this.transforms, QueuedModelStandard.class)
+          .vertices(0, vertexCount)
+          .screenspaceOffset(centreScreenX_1f8003dc, centreScreenY_1f8003de);
+      }
+      this.frameBuilder = null;
     }
 
     //LAB_800fdd44
@@ -134,24 +156,49 @@ public class LineParticle extends ParticleEffectData98 {
     //LAB_800fdda0
   }
 
+  @Override
+  public void destroy(final ScriptState<EffectManagerData6c<EffectManagerParams.ParticleType>> state) {
+    super.destroy(state);
+    if(this.lineObj != null) {
+      this.lineObj.delete();
+      this.lineObj = null;
+    }
+  }
+
   @Method(0x800fce10L)
   protected void renderLineParticles(final EffectManagerData6c<EffectManagerParams.ParticleType> manager, final ParticleMetrics48 particleMetrics) {
-    if(particleMetrics.flags_00 >= 0) {
-      final Obj obj = new PolyBuilder("Line particle", VertexOrder.TRIANGLE_STRIP)
-        .bufferUsage(BufferUsage.STREAMING)
-        .translucency(Translucency.B_PLUS_F)
-        .addVertex(0.0f, 0.0f, 0.0f)
+    if(particleMetrics.flags_00 >= 0 && this.frameBuilder != null) {
+      final float dx = particleMetrics.p0.x - particleMetrics.p1.x;
+      final float dy = particleMetrics.p0.y - particleMetrics.p1.y;
+      final float lenSq = dx * dx + dy * dy;
+      final float perpX;
+      final float perpY;
+      if(lenSq > 0.0f) {
+        final float invLen = 1.0f / (float)Math.sqrt(lenSq);
+        perpX = -dy * invLen;
+        perpY = dx * invLen;
+      } else {
+        perpX = 0.0f;
+        perpY = 1.0f;
+      }
+
+      final float z = (particleMetrics.z_04 + manager.params_10.z_22) * 4.0f;
+      final float x0 = particleMetrics.p0.x;
+      final float y0 = particleMetrics.p0.y;
+      final float x1 = particleMetrics.p1.x;
+      final float y1 = particleMetrics.p1.y;
+
+      this.frameBuilder
+        .addVertex(x0, y0, z)
         .rgb(particleMetrics.colour0_40)
-        .addVertex(1.0f, 0.0f, 0.0f)
-        .addVertex(0.0f, 1.0f, 0.0f)
+        .addVertex(x0 + perpX, y0 + perpY, z)
+        .addVertex(x1, y1, z)
         .rgb(particleMetrics.colour1_44)
-        .addVertex(1.0f, 1.0f, 0.0f)
-        .build();
-
-      RENDERER.queueLine(obj, this.identity, (particleMetrics.z_04 + manager.params_10.z_22) * 4.0f, particleMetrics.p0, particleMetrics.p1)
-        .screenspaceOffset(centreScreenX_1f8003dc, centreScreenY_1f8003de);
-
-      obj.delete(); // Mark for deletion after this frame
+        .addVertex(x0 + perpX, y0 + perpY, z)
+        .rgb(particleMetrics.colour0_40)
+        .addVertex(x1 + perpX, y1 + perpY, z)
+        .rgb(particleMetrics.colour1_44)
+        .addVertex(x1, y1, z);
     }
 
     //LAB_800fcf08

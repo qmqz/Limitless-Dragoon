@@ -53,26 +53,24 @@ layout(location = 0) out vec4 outColour;
 
 vec2 textureScroll(const vec2 texel) {
   int count = int(clutAnimations[TEXTURE_SCROLLS].x);
+  if(count == 0 || vertBpp > 1) {
+    return vec2(0.0);
+  }
 
-  if(vertBpp <= 1) {
-    vec2 pos = vec2(vertTpage.x + texel.x * widthMultiplier, vertTpage.y + texel.y);
+  vec2 pos = vec2(vertTpage.x + texel.x * widthMultiplier, vertTpage.y + texel.y);
 
-    for(int i = 1; i <= count; i++) {
-      vec4 scroll = clutAnimations[TEXTURE_SCROLLS + i];
-      vec2 size = vec2(floor(scroll.z / 1024.0), mod(scroll.z, 1024.0));
+  for(int i = 1; i <= count; i++) {
+    vec4 scroll = clutAnimations[TEXTURE_SCROLLS + i];
+    vec2 size = vec2(floor(scroll.z / 1024.0), mod(scroll.z, 1024.0));
 
-      if(all(greaterThanEqual(pos, scroll.xy)) && all(lessThan(pos, scroll.xy + size))) {
-        // The region wraps around
-        return vec2(0.0, scroll.y + mod(pos.y - scroll.y + scroll.w, size.y) - pos.y);
-      }
+    if(all(greaterThanEqual(pos, scroll.xy)) && all(lessThan(pos, scroll.xy + size))) {
+      // The region wraps around
+      return vec2(0.0, scroll.y + mod(pos.y - scroll.y + scroll.w, size.y) - pos.y);
     }
   }
 
   return vec2(0.0);
 }
-
-// Applies to everything that's offset, including code that mods add to this shader
-#define uvOffset (uvOffset + textureScroll(vertUv))
 
 void main() {
   // Older Intel iGPUs are buggy and don't implement scissoring properly, causing the Shirley fight to lock up when
@@ -101,10 +99,11 @@ void main() {
 
   // Textured
   if(textured) {
+    vec2 effectiveUvOffset = uvOffset + textureScroll(vertUv);
     vec4 texColour;
     if(vertBpp == 0 || vertBpp == 1) {
       // Calculate CLUT index
-      ivec2 uv = ivec2(vertTpage.x + (vertUv.x + uvOffset.x) * widthMultiplier, vertTpage.y + vertUv.y + uvOffset.y);
+      ivec2 uv = ivec2(vertTpage.x + (vertUv.x + effectiveUvOffset.x) * widthMultiplier, vertTpage.y + vertUv.y + effectiveUvOffset.y);
       ivec4 indexVec = ivec4(texelFetch(tex15, uv, 0));
       int p = (indexVec.r >> ((int(vertTpage.x + vertUv.x) & widthMask) << indexShift)) & indexMask;
 
@@ -115,14 +114,14 @@ void main() {
       texColour.g = float(pixel >>  5 & 0x1fu) / 31.0;
       texColour.r = float(pixel       & 0x1fu) / 31.0;
     } else if(vertBpp == 2) {
-      ivec2 uv = ivec2(vertTpage.x + (vertUv.x + uvOffset.x), vertTpage.y + vertUv.y + uvOffset.y);
+      ivec2 uv = ivec2(vertTpage.x + (vertUv.x + effectiveUvOffset.x), vertTpage.y + vertUv.y + effectiveUvOffset.y);
       uint pixel = texelFetch(tex15, uv, 0).r;
       texColour.a = float(pixel >> 15 & 0x1fu) / 31.0;
       texColour.b = float(pixel >> 10 & 0x1fu) / 31.0;
       texColour.g = float(pixel >>  5 & 0x1fu) / 31.0;
       texColour.r = float(pixel       & 0x1fu) / 31.0;
     } else {
-      texColour = texture(tex24, vertUv + uvOffset);
+      texColour = texture(tex24, vertUv + effectiveUvOffset);
     }
 
     // Discard if (0, 0, 0)

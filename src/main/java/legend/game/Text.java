@@ -1555,83 +1555,113 @@ public final class Text {
       lastCharInLineIndex = textboxText.chars_1c;
     }
 
+    final var gamepadType = PLATFORM.getGamepadType();
+    final int emptyCharAdvance = DEFAULT_FONT.charWidth(InputCodepoints.getCodepoint(gamepadType, LodString.fromLodChar(0))) + 1;
+    final int renderW = RENDERER.getRenderWidth();
+    final int renderH = RENDERER.getRenderHeight();
+    final int totalChars = textboxText.chars_1c * (textboxText.lines_1e + 1);
+
     int nudgeX = 0;
 
     //LAB_80028328
     //LAB_80028348
-    for(int i = 0; i < textboxText.chars_1c * (textboxText.lines_1e + 1); i++) {
+    for(int i = 0; i < totalChars; i++) {
       final TextboxChar08 chr = textboxText.chars_58[i];
 
       if(chr.x_00 == 0) {
         nudgeX = 0;
       }
 
-      String str = String.valueOf(InputCodepoints.getCodepoint(PLATFORM.getGamepadType(), LodString.fromLodChar(chr.char_06)));
-
-      if((str.charAt(0) & 0xff00) == InputCodepoints.TEXTBOX_INPUT_ACTION) {
-        str = InputCodepoints.getActionName(textboxText.inputActions.get(str.charAt(0) & 0xff));
+      if(chr.char_06 == 0) {
+        nudgeX += emptyCharAdvance;
+        continue;
       }
 
-      //LAB_8002835c
-      for(int charIndex = 0; charIndex < str.length(); charIndex++) {
-        final char c = InputCodepoints.getCodepoint(PLATFORM.getGamepadType(), str.charAt(charIndex));
+      final char mapped = InputCodepoints.getCodepoint(gamepadType, LodString.fromLodChar(chr.char_06));
 
-        if(chr.char_06 != 0) {
-          int scrollY = 0;
-          int scrollH = 0;
-          if((textboxText.flags_08 & TextboxText84.INITIALIZED) != 0) {
-            if(i >= firstCharInLineIndex && i < lastCharInLineIndex) {
-              final int scroll = org.joml.Math.round(textboxText.scrollAmount_2c);
-              scrollY = -scroll;
-              scrollH = scroll;
-            }
+      if((mapped & 0xff00) == InputCodepoints.TEXTBOX_INPUT_ACTION) {
+        final String str = InputCodepoints.getActionName(textboxText.inputActions.get(mapped & 0xff));
 
-            //LAB_800283c4
-            if(i >= textboxText.chars_1c * textboxText.lines_1e && i < textboxText.chars_1c * (textboxText.lines_1e + 1)) {
-              scrollY = 0;
-              scrollH = 12 - Math.round(textboxText.scrollAmount_2c);
-            }
-          }
-
-          //LAB_8002840c
-          if(scrollH < 13) {
-            final int x = (int)(textboxText._18 - centreScreenX_1f8003dc + nudgeX);
-            final int y;
-
-            // I adjusted the texture so that glyphs start 1 pixel lower to fix bleeding - subtract 1 here to compensate
-            if((textboxText.flags_08 & TextboxText84.HAS_NAME) != 0 && i < textboxText.chars_1c) {
-              y = (int)(textboxText._1a + chr.y_02 * 12 - centreScreenY_1f8003de - scrollY) - 1;
-            } else {
-              y = (int)(textboxText._1a + chr.y_02 * 12 - centreScreenY_1f8003de - scrollY - textboxText.scrollAmount_2c) - 1;
-            }
-
-            //LAB_80028544
-            //LAB_80028564
-            final int height = 12 - scrollH;
-
-            textboxText.transforms.identity();
-            textboxText.transforms.transfer.set(centreScreenX_1f8003dc + x + 1, centreScreenY_1f8003de + y - scrollH + 1, (textboxText.z_0c + 1) * 4.0f);
-            DEFAULT_FONT.queueChar(c, textboxText.transforms)
-              .monochrome(0.0f)
-              .scissor(centreScreenX_1f8003dc + x, centreScreenY_1f8003de + y + 2, DEFAULT_FONT.charWidth(c) + 1, height)
-              .worldScissor().set(0, 0, RENDERER.getRenderWidth(), RENDERER.getRenderHeight());
-
-            textboxText.transforms.transfer.x--;
-            textboxText.transforms.transfer.y--;
-            textboxText.transforms.transfer.z -= 4.0f;
-
-            DEFAULT_FONT.queueChar(c, textboxText.transforms)
-              .colour(chr.colour_04.r / 255.0f, chr.colour_04.g / 255.0f, chr.colour_04.b / 255.0f)
-              .scissor(centreScreenX_1f8003dc + x, centreScreenY_1f8003de + y + 1, DEFAULT_FONT.charWidth(c) + 1, height)
-              .worldScissor().set(0, 0, RENDERER.getRenderWidth(), RENDERER.getRenderHeight());
-          }
+        //LAB_8002835c
+        for(int charIndex = 0; charIndex < str.length(); charIndex++) {
+          final char c = InputCodepoints.getCodepoint(gamepadType, str.charAt(charIndex));
+          nudgeX = renderTextboxGlyph(textboxText, chr, i, firstCharInLineIndex, lastCharInLineIndex, c, nudgeX, renderW, renderH);
         }
-
-        nudgeX += DEFAULT_FONT.charWidth(c) + 1;
+      } else {
+        nudgeX = renderTextboxGlyph(textboxText, chr, i, firstCharInLineIndex, lastCharInLineIndex, mapped, nudgeX, renderW, renderH);
       }
     }
 
     //LAB_800287f8
+  }
+
+  private static int renderTextboxGlyph(
+    final TextboxText84 textboxText,
+    final TextboxChar08 chr,
+    final int i,
+    final int firstCharInLineIndex,
+    final int lastCharInLineIndex,
+    final char c,
+    final int nudgeX,
+    final int renderW,
+    final int renderH
+  ) {
+    int scrollY = 0;
+    int scrollH = 0;
+    if((textboxText.flags_08 & TextboxText84.INITIALIZED) != 0) {
+      if(i >= firstCharInLineIndex && i < lastCharInLineIndex) {
+        final int scroll = org.joml.Math.round(textboxText.scrollAmount_2c);
+        scrollY = -scroll;
+        scrollH = scroll;
+      }
+
+      //LAB_800283c4
+      if(i >= textboxText.chars_1c * textboxText.lines_1e && i < textboxText.chars_1c * (textboxText.lines_1e + 1)) {
+        scrollY = 0;
+        scrollH = 12 - Math.round(textboxText.scrollAmount_2c);
+      }
+    }
+
+    final int charWidth = DEFAULT_FONT.charWidth(c);
+
+    //LAB_8002840c
+    if(scrollH < 13) {
+      final int x = (int)(textboxText._18 - centreScreenX_1f8003dc + nudgeX);
+      final int y;
+
+      // I adjusted the texture so that glyphs start 1 pixel lower to fix bleeding - subtract 1 here to compensate
+      if((textboxText.flags_08 & TextboxText84.HAS_NAME) != 0 && i < textboxText.chars_1c) {
+        y = (int)(textboxText._1a + chr.y_02 * 12 - centreScreenY_1f8003de - scrollY) - 1;
+      } else {
+        y = (int)(textboxText._1a + chr.y_02 * 12 - centreScreenY_1f8003de - scrollY - textboxText.scrollAmount_2c) - 1;
+      }
+
+      //LAB_80028544
+      //LAB_80028564
+      final int height = 12 - scrollH;
+
+      textboxText.transforms.identity();
+      textboxText.transforms.transfer.set(centreScreenX_1f8003dc + x + 1, centreScreenY_1f8003de + y - scrollH + 1, (textboxText.z_0c + 1) * 4.0f);
+      final QueuedModelStandard shadowModel = DEFAULT_FONT.queueChar(c, textboxText.transforms)
+        .monochrome(0.0f);
+      if(scrollH > 0) {
+        shadowModel.scissor(0, centreScreenY_1f8003de + y + 2, displayWidth_1f8003e0, height);
+      }
+      shadowModel.worldScissor().set(0, 0, renderW, renderH);
+
+      textboxText.transforms.transfer.x--;
+      textboxText.transforms.transfer.y--;
+      textboxText.transforms.transfer.z -= 4.0f;
+
+      final QueuedModelStandard fgModel = DEFAULT_FONT.queueChar(c, textboxText.transforms)
+        .colour(chr.colour_04.r / 255.0f, chr.colour_04.g / 255.0f, chr.colour_04.b / 255.0f);
+      if(scrollH > 0) {
+        fgModel.scissor(0, centreScreenY_1f8003de + y + 1, displayWidth_1f8003e0, height);
+      }
+      fgModel.worldScissor().set(0, 0, renderW, renderH);
+    }
+
+    return nudgeX + charWidth + 1;
   }
 
   @Method(0x80028828L)
@@ -1739,6 +1769,15 @@ public final class Text {
   }
 
   private static final MV textTransforms = new MV();
+  private static float[] lineOriginXCache = new float[32];
+
+  private static float computeAlignedOriginX(final Font font, final String text, final int start, final float originX, final float size, final FontOptions options) {
+    return switch(options.getHorizontalAlign()) {
+      case LEFT -> originX;
+      case CENTRE -> originX - font.lineWidth(text, start) * size / 2.0f;
+      case RIGHT -> originX - font.lineWidth(text, start) * size;
+    };
+  }
 
   @Method(0x80029300L)
   public static void renderText(final String text, final float originX, final float originY, final FontOptions options) {
@@ -1763,74 +1802,87 @@ public final class Text {
   public static void renderText(final Font font, final String text, final float originX, final float originY, final FontOptions options, @Nullable final QueueCallback queueCallback) {
     font.init();
 
-    final float height = 12.0f * options.getSize();
-    final float trim = java.lang.Math.clamp(options.getTrim() * options.getSize(), -height, height);
+    final float size = options.getSize();
+    final float height = 12.0f * size;
+    final float trim = java.lang.Math.clamp(options.getTrim() * size, -height, height);
+    final var gamepadType = PLATFORM.getGamepadType();
+    final int passes = options.hasShadow() ? 4 : 1;
+    final int textLength = text.length();
 
-    textTransforms.scaling(options.getSize());
+    // Compute aligned X per line once across all shadow passes
+    final boolean alignLeft = options.getHorizontalAlign() == legend.game.inventory.screens.HorizontalAlign.LEFT;
+    if(!alignLeft) {
+      int lineCount = 0;
+      lineOriginXCache[lineCount++] = computeAlignedOriginX(font, text, 0, originX, size, options);
+      for(int charIndex = 0; charIndex < textLength; charIndex++) {
+        if(text.charAt(charIndex) == '\n') {
+          if(lineCount == lineOriginXCache.length) {
+            lineOriginXCache = Arrays.copyOf(lineOriginXCache, lineOriginXCache.length * 2);
+          }
+          lineOriginXCache[lineCount++] = computeAlignedOriginX(font, text, charIndex + 1, originX, size, options);
+        }
+      }
+    }
 
-    for(int i = 0; i < (options.hasShadow() ? 4 : 1); i++) {
-      float x = switch(options.getHorizontalAlign()) {
-        case LEFT -> originX;
-        case CENTRE -> originX - font.lineWidth(text) * options.getSize() / 2.0f;
-        case RIGHT -> originX - font.lineWidth(text) * options.getSize();
-      };
+    textTransforms.scaling(size);
+
+    for(int i = 0; i < passes; i++) {
+      int lineIndex = 0;
+      float x = alignLeft ? originX : lineOriginXCache[lineIndex++];
 
       // I adjusted the texture so that glyphs start 1 pixel lower to fix bleeding - subtract 1 here to compensate
       float y = originY - 1;
       float glyphNudge = 0.0f;
 
-      for(int charIndex = 0; charIndex < text.length(); charIndex++) {
+      for(int charIndex = 0; charIndex < textLength; charIndex++) {
         final char c = text.charAt(charIndex);
 
+        if(c == '\n') {
+          x = alignLeft ? originX : lineOriginXCache[lineIndex++];
+          glyphNudge = 0.0f;
+          y += height;
+          continue;
+        }
+
+        final char mapped = InputCodepoints.getCodepoint(gamepadType, c);
+
         if(c != ' ') {
-          if(c == '\n') {
-            x = switch(options.getHorizontalAlign()) {
-              case LEFT -> originX;
-              case CENTRE -> originX - font.lineWidth(text, charIndex + 1) * options.getSize() / 2.0f;
-              case RIGHT -> originX - font.lineWidth(text, charIndex + 1) * options.getSize();
-            };
+          final float offsetX = (i & 1) * size;
+          final float offsetY = (i >>> 1) * size;
 
-            glyphNudge = 0.0f;
-            y += height;
-          } else {
-            final float offsetX = (i & 1) * options.getSize();
-            final float offsetY = (i >>> 1) * options.getSize();
+          textTransforms.transfer.set(x + glyphNudge + offsetX, y + offsetY, textZ_800bdf00 * 4.0f + i * 0.1f);
 
-            textTransforms.transfer.set(x + glyphNudge + offsetX, y + offsetY, textZ_800bdf00 * 4.0f + i * 0.1f);
+          if(trim < 0) {
+            textTransforms.transfer.y += trim;
+          }
 
-            if(trim < 0) {
-              textTransforms.transfer.y += trim;
+          final boolean usesColour = font.usesColour(c);
+          if(i == 0 || usesColour) {
+            final QueuedModelStandard model = font.queueChar(mapped, textTransforms);
+
+            if(usesColour) {
+              if(i == 0) {
+                model.colour(options.getRed(), options.getGreen(), options.getBlue());
+              } else {
+                model.colour(options.getShadowRed(), options.getShadowGreen(), options.getShadowBlue());
+              }
             }
 
-            if(i == 0 || font.usesColour(c)) {
-              final QueuedModelStandard model = font.queueChar(InputCodepoints.getCodepoint(PLATFORM.getGamepadType(), c), textTransforms);
-
-              if(font.usesColour(c)) {
-                if(i == 0) {
-                  model.colour(options.getRed(), options.getGreen(), options.getBlue());
-                } else if(font.usesColour(c)) {
-                  model.colour(options.getShadowRed(), options.getShadowGreen(), options.getShadowBlue());
-                }
+            if(trim != 0) {
+              if(trim < 0) {
+                model.scissor(0, (int)y + 1, displayWidth_1f8003e0, (int)(height + trim));
+              } else {
+                model.scissor(0, (int)(y + 1 - trim), displayWidth_1f8003e0, (int)height);
               }
+            }
 
-              if(trim != 0) {
-                if(trim < 0) {
-                  model.scissor(0, (int)y + 1, displayWidth_1f8003e0, (int)(height + trim));
-                } else {
-                  model.scissor(0, (int)(y + 1 - trim), displayWidth_1f8003e0, (int)height);
-                }
-              }
-
-              if(queueCallback != null) {
-                queueCallback.run(model, i != 0);
-              }
+            if(queueCallback != null) {
+              queueCallback.run(model, i != 0);
             }
           }
         }
 
-        if(c != '\n') {
-          glyphNudge += font.charWidth(InputCodepoints.getCodepoint(PLATFORM.getGamepadType(), c)) * options.getSize();
-        }
+        glyphNudge += font.charWidth(mapped) * size;
       }
     }
   }

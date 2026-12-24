@@ -20,9 +20,21 @@ public final class GameOverlay {
 
   private static final LinkedList<Notification> notifications = new LinkedList<>();
 
+  // The FPS label only changes when the numbers do, so don't re-translate it every frame
+  private static float lastFps = Float.NaN;
+  private static int lastFpsLimit = -1;
+  private static String lastFpsText = "";
+
   public static void drawFps() {
     if(SHOW_FPS.isValid() && CONFIG.getConfig(SHOW_FPS.get())) {
-      final String fps = I18n.translate("lod_core.ui.fps", RENDERER.getCurrentFps(), RENDERER.window().getFpsLimit());
+      final float currentFps = (float)RENDERER.getCurrentFps();
+      final int fpsLimit = RENDERER.window().getFpsLimit();
+      if(currentFps != lastFps || fpsLimit != lastFpsLimit) {
+        lastFps = currentFps;
+        lastFpsLimit = fpsLimit;
+        lastFpsText = I18n.translate("lod_core.ui.fps", RENDERER.getCurrentFps(), fpsLimit);
+      }
+      final String fps = lastFpsText;
 
       final int oldZ = textZ_800bdf00;
       textZ_800bdf00 = 1;

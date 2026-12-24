@@ -48,9 +48,22 @@ final class ResolutionScaler {
     return this.index;
   }
 
+  void reset() {
+    this.index = this.heights.length - 1;
+    this.scene = null;
+    this.fpsLimit = 0;
+    this.windowStart = 0;
+    this.frames = 0;
+    this.descentFrom = -1;
+    this.pointless = false;
+    this.trying = false;
+    this.smoothWindows = 0;
+    this.wait = MIN_WAIT;
+  }
+
   /** Called for every frame, returns true if the index has changed */
   boolean frame(final long now, final long interval, final int fpsLimit, final Object scene) {
-    final int limit = Math.min(fpsLimit, 60);
+    final int limit = fpsLimit <= 0 ? 60 : Math.min(fpsLimit, 60);
     if(this.windowStart == 0 || scene != this.scene || limit != this.fpsLimit) {
       this.scene = scene;
       this.fpsLimit = limit;

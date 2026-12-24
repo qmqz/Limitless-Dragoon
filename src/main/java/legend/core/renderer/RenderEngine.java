@@ -191,6 +191,10 @@ public class RenderEngine {
   private float cachedBloomThreshold;
   private float cachedBloomRadius = 4.0f;
   private boolean cachedShowTurnOrder;
+  private boolean snapOrthoToPixels;
+  private boolean crtConfigUniformsDirty = true;
+  private int lastCrtWindowWidth = -1;
+  private int lastCrtWindowHeight = -1;
 
   private final WorldEffects worldEffects = new WorldEffects();
   /** 2D models at least this far away are part of the world, or negative if there's no world to apply effects to */
@@ -719,7 +723,13 @@ public class RenderEngine {
       allReady = false;
     }
 
+    this.snapOrthoToPixels = this.cachedEnableCrt && this.cachedPixelateMode != null && this.cachedPixelateMode != PixelateMode.NONE;
+    this.crtConfigUniformsDirty = true;
     this.configCacheValid = allReady;
+  }
+
+  public boolean isSnapOrthoToPixels() {
+    return this.snapOrthoToPixels;
   }
 
   public void delete() {
@@ -1022,63 +1032,67 @@ public class RenderEngine {
         screenShaderOptions.enableCrt(enableCrt);
 
         if(enableCrt) {
-          screenShaderOptions.enableCrt(true);
           screenShaderOptions.time((float)this.vsyncCount / 1000.0f);
-          screenShaderOptions.scanlinesOpacity(this.cachedScanlinesOpacity);
-          screenShaderOptions.grilleOpacity(this.cachedGrilleOpacity);
-          final PixelateMode pixelateMode = this.cachedPixelateMode;
-          screenShaderOptions.pixelate(pixelateMode != PixelateMode.NONE);
+          if(this.crtConfigUniformsDirty || windowWidth != this.lastCrtWindowWidth || windowHeight != this.lastCrtWindowHeight) {
+            screenShaderOptions.scanlinesOpacity(this.cachedScanlinesOpacity);
+            screenShaderOptions.grilleOpacity(this.cachedGrilleOpacity);
+            final PixelateMode pixelateMode = this.cachedPixelateMode;
+            screenShaderOptions.pixelate(pixelateMode != PixelateMode.NONE);
 
-          final float resWidth;
-          final float resHeight;
-          switch(pixelateMode) {
-            case P240 -> {
-              resHeight = 240.0f;
-              resWidth = resHeight * ((float)windowWidth / safeWindowHeight);
+            final float resWidth;
+            final float resHeight;
+            switch(pixelateMode) {
+              case P240 -> {
+                resHeight = 240.0f;
+                resWidth = resHeight * ((float)windowWidth / safeWindowHeight);
+              }
+              case P480 -> {
+                resHeight = 480.0f;
+                resWidth = resHeight * ((float)windowWidth / safeWindowHeight);
+              }
+              case P720 -> {
+                resHeight = 720.0f;
+                resWidth = resHeight * ((float)windowWidth / safeWindowHeight);
+              }
+              case NATIVE_1_4 -> {
+                resWidth = windowWidth / 4.0f;
+                resHeight = windowHeight / 4.0f;
+              }
+              case NATIVE_1_3 -> {
+                resWidth = windowWidth / 3.0f;
+                resHeight = windowHeight / 3.0f;
+              }
+              case NATIVE_1_2 -> {
+                resWidth = windowWidth / 2.0f;
+                resHeight = windowHeight / 2.0f;
+              }
+              default -> {
+                resWidth = windowWidth / 2.0f;
+                resHeight = windowHeight / 1.5f;
+              }
             }
-            case P480 -> {
-              resHeight = 480.0f;
-              resWidth = resHeight * ((float)windowWidth / safeWindowHeight);
-            }
-            case P720 -> {
-              resHeight = 720.0f;
-              resWidth = resHeight * ((float)windowWidth / safeWindowHeight);
-            }
-            case NATIVE_1_4 -> {
-              resWidth = windowWidth / 4.0f;
-              resHeight = windowHeight / 4.0f;
-            }
-            case NATIVE_1_3 -> {
-              resWidth = windowWidth / 3.0f;
-              resHeight = windowHeight / 3.0f;
-            }
-            case NATIVE_1_2 -> {
-              resWidth = windowWidth / 2.0f;
-              resHeight = windowHeight / 2.0f;
-            }
-            default -> {
-              resWidth = windowWidth / 2.0f;
-              resHeight = windowHeight / 1.5f;
-            }
+            screenShaderOptions.resolution(resWidth, resHeight);
+            screenShaderOptions.roll(this.cachedRoll);
+            screenShaderOptions.rollSpeed(this.cachedRollSpeed);
+            screenShaderOptions.rollSize(this.cachedRollSize);
+            screenShaderOptions.rollVariation(this.cachedRollVariation);
+            screenShaderOptions.distortionIntensity(this.cachedRollIntensity / 10.0f);
+            screenShaderOptions.noiseOpacity(this.cachedNoiseOpacity);
+            screenShaderOptions.noiseSpeed(this.cachedNoiseSpeed);
+            screenShaderOptions.staticIntensity(this.cachedStaticIntensity / 10.0f);
+            screenShaderOptions.aberration(this.cachedAberration / 10.0f);
+            screenShaderOptions.brightness(this.cachedBrightness);
+            screenShaderOptions.discolour(this.cachedDiscolour);
+            screenShaderOptions.warpAmount(this.cachedEdgeWarp);
+            screenShaderOptions.vignetteIntensity(this.cachedVignetteIntensity);
+            screenShaderOptions.vignetteOpacity(this.cachedVignetteOpacity);
+            screenShaderOptions.bloomIntensity(this.cachedBloomIntensity);
+            screenShaderOptions.bloomThreshold(this.cachedBloomThreshold);
+            screenShaderOptions.bloomRadius(this.cachedBloomRadius);
+            this.crtConfigUniformsDirty = false;
+            this.lastCrtWindowWidth = windowWidth;
+            this.lastCrtWindowHeight = windowHeight;
           }
-          screenShaderOptions.resolution(resWidth, resHeight);
-          screenShaderOptions.roll(this.cachedRoll);
-          screenShaderOptions.rollSpeed(this.cachedRollSpeed);
-          screenShaderOptions.rollSize(this.cachedRollSize);
-          screenShaderOptions.rollVariation(this.cachedRollVariation);
-          screenShaderOptions.distortionIntensity(this.cachedRollIntensity / 10.0f);
-          screenShaderOptions.noiseOpacity(this.cachedNoiseOpacity);
-          screenShaderOptions.noiseSpeed(this.cachedNoiseSpeed);
-          screenShaderOptions.staticIntensity(this.cachedStaticIntensity / 10.0f);
-          screenShaderOptions.aberration(this.cachedAberration / 10.0f);
-          screenShaderOptions.brightness(this.cachedBrightness);
-          screenShaderOptions.discolour(this.cachedDiscolour);
-          screenShaderOptions.warpAmount(this.cachedEdgeWarp);
-          screenShaderOptions.vignetteIntensity(this.cachedVignetteIntensity);
-          screenShaderOptions.vignetteOpacity(this.cachedVignetteOpacity);
-          screenShaderOptions.bloomIntensity(this.cachedBloomIntensity);
-          screenShaderOptions.bloomThreshold(this.cachedBloomThreshold);
-          screenShaderOptions.bloomRadius(this.cachedBloomRadius);
           this.applyCrtExclusionBounds(screenShaderOptions);
         }
 
@@ -1144,6 +1158,7 @@ public class RenderEngine {
         try {
           ShaderManager.reload();
           this.copyShaderOptions = null;
+          this.crtConfigUniformsDirty = true;
         } catch(final IOException e) {
           LOGGER.error("Failed to reload shaders", e);
         }
@@ -1419,12 +1434,28 @@ public class RenderEngine {
       // Load the next 128 model transforms into the buffers
       if(modelIndex == 0) {
         final int chunkCount = Math.min(128, pool.size() - i);
+        int maxUsedSlot = -1;
+        int maxLitSlot = -1;
         for(int storeIndex = 0; storeIndex < chunkCount; storeIndex++) {
-          pool.get(i + storeIndex).storeTransforms(storeIndex, this.transforms2Buffer);
+          final QueuedModel<?, ?> candidate = pool.get(i + storeIndex);
+          if(this.isInLayer(candidate, queueLayer)) {
+            candidate.storeTransforms(storeIndex, this.transforms2Buffer);
+            maxUsedSlot = storeIndex;
+            if(candidate.getLightDirection() != null) {
+              maxLitSlot = storeIndex;
+            }
+          }
         }
 
-        uploadUniformRange(this.transforms2Uniform, this.transforms2Buffer, chunkCount * TRANSFORMS2_FLOATS_PER_MODEL);
-        uploadUniformRange(this.lightUniform, this.lightBuffer, chunkCount * LIGHT_FLOATS_PER_MODEL);
+        if(maxUsedSlot < 0) {
+          i += chunkCount - 1;
+          continue;
+        }
+
+        uploadUniformRange(this.transforms2Uniform, this.transforms2Buffer, (maxUsedSlot + 1) * TRANSFORMS2_FLOATS_PER_MODEL);
+        if(maxLitSlot >= 0) {
+          uploadUniformRange(this.lightUniform, this.lightBuffer, (maxLitSlot + 1) * LIGHT_FLOATS_PER_MODEL);
+        }
       }
 
       final QueuedModel<?, ?> entry = pool.get(i);
@@ -1478,18 +1509,26 @@ public class RenderEngine {
       if(modelIndex == 0) {
         final int chunkCount = Math.min(128, pool.size() - i);
         int maxUsedSlot = -1;
+        int maxLitSlot = -1;
         for(int storeIndex = 0; storeIndex < chunkCount; storeIndex++) {
           final QueuedModel<?, ?> candidate = pool.get(i + storeIndex);
-          if(candidate.hasTranslucency()) {
+          if(candidate.hasTranslucency() && this.isInLayer(candidate, queueLayer)) {
             candidate.storeTransforms(storeIndex, this.transforms2Buffer);
             maxUsedSlot = storeIndex;
+            if(candidate.getLightDirection() != null) {
+              maxLitSlot = storeIndex;
+            }
           }
         }
 
-        if(maxUsedSlot >= 0) {
-          final int usedCount = maxUsedSlot + 1;
-          uploadUniformRange(this.transforms2Uniform, this.transforms2Buffer, usedCount * TRANSFORMS2_FLOATS_PER_MODEL);
-          uploadUniformRange(this.lightUniform, this.lightBuffer, usedCount * LIGHT_FLOATS_PER_MODEL);
+        if(maxUsedSlot < 0) {
+          i += chunkCount - 1;
+          continue;
+        }
+
+        uploadUniformRange(this.transforms2Uniform, this.transforms2Buffer, (maxUsedSlot + 1) * TRANSFORMS2_FLOATS_PER_MODEL);
+        if(maxLitSlot >= 0) {
+          uploadUniformRange(this.lightUniform, this.lightBuffer, (maxLitSlot + 1) * LIGHT_FLOATS_PER_MODEL);
         }
       }
 
@@ -1712,7 +1751,13 @@ public class RenderEngine {
     this.transformsUniform.set(this.transformsBuffer);
   }
 
-  private final Comparator<QueuedModel<?, ?>> perspectiveTranslucencySorter = Comparator.comparingDouble((QueuedModel<?, ?> model) -> model.modelView.m32() + model.screenspaceOffset.z).reversed().thenComparingInt(model -> model.sequence);
+  private final Comparator<QueuedModel<?, ?>> perspectiveTranslucencySorter = (a, b) -> {
+    final float depthA = a.modelView.m32() + a.screenspaceOffset.z;
+    final float depthB = b.modelView.m32() + b.screenspaceOffset.z;
+
+    final int depthComparison = Float.compare(depthB, depthA);
+    return depthComparison != 0 ? depthComparison : Integer.compare(a.sequence, b.sequence);
+  };
 
   private final Comparator<QueuedModel<?, ?>> orthoTranslucencySorter = (a, b) -> {
     final float depthA = a.transforms.m32() + a.screenspaceOffset.z;

@@ -63,6 +63,15 @@ class FrameInterpolator {
   private final Map<Obj, Geometry> geometries = new IdentityHashMap<>();
   private final List<Geometry> blendedGeometries = new ArrayList<>();
 
+  // Object pools reused across ticks to avoid per-tick GC churn
+  private final List<Snapshot> freeSnapshots = new ArrayList<>();
+  private final List<Snapshot> extraSnapshots = new ArrayList<>();
+  private final List<ArrayList<Snapshot>> freeSnapshotLists = new ArrayList<>();
+  private final List<Blend> blendPool = new ArrayList<>();
+  private int blendPoolIndex;
+  private final List<Body> bodyPool = new ArrayList<>();
+  private int bodyPoolIndex;
+
   private final List<TextureScroll> queuedTextureScrolls = new ArrayList<>();
   /** VRAM is only updated when the next tick starts, so textures don't scroll until the tick after the one that queued it */
   private final List<TextureScroll> nextTextureScrolls = new ArrayList<>();
@@ -157,11 +166,29 @@ class FrameInterpolator {
   }
 
   private void updateTextureScrolls() {
+    int write = 0;
+    final int nextCount = this.nextTextureScrolls.size();
     for(int i = 0; i < this.textureScrolls.size(); i++) {
-      this.textureScrolls.get(i).age++;
+      final TextureScroll scroll = this.textureScrolls.get(i);
+      scroll.age++;
+      if(scroll.age >= scroll.ticks) {
+        continue;
+      }
+      boolean replaced = false;
+      for(int j = 0; j < nextCount; j++) {
+        if(scroll.isSameTexture(this.nextTextureScrolls.get(j))) {
+          replaced = true;
+          break;
+        }
+      }
+      if(!replaced) {
+        this.textureScrolls.set(write++, scroll);
+      }
+    }
+    if(write < this.textureScrolls.size()) {
+      this.textureScrolls.subList(write, this.textureScrolls.size()).clear();
     }
 
-    this.textureScrolls.removeIf(scroll -> scroll.age >= scroll.ticks || this.nextTextureScrolls.stream().anyMatch(scroll::isSameTexture));
     this.textureScrolls.addAll(this.nextTextureScrolls);
     this.nextTextureScrolls.clear();
     this.nextTextureScrolls.addAll(this.queuedTextureScrolls);
@@ -181,15 +208,80 @@ class FrameInterpolator {
     this.frame++;
   }
 
+  private void recycleSnapshotMap(final Map<Group, List<Snapshot>> map) {
+    for(final List<Snapshot> list : map.values()) {
+      for(int i = 0; i < list.size(); i++) {
+        final Snapshot s = list.get(i);
+        s.geometry = null;
+        this.freeSnapshots.add(s);
+      }
+      list.clear();
+      if(list instanceof final ArrayList<Snapshot> arrayList) {
+        this.freeSnapshotLists.add(arrayList);
+      }
+    }
+    map.clear();
+  }
+
+  private void recycleExtraSnapshots() {
+    for(int i = 0; i < this.extraSnapshots.size(); i++) {
+      final Snapshot s = this.extraSnapshots.get(i);
+      s.geometry = null;
+      this.freeSnapshots.add(s);
+    }
+    this.extraSnapshots.clear();
+  }
+
+  private Snapshot acquireSnapshot(final QueuedModel<?, ?> model) {
+    final int size = this.freeSnapshots.size();
+    final Snapshot snapshot = size > 0 ? this.freeSnapshots.remove(size - 1) : new Snapshot();
+    snapshot.capture(model);
+    return snapshot;
+  }
+
+  private ArrayList<Snapshot> acquireSnapshotList() {
+    final int size = this.freeSnapshotLists.size();
+    return size > 0 ? this.freeSnapshotLists.remove(size - 1) : new ArrayList<>(1);
+  }
+
+  private Blend acquireBlend(final QueuedModel<?, ?> model, final Group group, final int index, final Snapshot to) {
+    final Blend blend;
+    if(this.blendPoolIndex < this.blendPool.size()) {
+      blend = this.blendPool.get(this.blendPoolIndex++);
+    } else {
+      blend = new Blend();
+      this.blendPool.add(blend);
+      this.blendPoolIndex++;
+    }
+    blend.reset(model, group, index, to);
+    return blend;
+  }
+
+  private Body acquireBody() {
+    final Body body;
+    if(this.bodyPoolIndex < this.bodyPool.size()) {
+      body = this.bodyPool.get(this.bodyPoolIndex++);
+    } else {
+      body = new Body();
+      this.bodyPool.add(body);
+      this.bodyPoolIndex++;
+    }
+    body.motion = Float.MAX_VALUE;
+    body.previousMotion = Float.MAX_VALUE;
+    return body;
+  }
+
   /** Stop interpolating, and don't blend from anything that was queued before this */
   void reset() {
     this.requestedFrames = 1;
     this.frames = 1;
     this.frame = 0;
     this.hasPrevious = false;
-    this.previous.clear();
-    this.current.clear();
+    this.recycleSnapshotMap(this.previous);
+    this.recycleSnapshotMap(this.current);
+    this.recycleExtraSnapshots();
     this.blends.clear();
+    this.blendPoolIndex = 0;
     this.blendedBatches.clear();
     this.geometries.clear();
     this.blendedGeometries.clear();
@@ -210,14 +302,16 @@ class FrameInterpolator {
     this.requestedFrames = 1;
     this.frame = 0;
     this.blends.clear();
+    this.blendPoolIndex = 0;
     this.blendedBatches.clear();
     this.geometries.clear();
     this.blendedGeometries.clear();
+    this.recycleExtraSnapshots();
 
     final Map<Group, List<Snapshot>> oldest = this.previous;
     this.previous = this.current;
     this.current = oldest;
-    this.current.clear();
+    this.recycleSnapshotMap(this.current);
 
     this.updateTextureScrolls();
 
@@ -258,10 +352,16 @@ class FrameInterpolator {
 
     // Bodies either blend or snap as a whole. The part that moved the least tells us how far the body itself went, limbs can be a lot faster.
     this.bodies.clear();
-    for(final Blend blend : batchBlends) {
+    this.bodyPoolIndex = 0;
+    for(int i = 0; i < batchBlends.size(); i++) {
+      final Blend blend = batchBlends.get(i);
       // Objs that are rebuilt each tick have their position in their vertices, their transforms don't say anything about the body
       if(blend.model.interpolationMode == InterpolationMode.RIGID && !blend.onlyScrolls && blend.to.geometry == null) {
-        final Body body = this.bodies.computeIfAbsent(blend.model.interpolationOwner, k -> new Body());
+        Body body = this.bodies.get(blend.model.interpolationOwner);
+        if(body == null) {
+          body = this.acquireBody();
+          this.bodies.put(blend.model.interpolationOwner, body);
+        }
         body.motion = Math.min(body.motion, blend.to.motion);
         body.previousMotion = Math.min(body.previousMotion, blend.from.motion);
       }
@@ -300,7 +400,8 @@ class FrameInterpolator {
       return false;
     }
 
-    blend.from = new Snapshot(blend.model);
+    blend.from = this.acquireSnapshot(blend.model);
+    this.extraSnapshots.add(blend.from);
     blend.from.offsetX -= this.scroll.x - this.previousScroll.x;
     blend.from.offsetY -= this.scroll.y - this.previousScroll.y;
     blend.onlyScrolls = true;
@@ -322,10 +423,14 @@ class FrameInterpolator {
       }
 
       final Group group = new Group(pool, model.interpolationOwner, model.interpolationKey, geometry != null ? geometry.name : model.obj);
-      final List<Snapshot> snapshots = this.current.computeIfAbsent(group, k -> new ArrayList<>(1));
-      final Snapshot snapshot = new Snapshot(model);
+      List<Snapshot> snapshots = this.current.get(group);
+      if(snapshots == null) {
+        snapshots = this.acquireSnapshotList();
+        this.current.put(group, snapshots);
+      }
+      final Snapshot snapshot = this.acquireSnapshot(model);
       snapshot.geometry = geometry;
-      final Blend blend = new Blend(model, group, snapshots.size(), snapshot);
+      final Blend blend = this.acquireBlend(model, group, snapshots.size(), snapshot);
       blend.scrolled = scrolled;
       blend.ortho = ortho;
       blend.flat = ortho && this.field;
@@ -600,38 +705,52 @@ class FrameInterpolator {
   }
 
   private static class Snapshot {
+    private static final int DEFAULT_VALUE_CAPACITY = 18;
+
     private final Pose pose = new Pose();
     private float offsetX;
     private float offsetY;
-    private final int scissorLeft;
-    private final int scissorRight;
-    @Nullable
-    private final Matrix4f lightDirection;
-    private final float[] values;
+    private int scissorLeft;
+    private int scissorRight;
+    private final Matrix4f lightDirection = new Matrix4f();
+    private boolean hasLightDirection;
+    private float[] values = new float[DEFAULT_VALUE_CAPACITY];
+    private int valueCount;
     /** Only if the Obj was built just for this tick */
     @Nullable
     private Geometry geometry;
     /** Distance travelled since the last tick */
     private float motion;
 
-    private Snapshot(final QueuedModel<?, ?> model) {
+    private void capture(final QueuedModel<?, ?> model) {
       this.pose.set(model.transforms);
       this.offsetX = model.screenspaceOffset.x;
       this.offsetY = model.screenspaceOffset.y;
       this.scissorLeft = model.worldScissor.x;
       this.scissorRight = model.worldScissor.x + model.worldScissor.w;
-      final Matrix4f lightDirection = model.getLightDirection();
-      this.lightDirection = lightDirection != null ? new Matrix4f(lightDirection) : null;
-      this.values = new float[model.getValueCount()];
+      final Matrix4f modelLightDirection = model.getLightDirection();
+      if(modelLightDirection != null) {
+        this.lightDirection.set(modelLightDirection);
+        this.hasLightDirection = true;
+      } else {
+        this.hasLightDirection = false;
+      }
+      final int count = model.getValueCount();
+      if(count > this.values.length) {
+        this.values = new float[count];
+      }
+      this.valueCount = count;
       model.getValues(this.values);
+      this.geometry = null;
+      this.motion = 0.0f;
     }
   }
 
   private static class Blend {
-    private final QueuedModel<?, ?> model;
-    private final Group group;
-    private final int index;
-    private final Snapshot to;
+    private QueuedModel<?, ?> model;
+    private Group group;
+    private int index;
+    private Snapshot to;
     private Snapshot from;
     private boolean jumped;
     private boolean ortho;
@@ -641,11 +760,17 @@ class FrameInterpolator {
     /** Drawn in 2D. In between depths could put it on the wrong side of something. */
     private boolean flat;
 
-    private Blend(final QueuedModel<?, ?> model, final Group group, final int index, final Snapshot to) {
+    private void reset(final QueuedModel<?, ?> model, final Group group, final int index, final Snapshot to) {
       this.model = model;
       this.group = group;
       this.index = index;
       this.to = to;
+      this.from = null;
+      this.jumped = false;
+      this.ortho = false;
+      this.scrolled = false;
+      this.onlyScrolls = false;
+      this.flat = false;
     }
 
     private void apply(final float ratio, final FrameInterpolator interpolator) {
@@ -670,23 +795,37 @@ class FrameInterpolator {
       this.model.screenspaceOffset.y = Math.lerp(this.from.offsetY, this.to.offsetY, ratio);
 
       final Matrix4f lightDirection = this.model.getLightDirection();
-      if(lightDirection != null && this.from.lightDirection != null && this.to.lightDirection != null) {
+      if(lightDirection != null && this.from.hasLightDirection && this.to.hasLightDirection) {
         this.from.lightDirection.lerp(this.to.lightDirection, ratio, lightDirection);
       }
 
-      if(interpolator.blendValues(this.from.values, this.to.values, ratio)) {
+      if(interpolator.blendValues(this.from, this.to, ratio)) {
         this.model.setValues(interpolator.tempValues);
       }
     }
   }
 
   /** @return false if there's nothing to blend */
-  private boolean blendValues(final float[] from, final float[] to, final float ratio) {
-    if(from.length != to.length || Arrays.equals(from, to)) {
+  private boolean blendValues(final Snapshot fromSnapshot, final Snapshot toSnapshot, final float ratio) {
+    final int count = toSnapshot.valueCount;
+    if(fromSnapshot.valueCount != count) {
       return false;
     }
 
-    for(int i = 0; i < to.length; i++) {
+    final float[] from = fromSnapshot.values;
+    final float[] to = toSnapshot.values;
+    boolean equal = true;
+    for(int i = 0; i < count; i++) {
+      if(Float.floatToIntBits(from[i]) != Float.floatToIntBits(to[i])) {
+        equal = false;
+        break;
+      }
+    }
+    if(equal) {
+      return false;
+    }
+
+    for(int i = 0; i < count; i++) {
       // -1 means unset
       this.tempValues[i] = ratio >= 1.0f || from[i] == -1.0f || to[i] == -1.0f ? to[i] : Math.lerp(from[i], to[i], ratio);
     }
@@ -702,6 +841,8 @@ class FrameInterpolator {
     final Vector3f scale = new Vector3f();
     /** Everything but the rotation: the scale, and the slight skew that the cameras of some submaps have */
     final Matrix3f shape = new Matrix3f();
+    private final Matrix3f tempAxes = new Matrix3f();
+    private final Matrix3f tempMatrix = new Matrix3f();
     /** False if the matrix can't be represented as a rotation and scale */
     boolean rigid;
     boolean mirrored;
@@ -721,7 +862,7 @@ class FrameInterpolator {
         this.scale.x = -this.scale.x;
       }
 
-      final Matrix3f axes = new Matrix3f(matrix);
+      final Matrix3f axes = this.tempAxes.set(matrix);
       axes.m00(axes.m00 / this.scale.x).m01(axes.m01 / this.scale.x).m02(axes.m02 / this.scale.x);
       axes.m10(axes.m10 / this.scale.y).m11(axes.m11 / this.scale.y).m12(axes.m12 / this.scale.y);
       axes.m20(axes.m20 / this.scale.z).m21(axes.m21 / this.scale.z).m22(axes.m22 / this.scale.z);
@@ -732,7 +873,7 @@ class FrameInterpolator {
 
       if(Math.abs(xy) < 0.01f && Math.abs(xz) < 0.01f && Math.abs(yz) < 0.01f) {
         this.rotation.setFromNormalized(axes).normalize();
-        this.shape.rotation(this.rotation).transpose().mul(new Matrix3f(matrix));
+        this.shape.rotation(this.rotation).transpose().mul(this.tempMatrix.set(matrix));
         this.rigid = true;
       }
     }

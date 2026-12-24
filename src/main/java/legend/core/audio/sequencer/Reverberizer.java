@@ -31,7 +31,26 @@ final class Reverberizer {
   private float volumeLeft = 0x3000 / 32_768f;
   private float volumeRight = 0x3000 / 32_768f;
 
+  /** Consecutive samples processed with the all-zero {@code configs[0]} */
+  private int silentConfigSamples;
+
   void processReverb(final float lInput, final float rInput) {
+    if(this.config == configs[0]) {
+      // With configs[0] every coefficient and offset is 0: the output is 0 and the only effect is zeroing the slot at the
+      // current address. Once the address has swept the whole work area the buffer is all zeros, any decaying tail is
+      // gone, and processing can't change anything but the address.
+      if(this.silentConfigSamples >= this.reverbWorkArea.length) {
+        this.reverbCurrentAddress = this.reverbCurrentAddress + 1 & this.reverbWorkArea.length - 1;
+        this.outputLeft = 0.0f;
+        this.outputRight = 0.0f;
+        return;
+      }
+
+      this.silentConfigSamples++;
+    } else {
+      this.silentConfigSamples = 0;
+    }
+
     // Input from mixer
     final float Lin = this.config.vLIN * lInput;
     final float Rin = this.config.vRIN * rInput;

@@ -64,16 +64,16 @@ public final class Opus {
     return nopus_encoder_ctl_i(st, request.request, request.value);
   }
 
-  private static native int nopus_encode(long st, ShortBuffer pcm, int frameSize, ByteBuffer data);
+  private static native int nopus_encode(long st, ShortBuffer pcm, int pcmPos, int frameSize, ByteBuffer data, int dataPos, int dataRem);
 
   public static int opus_encode(final long st, final ShortBuffer pcm, final int frameSize, final ByteBuffer data) {
-    return nopus_encode(st, pcm, frameSize, data);
+    return nopus_encode(st, pcm, pcm != null ? pcm.position() : 0, frameSize, data, data != null ? data.position() : 0, data != null ? data.remaining() : 0);
   }
 
-  private static native int nopus_encode_float(long st, FloatBuffer pcm, int frameSize, ByteBuffer data);
+  private static native int nopus_encode_float(long st, FloatBuffer pcm, int pcmPos, int frameSize, ByteBuffer data, int dataPos, int dataRem);
 
   public static int opus_encode_float(final long st, final FloatBuffer pcm, final int frameSize, final ByteBuffer data) {
-    return nopus_encode_float(st, pcm, frameSize, data);
+    return nopus_encode_float(st, pcm, pcm != null ? pcm.position() : 0, frameSize, data, data != null ? data.position() : 0, data != null ? data.remaining() : 0);
   }
 
   public static native void opus_encoder_destroy(long st);
