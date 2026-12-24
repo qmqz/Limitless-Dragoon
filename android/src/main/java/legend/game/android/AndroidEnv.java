@@ -144,6 +144,24 @@ public final class AndroidEnv {
     });
   }
 
+  /** The fastest that the built-in screen can go, or 60 if that's unknown. */
+  public static int maxRefreshRate() {
+    float max = 60.0f;
+    try {
+      final android.view.Display display = context.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(android.view.Display.DEFAULT_DISPLAY);
+      final android.view.Display.Mode current = display.getMode();
+      for(final android.view.Display.Mode mode : display.getSupportedModes()) {
+        // Other resolutions can have rates that this one doesn't
+        if(mode.getPhysicalWidth() == current.getPhysicalWidth() && mode.getPhysicalHeight() == current.getPhysicalHeight()) {
+          max = Math.max(max, mode.getRefreshRate());
+        }
+      }
+    } catch(final RuntimeException e) {
+      Log.w("AndroidEnv", "Couldn't read the screen's refresh rates", e);
+    }
+    return Math.round(max);
+  }
+
   public static Context context() {
     return context;
   }

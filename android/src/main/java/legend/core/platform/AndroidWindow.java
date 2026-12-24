@@ -37,6 +37,8 @@ public class AndroidWindow extends Window {
   private EGLSurface eglSurface = EGL14.EGL_NO_SURFACE;
   private EGLSurface pbuffer = EGL14.EGL_NO_SURFACE;
   private Surface surface;
+  private int requestedDisplayFps;
+  private int requestedDisplayRate;
   private long boundGeneration = -1;
   private int width;
   private int height;
@@ -253,6 +255,9 @@ public class AndroidWindow extends Window {
     this.releaseWindowSurface();
 
     this.surface = surface;
+    // The request belongs to the surface, the next tick makes it again
+    this.requestedDisplayFps = 0;
+    this.requestedDisplayRate = 0;
     if(this.angle) {
       if(!legend.game.android.GlNative.eglCreateWindowSurface(surface)) {
         legend.game.android.GlNative.eglMakeCurrentPbuffer();
@@ -436,6 +441,36 @@ public class AndroidWindow extends Window {
   public void setFpsLimit(final int limit, final int framesPerTick) {
     this.render.setExpectedFps(limit);
     this.render.setMaxLateTicks(framesPerTick * 2);
+    this.requestDisplayRate(limit);
+  }
+
+  /**
+   * Android 15 and up hold games at 60Hz unless they ask for more, and older versions are free to pick a lower rate too. Nothing below 60
+   * is requested because the touch controls and the phone's own interface would be slowed down along with the game.
+   */
+  private void requestDisplayRate(final int fps) {
+    if(fps == this.requestedDisplayFps) {
+      return;
+    }
+
+    if(android.os.Build.VERSION.SDK_INT < 30 || this.surface == null || !this.surface.isValid()) {
+      return;
+    }
+
+    final int rate = Math.max(60, Math.min(fps, legend.game.android.AndroidEnv.maxRefreshRate()));
+    // Remembered even if it fails, so that it isn't tried again every tick
+    this.requestedDisplayFps = fps;
+    if(rate == this.requestedDisplayRate) {
+      return;
+    }
+
+    this.requestedDisplayRate = rate;
+    try {
+      this.surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+      Log.i(TAG, "Requested " + rate + "Hz display for " + fps + " FPS");
+    } catch(final RuntimeException e) {
+      Log.w(TAG, "Couldn't request a " + rate + "Hz display", e);
+    }
   }
 
   @Override

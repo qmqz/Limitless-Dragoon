@@ -5,6 +5,8 @@ Sound effects are fixed on Android, and you can play in Spanish with your own Sp
 ## Fixed
 
 - **Android: missing sound effects.** The app could play without any sound effects, including the ones in battle and the voices that call out additions. Music kept playing. The PC version didn't have this problem.
+- **Android: high refresh rates.** Newer Android versions hold games at 60 Hz unless they ask for more, and the app never asked. Now it does, so fields, the world map and the title screen can run at 120 FPS on a 120 Hz screen. Battles run at 60 FPS unless you raise **Battle Frame Rate** in the Graphics options.
+- **Android: battle menu and portraits.** The HD battle icons, portraits and lettering from the 4K texture pack were missing from the app. They're built in now.
 
 ## New: update notice on Android
 
@@ -49,7 +51,7 @@ For a new install, the [README](https://github.com/qmqz/Limitless-Dragoon#play-o
 
 ## What hasn't been tested
 
-- **Android:** this version hasn't been run on a phone, so the sound fix, the update notice and the Spanish discs were only tested on a computer. If you still don't hear sound effects, please tell us.
+- **Android:** the sound fix was tested on one phone, a Pixel. The update notice and the Spanish discs were only tested on a computer. If you still don't hear sound effects, please tell us.
 - **Spanish:** selected scenes were tested on PC, not the whole game.
 - **Steam Deck and Mac** are still experimental. Nobody has told us yet how they run on a real Deck or Mac.
 
