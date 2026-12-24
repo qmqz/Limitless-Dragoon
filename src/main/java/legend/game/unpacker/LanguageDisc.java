@@ -17,6 +17,13 @@ import java.util.Map;
 public record LanguageDisc(String code, List<String> diskIds, String characters, Map<String, String> typos) {
   private static final char UNKNOWN = '\0';
 
+  public static final LanguageDisc GERMAN = new LanguageDisc(
+    "de",
+    List.of("SCES03045", "SCES13045", "SCES23045", "SCES33045"),
+    " !\"\0%&'()*,-./0123456789:;?\0ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_abcdefghijklmnopqrstuvwxyz\0\0ÄÖÜßäöü\0@`□+",
+    Map.of()
+  );
+
   public static final LanguageDisc SPANISH = new LanguageDisc(
     "es",
     List.of("SCES03047", "SCES13047", "SCES23047", "SCES33047"),
@@ -24,7 +31,7 @@ public record LanguageDisc(String code, List<String> diskIds, String characters,
     Map.of("Oradera", "Pradera")
   );
 
-  public static final List<LanguageDisc> ALL = List.of(SPANISH);
+  public static final List<LanguageDisc> ALL = List.of(GERMAN, SPANISH);
 
   @Nullable
   public static LanguageDisc byCode(final String code) {

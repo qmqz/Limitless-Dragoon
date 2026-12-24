@@ -355,10 +355,19 @@ public class Ttle extends EngineState<Ttle> {
       .translucency(Translucency.B_PLUS_F)
       .build();
 
-    // The menu is a picture, and there is one for Spanish too
-    final boolean spanish = "es".equals(CONFIG.getConfig(CoreMod.LANGUAGE_CONFIG.get()).getLanguage());
-    this.menuTextWidth = spanish ? new int[] {408, 275, 246, 143} : new int[] {407, 257, 227, 141};
-    this.menuTextTex = Texture.filteredPng("Menu", Path.of(spanish ? "gfx/ui/title_menu_es.png" : "gfx/ui/title_menu.png"));
+    // The menu is a picture, with translated versions for supported languages
+    final String lang = CONFIG.getConfig(CoreMod.LANGUAGE_CONFIG.get()).getLanguage();
+    this.menuTextWidth = switch(lang) {
+      case "de" -> new int[] {364, 246, 221, 207};
+      case "es" -> new int[] {408, 275, 246, 143};
+      default -> new int[] {407, 257, 227, 141};
+    };
+    final String menuTexPath = switch(lang) {
+      case "de" -> "gfx/ui/title_menu_de.png";
+      case "es" -> "gfx/ui/title_menu_es.png";
+      default -> "gfx/ui/title_menu.png";
+    };
+    this.menuTextTex = Texture.filteredPng("Menu", Path.of(menuTexPath));
     final QuadBuilder menuTextBuilder = new QuadBuilder("Title Screen Menu Text");
     for(int i = 0; i < MENU_OPTIONS; i++) {
       menuTextBuilder

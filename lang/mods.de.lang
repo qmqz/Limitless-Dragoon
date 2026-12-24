@@ -1,0 +1,37 @@
+hd_menus.name=HD-Menüs
+hd_menus.config.hd_portraits.label=HD-Porträts
+hd_menus.config.hd_portraits.help=Zeigt detaillierte Porträts in Menüs und Spielständen.\nDeaktivieren, um die Original-Porträts zu sehen.
+
+party_field.name=HD-Gruppe
+party_field.config.hd_party.label=HD-Gruppenmodelle
+party_field.config.hd_party.help=Zeigt deine Gruppe in Städten, Storyszenen und auf der Weltkarte\nmit ihren detaillierten Kampfmodellen.\nDeaktivieren, um die Originalmodelle zu sehen.
+
+water_fx.name=HD-Wasser
+water_fx.config.hd_town_water.label=HD-Wasser mit Spiegelungen
+water_fx.config.hd_town_water.help=Kanäle, Seen und Meere in Städten und Dungeons bewegen sich und\nspiegeln ihre Umgebung wider.\nDeaktivieren, um Wasser ohne Spiegelungen zu sehen.
+
+world_fx.name=HD-Weltkarten-Wasser
+world_fx.config.hd_water.label=HD-Wasser auf der Weltkarte
+world_fx.config.hd_water.help=Zeigt auf der Weltkarte ein detailliertes Meer mit Wellen und Spiegelungen.\nGlättet außerdem Wolken, Schnee und Rauch.\nDeaktivieren, um die Originaleffekte zu sehen.
+
+disc1_npcs.name=Disc-1-Charaktere 2K
+disc1_scenery.name=Disc-1-Umgebungen 2K
+donau_city.name=Donau 2K
+donau_residents.name=Bewohner von Donau 2K
+endiness_scenery.name=Umgebungen von Endiness
+field_props.name=Umgebungsobjekte 2K
+fletz_canal_bridge.name=Kanalbrücke von Fletz 2K
+fletz_city.name=Fletz und Zwillingsschlösser 2K
+fletz_crystal_shop.name=Kristallladen von Fletz 2K
+fletz_entrance.name=Eingang von Fletz 2K
+fletz_residents.name=Bewohner von Fletz 2K
+later_npcs.name=Disc-2-4-Charaktere 2K
+later_scenery.name=Disc-2-4-Umgebungen 2K
+legacy_ui.name=HD-Kapitel, Game Over und Abspann
+seles_dart.name=Dart in Seles 2K
+seles_overlook.name=Aussichtspunkt von Seles 2K
+seles_parents.name=Eltern in Seles und Vordergrund 2K
+seles_residents.name=Bewohner von Seles und Dart 2K
+seles_village.name=Seles 2K
+seraphim_arenas.name=HD-Kampfarenen
+title_background_4k.name=Titelhintergrund 2K

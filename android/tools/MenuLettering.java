@@ -28,6 +28,7 @@ public final class MenuLettering {
     "Next LV", "M-HIT", "M-AV", "Body", "Weapon", "Dragoon", "Magic", "DAM%", "Total", "Name", "ADD", "GOLD", "Ds", "LV", "D'LV", "SP",
     "Star", "Dust", "Menu", "ITEM", "HP", "MP", "EXP", "AT", "DF", "SPEED", "MAT", "MDF", "Spirit", "A-HIT", "A-AV",
     "Próx. NL", "Cuerpo", "Armas", "Magia", "Daño%", "Nombre", "Golpes", "ORO", "NL", "NLD", "PE", "P.", "Est.", "Menú", "OBJ.", "PS", "PM", "VELOC", "Espíritu",
+    "Nchst LV", "Enrg.", "Waffe", "Magie", "SCHD%", "Gesamt", "WEIT.", "D-LV", "dust", "Menü", "Ggst.", "Erf", "Gschw.",
     "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ":", "/", "%",
   };
 

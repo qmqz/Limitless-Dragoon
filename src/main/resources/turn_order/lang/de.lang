@@ -1,0 +1,7 @@
+# Mod metadata
+turn_order.name=Zugreihenfolge
+
+turn_order.config.show_turn_order.label=Zugreihenfolge anzeigen
+turn_order.config.show_turn_order.help=Zeigt im Kampf oben links an, wer als Nächstes am Zug ist.\nIm Originalspiel gibt es diese Anzeige nicht.
+
+turn_order.title=Zugreihenfolge

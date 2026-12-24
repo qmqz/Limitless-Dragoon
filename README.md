@@ -95,15 +95,15 @@ Press **Esc** in towns, on the world map or during your turn in battle to open t
 
 On a controller, press Select (also called Back, View, Share, Create or -) in towns and on the world map, or Start during your turn in battle. Press B (Circle) to go back.
 
-### Play in Spanish (optional)
+### Play in German or Spanish (optional)
 
-If you also own the Spanish release, you can play with its official text, voices and movies. You still need the US discs, and none of the Spanish text or sound comes with Limitless Dragoon.
+If you also own the German or Spanish release, you can play with its official text, voices and movies. You still need the US discs, and none of the translated text or sound comes with Limitless Dragoon.
 
-1. Put the four Spanish disc files in the `isos` folder, next to your US ones. The file names don't matter.
-2. Start the game. It reads the Spanish discs once, which takes less than a minute on most computers.
-3. If the game isn't in Spanish yet, open Options, **User Interface**, and set **Language** to **Español**.
+1. Put the four German or Spanish disc files in the `isos` folder, next to your US ones. The file names don't matter.
+2. Start the game. It reads the language discs once, which takes less than a minute on most computers.
+3. If the game isn't in your language yet, open Options, **User Interface**, and set **Language** to **Deutsch** or **Español**.
 
-To hear the English voices with Spanish text, turn off **Language Disc Voices** on the **Audio** page. Without the Spanish discs, only the menus and settings are in Spanish.
+To hear the English voices with translated text, turn off **Language Disc Voices** on the **Audio** page. Without the language discs, only the menus and settings are translated.
 
 ### 4K texture pack (optional)
 

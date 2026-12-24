@@ -91,6 +91,14 @@ final class Lettering extends Font {
     private static final java.awt.Font SERIF=new java.awt.Font("Times New Roman",java.awt.Font.PLAIN,120);
     /** null if the computer has the font */
     private static final Letters DRAWN=Letters.unless(SERIF,"Times New Roman");
+    private static String german(String label) {
+        return switch(label) {
+            case "Next LV"->"Nchst LV";case "Body"->"Enrg.";case "Weapon"->"Waffe";case "Magic"->"Magie";
+            case "DAM%"->"SCHD%";case "Total"->"Gesamt";case "ADD"->"WEIT.";case "D'LV"->"D-LV";
+            case "Star\nDust"->"Star\ndust";case "Menu"->"Menü";case "ITEM"->"Ggst.";case "EXP"->"Erf";
+            case "SPEED"->"Gschw.";default->label;
+        };
+    }
     private static String spanish(String label) {
         return switch(label) {
             case "Next LV"->"Próx. NL";case "Body"->"Cuerpo";case "Weapon"->"Armas";case "Magic"->"Magia";
@@ -122,7 +130,9 @@ final class Lettering extends Font {
             default->null;
         };
         if(s==null)return null;
-        if(HDMenus.spanish())s=spanish(s);
+        s=switch(HDMenus.language()) {
+            case "de"->german(s);case "es"->spanish(s);default->s;
+        };
         int scale=12;
         BufferedImage image=new BufferedImage(w*scale,h*scale,BufferedImage.TYPE_INT_ARGB);
         var g=image.createGraphics();
@@ -141,7 +151,10 @@ final class Lettering extends Font {
                 case "Next LV"->38;case "Menu"->29;case "ADD"->29;
                 case "Star","Dust"->22;case "LV","SP"->14;
                 case "Próx. NL"->38;case "Cuerpo"->27;case "Armas"->25;case "Magia"->25;case "Golpes"->27;
-                case "ORO"->20;case "NL","PE","PS","PM"->13;case "NLD"->20;case "P."->8;case "Est."->16;case "Menú"->29;default->width;
+                case "ORO"->20;case "NL","PE","PS","PM"->13;case "NLD"->20;case "P."->8;case "Est."->16;case "Menú"->29;
+                case "Nchst LV"->38;case "Enrg."->24;case "Waffe"->25;case "Magie"->25;case "Gesamt"->28;
+                case "WEIT."->29;case "D-LV"->20;case "dust"->22;case "Menü"->29;case "Ggst."->26;case "Erf"->18;
+                case "Gschw."->34;default->width;
             };
             boolean header=v==136 || text.equals("Total");
             double x=digit?((u==224?8:6)-width)*.5:
