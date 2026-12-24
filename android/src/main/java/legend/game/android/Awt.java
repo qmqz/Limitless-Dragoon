@@ -84,22 +84,56 @@ public final class Awt {
   public static final class RenderingHints {
     public static final Object KEY_ANTIALIASING = null, VALUE_ANTIALIAS_ON = null;
     public static final Object KEY_STROKE_CONTROL = null, VALUE_STROKE_PURE = null;
+    public static final Object KEY_FRACTIONALMETRICS = null, VALUE_FRACTIONALMETRICS_ON = null;
     public static final Object KEY_INTERPOLATION = null, VALUE_INTERPOLATION_BILINEAR = null, VALUE_INTERPOLATION_BICUBIC = null;
+  }
+
+  public static final class AlphaComposite {
+    public static final AlphaComposite SrcOver = new AlphaComposite(1f);
+    private final float alpha;
+
+    private AlphaComposite(final float alpha) { this.alpha = alpha; }
+    public AlphaComposite derive(final float alpha) { return new AlphaComposite(alpha); }
   }
 
   public static final class Graphics2D {
     private final BufferedImage image;
     private final Bitmap bitmap;
     private final Canvas canvas;
+    private final boolean child;
     private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+    private int clipSave = -1;
+    private float compositeAlpha = 1f;
+    private int baseAlpha = 255;
 
     private Graphics2D(final BufferedImage image) {
       this.image = image;
       this.bitmap = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888);
       this.canvas = new Canvas(this.bitmap);
+      this.child = false;
     }
 
-    public void dispose() { this.image.load(this.bitmap); }
+    private Graphics2D(final Graphics2D parent, final int x, final int y, final int w, final int h) {
+      this.image = parent.image;
+      this.bitmap = parent.bitmap;
+      this.canvas = parent.canvas;
+      this.child = true;
+      this.canvas.save();
+      this.canvas.clipRect(x, y, x + w, y + h);
+      this.canvas.translate(x, y);
+    }
+
+    public Graphics2D create(final int x, final int y, final int w, final int h) {
+      return new Graphics2D(this, x, y, w, h);
+    }
+
+    public void dispose() {
+      if(this.child) {
+        this.canvas.restore();
+      } else {
+        this.image.load(this.bitmap);
+      }
+    }
 
     /** Everything is antialiased and filtered */
     public void setRenderingHint(final Object key, final Object value) { }
@@ -108,14 +142,47 @@ public final class Awt {
     public void translate(final double x, final double y) { this.canvas.translate((float)x, (float)y); }
     public void scale(final double x, final double y) { this.canvas.scale((float)x, (float)y); }
     public void rotate(final double angle) { this.canvas.rotate((float)Math.toDegrees(angle)); }
+    public void rotate(final double angle, final double x, final double y) { this.canvas.rotate((float)Math.toDegrees(angle), (float)x, (float)y); }
     public void transform(final AffineTransform transform) { this.canvas.concat(transform.matrix); }
+    @SuppressWarnings("deprecation")
+    public AffineTransform getTransform() {
+      final AffineTransform copy = new AffineTransform();
+      this.canvas.getMatrix(copy.matrix);
+      return copy;
+    }
     public void setTransform(final AffineTransform transform) { this.canvas.setMatrix(transform.matrix); }
-    public void clip(final Shape shape) { this.canvas.clipPath(shape.path); }
+    public Shape getClip() { return null; }
+    public void clip(final Shape shape) {
+      if(this.clipSave < 0) {
+        this.clipSave = this.canvas.save();
+      }
+      this.canvas.clipPath(shape.path);
+    }
+    public void setClip(final Shape shape) {
+      if(shape == null && this.clipSave >= 0) {
+        this.canvas.restoreToCount(this.clipSave);
+        this.clipSave = -1;
+      } else if(shape != null) {
+        this.clip(shape);
+      }
+    }
+
+    public void setComposite(final AlphaComposite composite) {
+      this.compositeAlpha = composite == null ? 1f : composite.alpha;
+      this.paint.setAlpha(Math.round(this.baseAlpha * this.compositeAlpha));
+    }
 
     public void setColor(final Color colour) { this.setPaint(colour); }
 
     public void setPaint(final Paint ink) {
-      this.paint.setColor(ink instanceof final Color colour ? colour.argb : 0xff000000);
+      if(ink instanceof final Color colour) {
+        this.paint.setColor(colour.argb);
+        this.baseAlpha = colour.argb >>> 24;
+      } else {
+        this.paint.setColor(0xff000000);
+        this.baseAlpha = 255;
+      }
+      this.paint.setAlpha(Math.round(this.baseAlpha * this.compositeAlpha));
       this.paint.setShader(ink.shader());
     }
 
@@ -130,10 +197,33 @@ public final class Awt {
       return this.paint;
     }
 
-    public void draw(final Shape shape) { this.canvas.drawPath(shape.path, this.style(android.graphics.Paint.Style.STROKE)); }
+    public void draw(final Shape shape) { shape.draw(this.canvas, this.style(android.graphics.Paint.Style.STROKE)); }
     public void fill(final Shape shape) { shape.fill(this.canvas, this.style(android.graphics.Paint.Style.FILL)); }
+    public void drawLine(final int x1, final int y1, final int x2, final int y2) { this.canvas.drawLine(x1, y1, x2, y2, this.style(android.graphics.Paint.Style.STROKE)); }
+    public void drawRect(final int x, final int y, final int w, final int h) { this.canvas.drawRect(x, y, x + w, y + h, this.style(android.graphics.Paint.Style.STROKE)); }
+    public void drawOval(final int x, final int y, final int w, final int h) { this.canvas.drawOval(x, y, x + w, y + h, this.style(android.graphics.Paint.Style.STROKE)); }
     public void fillRect(final int x, final int y, final int w, final int h) { this.canvas.drawRect(x, y, x + w, y + h, this.style(android.graphics.Paint.Style.FILL)); }
     public void fillOval(final int x, final int y, final int w, final int h) { this.canvas.drawOval(x, y, x + w, y + h, this.style(android.graphics.Paint.Style.FILL)); }
+    public void fillRoundRect(final int x, final int y, final int w, final int h, final int arcW, final int arcH) {
+      this.canvas.drawRoundRect(x, y, x + w, y + h, arcW / 2f, arcH / 2f, this.style(android.graphics.Paint.Style.FILL));
+    }
+    public void drawPolygon(final int[] xs, final int[] ys, final int n) { this.canvas.drawPath(polyPath(xs, ys, n, true), this.style(android.graphics.Paint.Style.STROKE)); }
+    public void fillPolygon(final int[] xs, final int[] ys, final int n) { this.canvas.drawPath(polyPath(xs, ys, n, true), this.style(android.graphics.Paint.Style.FILL)); }
+    public void drawPolyline(final int[] xs, final int[] ys, final int n) { this.canvas.drawPath(polyPath(xs, ys, n, false), this.style(android.graphics.Paint.Style.STROKE)); }
+
+    private static Path polyPath(final int[] xs, final int[] ys, final int n, final boolean close) {
+      final Path p = new Path();
+      if(n > 0) {
+        p.moveTo(xs[0], ys[0]);
+        for(int i = 1; i < n; i++) {
+          p.lineTo(xs[i], ys[i]);
+        }
+        if(close) {
+          p.close();
+        }
+      }
+      return p;
+    }
 
     /** AWT measures angles counterclockwise */
     public void drawArc(final int x, final int y, final int w, final int h, final int start, final int sweep) {
@@ -175,7 +265,13 @@ public final class Awt {
 
     public Color(final int rgb) { this(rgb, false); }
     public Color(final int r, final int g, final int b) { this(r << 16 | g << 8 | b); }
+    public Color(final int r, final int g, final int b, final int a) { this(a << 24 | r << 16 | g << 8 | b, true); }
     public Color(final int argb, final boolean alpha) { this.argb = alpha ? argb : argb | 0xff000000; }
+
+    public int getRGB() { return this.argb; }
+    public int getRed() { return this.argb >> 16 & 0xff; }
+    public int getGreen() { return this.argb >> 8 & 0xff; }
+    public int getBlue() { return this.argb & 0xff; }
 
     @Override public Shader shader() { return null; }
 
@@ -273,16 +369,43 @@ public final class Awt {
   public abstract static class Shape {
     final Path path = new Path();
 
+    void draw(final Canvas canvas, final android.graphics.Paint paint) { canvas.drawPath(this.path, paint); }
     void fill(final Canvas canvas, final android.graphics.Paint paint) { canvas.drawPath(this.path, paint); }
   }
 
-  public static final class Path2D {
-    public static final class Double extends Shape {
+  public static class Path2D extends Shape {
+    public static final class Double extends Path2D {
       public void moveTo(final double x, final double y) { this.path.moveTo((float)x, (float)y); }
       public void lineTo(final double x, final double y) { this.path.lineTo((float)x, (float)y); }
       public void quadTo(final double x1, final double y1, final double x, final double y) { this.path.quadTo((float)x1, (float)y1, (float)x, (float)y); }
       public void curveTo(final double x1, final double y1, final double x2, final double y2, final double x, final double y) { this.path.cubicTo((float)x1, (float)y1, (float)x2, (float)y2, (float)x, (float)y); }
       public void closePath() { this.path.close(); }
+    }
+  }
+
+  public static class Ellipse2D extends Shape {
+    public static final class Double extends Ellipse2D {
+      public Double(final double x, final double y, final double w, final double h) {
+        this.path.addOval((float)x, (float)y, (float)(x + w), (float)(y + h), Path.Direction.CW);
+      }
+    }
+  }
+
+  public static final class Arc2D extends Shape {
+    public static final int OPEN = 0;
+    public static final class Double extends Shape {
+      public Double(final double x, final double y, final double w, final double h, final double start, final double extent, final int type) {
+        this.path.addArc((float)x, (float)y, (float)(x + w), (float)(y + h), (float)-start, (float)-extent);
+      }
+    }
+  }
+
+  public static final class Line2D extends Shape {
+    public static final class Double extends Shape {
+      public Double(final double x1, final double y1, final double x2, final double y2) {
+        this.path.moveTo((float)x1, (float)y1);
+        this.path.lineTo((float)x2, (float)y2);
+      }
     }
   }
 
@@ -296,13 +419,30 @@ public final class Awt {
 
   public record Rectangle2D(double getX, double getY, double getWidth, double getHeight) {
     public boolean isEmpty() { return this.getWidth <= 0 || this.getHeight <= 0; }
+    public double getMinY() { return this.getY; }
+    public double getMaxY() { return this.getY + this.getHeight; }
+    public double getCenterX() { return this.getX + this.getWidth * 0.5; }
+    public double getCenterY() { return this.getY + this.getHeight * 0.5; }
+
+    public static final class Float extends Shape {
+      public Float(final float x, final float y, final float w, final float h) {
+        this.path.addRect(x, y, x + w, y + h, Path.Direction.CW);
+      }
+    }
+
+    public static final class Double extends Shape {
+      public Double(final double x, final double y, final double w, final double h) {
+        this.path.addRect((float)x, (float)y, (float)(x + w), (float)(y + h), Path.Direction.CW);
+      }
+    }
   }
 
   public record FontRenderContext(AffineTransform transform, boolean antialiased, boolean fractional) { }
 
   /** Phones don't have the fonts, so every text the menus set in them is shipped as a mask by tools/MenuLettering.java. */
   public static final class Font {
-    public static final int PLAIN = 0;
+    public static final int PLAIN = 0, BOLD = 1;
+    public static final String DIALOG = "Dialog";
     private static final Map<String, Map<String, GlyphVector>> FACES = new HashMap<>();
 
     private final String name;
@@ -310,17 +450,26 @@ public final class Awt {
 
     public Font(final String name, final int style, final int size) {
       if(FACES.isEmpty()) {
-        load();
+        load("/seraphim/hdmenus/lettering.mask");
+        load("/seraphim/effects/lettering.mask");
       }
-      this.name = name;
-      this.glyphs = FACES.get(name);
+      this.name = style == BOLD && !name.endsWith(" Bold") ? name + " Bold" : name;
+      this.glyphs = FACES.getOrDefault(this.name, Map.of());
+    }
+
+    public Font deriveFont(final int style) {
+      return new Font(this.name, style, 120);
     }
 
     /** Every font asked for is in the mask */
     public String getFamily() { return this.name; }
 
-    private static void load() {
-      try(final DataInputStream in = new DataInputStream(new GZIPInputStream(Font.class.getResourceAsStream("/seraphim/hdmenus/lettering.mask")))) {
+    private static void load(final String resource) {
+      final InputStream raw = Font.class.getResourceAsStream(resource);
+      if(raw == null) {
+        return;
+      }
+      try(final DataInputStream in = new DataInputStream(new GZIPInputStream(raw))) {
         for(int left = in.readInt(); left > 0; left--) {
           final Map<String, GlyphVector> face = FACES.computeIfAbsent(in.readUTF(), key -> new HashMap<>());
           final String text = in.readUTF();
@@ -344,7 +493,7 @@ public final class Awt {
     public GlyphVector createGlyphVector(final FontRenderContext context, final String text) {
       final GlyphVector vector = this.glyphs.get(text);
       if(vector == null) {
-        throw new IllegalArgumentException("Add \"" + text + "\" to MenuLettering");
+        throw new IllegalArgumentException("Add \"" + text + "\" to MenuLettering/EffectsLettering (" + this.name + ")");
       }
       return vector;
     }
@@ -366,6 +515,22 @@ public final class Awt {
     }
 
     public Rectangle2D getBounds2D() { return this.glyphs.getVisualBounds; }
+
+    @Override void draw(final Canvas canvas, final android.graphics.Paint paint) {
+      final float r = Math.max(0.25f, paint.getStrokeWidth() * 0.5f);
+      final Bitmap mask = Bitmap.createBitmap(this.glyphs.width, this.glyphs.mask.length / this.glyphs.width, Bitmap.Config.ALPHA_8);
+      mask.copyPixelsFromBuffer(ByteBuffer.wrap(this.glyphs.mask));
+      for(int i = 0; i < 8; i++) {
+        final double a = i * Math.PI / 4;
+        canvas.save();
+        canvas.translate((float)(Math.cos(a) * r), (float)(Math.sin(a) * r));
+        canvas.concat(this.matrix);
+        canvas.scale(1 / this.glyphs.scale, 1 / this.glyphs.scale);
+        canvas.drawBitmap(mask, this.glyphs.x, this.glyphs.y, paint);
+        canvas.restore();
+      }
+      mask.recycle();
+    }
 
     @Override void fill(final Canvas canvas, final android.graphics.Paint paint) {
       final Bitmap mask = Bitmap.createBitmap(this.glyphs.width, this.glyphs.mask.length / this.glyphs.width, Bitmap.Config.ALPHA_8);
