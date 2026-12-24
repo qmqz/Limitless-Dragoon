@@ -25,6 +25,10 @@ These are part of every download and on from the start. Each one has its own swi
 
 **The biggest change is the optional HD art**, a separate download: a [4K pack for computers](#4k-texture-pack-optional) and a 2K pack that the phone app gets by itself. It has remade backgrounds, sharper characters, and **HD battle arenas** with detailed ground, scenery and skies. Without it you see the original art.
 
+![The world map before and after, with the HD art](docs/images/world-map-before-after.jpg)
+
+*The world map with the original look (left) and with the 2K HD art (right). Taken on a computer.*
+
 You can go further in the options:
 
 - **3D at up to 8K**, widescreen in battles and on the world map, and smoother motion: battles at up to 240 FPS, and towns and the world map at up to 240 FPS. Game speed and addition timing stay the same.
