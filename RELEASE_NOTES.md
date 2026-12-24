@@ -1,24 +1,41 @@
-# Limitless Dragoon 2.0.1
+# Limitless Dragoon 2.0.2
 
-A small update that fixes the updater and five other bugs.
+Sound effects are fixed on Android, and you can play in Spanish with your own Spanish discs.
 
 ## Fixed
 
-- **The update notice** no longer offers the version you already have. Version 2.0 kept offering 2.0 again. The game now compares version numbers, so an older release can't be offered either.
-- **Renaming a save** now changes the name you see in the list. Before, only the file was renamed.
-- **Replacement music from mods** now gets quieter and louder when a scene asks for it, like the original music does.
-- **Settings:** if one setting can't be read, only that one goes back to its default. Before, it could cost you all of them.
-- **Android:** if the app closes while it moves the game data between phone storage and SD card, the finished copy is kept. Before, you could have to prepare the game from the discs again.
-- **For mod makers:** script command 82 ends its script again, as in the original game. The game's own scripts don't use it.
+- **Android: missing sound effects.** The app could play without any sound effects, including the ones in battle and the voices that call out additions. Music kept playing. The PC version didn't have this problem.
+
+## New: play in Spanish
+
+If you also own the Spanish release, you can play with its official text, voices and movies. You need the four US discs **and** the four Spanish discs. None of the Spanish text, voices or movies come with Limitless Dragoon, the game reads them from your own discs.
+
+**On PC**
+
+1. Put the four Spanish disc files in the `isos` folder, next to your US ones. The file names don't matter.
+2. Start the game. It reads the Spanish discs once, which takes less than a minute on most computers.
+3. If the game isn't in Spanish yet, open Options, **User Interface**, and set **Language** to **Español**.
+
+**On Android**
+
+1. Hold your finger on the Limitless Dragoon icon, then tap **Setup and HD art**.
+2. Add the four Spanish disc files under **Spanish discs (optional)**. If setup asks for your US discs too, add them again.
+3. Press Start, then set **Language** to **Español** in the options.
+
+To hear the English voices with Spanish text, turn off **Language Disc Voices** on the **Audio** page. Without the Spanish discs, only the menus and settings are in Spanish.
+
+One line by a guard in Hellena Prison is still in English.
 
 ## Updating on PC
 
-**From 2.0:** click the update notice on the title screen, or press the button shown next to it. When the updater says it's done, close it and start the game again. Version 2.0.1 has the same mods as 2.0, so you don't need to copy anything into your `mods` folder. Your saves, settings and discs stay.
+**From 2.0 or 2.0.1:** click the update notice on the title screen, or press the button shown next to it. When the updater says it's done, close it and start the game again. Your saves, settings and discs stay.
+
+The updater leaves your `mods` folder alone. To play in Spanish with the HD menus, also copy `HDMenus-v09.jar` from the `mods` folder of the 2.0.2 download over the one you have. It has the same name, but the new one knows the Spanish words.
 
 **From 1.0.8 or older:** the updater leaves your `mods` folder alone, so swap the bundled mods yourself after updating:
 
 1. In your `mods` folder, delete the older `ArenaHD`, `HDParty`, `HDMenus`, `WaterFX`, `Transitions` and `WorldFX` files.
-2. Copy `ArenaHD-v14.jar`, `HDParty-v02.jar`, `HDMenus-v09.jar`, `WaterFX-v05.jar`, `Transitions-v02.jar` and `WorldFX-v06.jar` there from the `mods` folder of the 2.0.1 download.
+2. Copy `ArenaHD-v14.jar`, `HDParty-v02.jar`, `HDMenus-v09.jar`, `WaterFX-v05.jar`, `Transitions-v02.jar` and `WorldFX-v06.jar` there from the `mods` folder of the 2.0.2 download.
 
 For a new install, the [README](https://github.com/qmqz/Limitless-Dragoon#play-on-a-computer) explains every step.
 
@@ -28,7 +45,8 @@ The Android app doesn't show a notice when there is a new version. Download `Lim
 
 ## What hasn't been tested
 
-- This Android version hasn't been run on a phone. Earlier test versions ran on one phone, a Pixel 11 Pro XL.
+- **Android:** this version hasn't been run on a phone, so the sound fix and the Spanish discs were only tested on a computer. If you still don't hear sound effects, please tell us.
+- **Spanish:** selected scenes were tested on PC, not the whole game.
 - **Steam Deck and Mac** are still experimental. Nobody has told us yet how they run on a real Deck or Mac.
 
 If something goes wrong, [please tell us](https://github.com/qmqz/Limitless-Dragoon/issues) which device you have and where you were in the game.
