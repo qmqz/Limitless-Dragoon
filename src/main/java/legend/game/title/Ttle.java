@@ -200,7 +200,7 @@ public class Ttle extends EngineState<Ttle> {
 
   private Updater.Release update;
   private volatile SelfUpdater.UpdateProgress updateProgress;
-  private boolean updateInProgress;
+  private volatile boolean updateInProgress;
 
   private static WindowEvents.Cursor onMouseMove;
   private static WindowEvents.Click onMouseRelease;
@@ -941,7 +941,7 @@ public class Ttle extends EngineState<Ttle> {
 
     final boolean launched = SelfUpdater.launchUpdater(downloadUrl, progress -> {
       this.updateProgress = progress;
-      if(progress.state() == SelfUpdater.UpdateState.FAILED) {
+      if(progress.state() == SelfUpdater.UpdateState.FAILED || progress.state() == SelfUpdater.UpdateState.DONE) {
         this.updateInProgress = false;
       }
     });

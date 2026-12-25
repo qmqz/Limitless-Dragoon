@@ -239,7 +239,12 @@ public final class ModGl {
     }
     GlNative.glUseProgram(program);
   }
-  public static void glDeleteProgram(final int program) { GlNative.glDeleteProgram(program); }
+  public static void glDeleteProgram(final int program) {
+    if(GameEngine.RENDERER != null && GameEngine.RENDERER.api() instanceof final GlCommonBase base) {
+      base.invalidateProgram(program);
+    }
+    GlNative.glDeleteProgram(program);
+  }
   public static String glGetProgramInfoLog(final int program) { return GlNative.glGetProgramInfoLog(program); }
 
   public static int glGetProgrami(final int program, final int name) {

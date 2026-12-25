@@ -67,7 +67,6 @@ public final class DynamicResolution {
       .putBoolean(PREF, resolved != ResolutionScaler.Mode.OFF)
       .apply();
     if(prev != resolved) {
-      rungs = null;
       if(scaler != null) {
         scaler.reset();
       }

@@ -25,8 +25,9 @@ import java.util.function.Consumer;
  * Android variant: checks this repo's GitHub releases on a background thread
  * via HttpURLConnection (java.net.http doesn't exist before API 33). Public
  * surface matches upstream Updater; {@link Release#getPlatformDownloadUrl()}
- * always returns null so the title screen falls back to opening the release
- * page in a browser.
+ * returns the release's Android APK URL so {@link SelfUpdater} can download
+ * and install it in-app (falling back to the release page in a browser if a
+ * release has no APK asset).
  */
 public class Updater {
   private static final Logger LOGGER = LogManager.getFormatterLogger(Updater.class);
@@ -177,11 +178,25 @@ public class Updater {
       this.assetUrls = assetUrls;
     }
 
+    private static final String ANDROID_APK_ASSET = "Limitless_Dragoon_Android.apk";
+
     /**
-     * Android assets aren't platform downloads; returns null so the caller
-     * opens the release page in a browser instead.
+     * Returns the download URL for the Android APK asset in this release, or
+     * {@code null} if the release has no APK (so the caller falls back to
+     * opening the release page in a browser).
      */
     public String getPlatformDownloadUrl() {
+      final String exact = this.assetUrls.get(ANDROID_APK_ASSET);
+      if(exact != null) {
+        return exact;
+      }
+
+      for(final Map.Entry<String, String> entry : this.assetUrls.entrySet()) {
+        if(entry.getKey().toLowerCase(java.util.Locale.ROOT).endsWith(".apk")) {
+          return entry.getValue();
+        }
+      }
+
       return null;
     }
 

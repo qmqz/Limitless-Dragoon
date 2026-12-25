@@ -71,6 +71,52 @@ public final class AndroidEnv {
     return act;
   }
 
+  /**
+   * Starts an Activity using the foreground Activity when available (preferred on
+   * Android 14+ to avoid background activity launch restrictions), falling back
+   * to the application Context with {@code FLAG_ACTIVITY_NEW_TASK}.
+   */
+  public static boolean startActivity(final android.content.Intent intent) {
+    final android.app.Activity act = liveActivity();
+    if(act != null) {
+      if(android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+        if(!act.isFinishing() && !act.isDestroyed()) {
+          try {
+            act.startActivity(intent);
+            return true;
+          } catch(final RuntimeException e) {
+            Log.w("AndroidEnv", "Failed to start activity from live Activity", e);
+            return false;
+          }
+        }
+      } else {
+        act.runOnUiThread(() -> {
+          if(!act.isFinishing() && !act.isDestroyed()) {
+            try {
+              act.startActivity(intent);
+            } catch(final RuntimeException e) {
+              Log.w("AndroidEnv", "Failed to start activity from live Activity", e);
+            }
+          }
+        });
+        return true;
+      }
+    }
+    final Context ctx = context;
+    if(ctx == null) {
+      return false;
+    }
+    final android.content.Intent copy = new android.content.Intent(intent);
+    copy.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+    try {
+      ctx.startActivity(copy);
+      return true;
+    } catch(final RuntimeException e) {
+      Log.w("AndroidEnv", "Failed to start activity from application Context", e);
+      return false;
+    }
+  }
+
   /** Game thread -> UI thread: apply a requested orientation to the Activity. */
   public static void setOrientation(final legend.core.platform.input.Orientation orientation) {
     final android.app.Activity act = liveActivity();

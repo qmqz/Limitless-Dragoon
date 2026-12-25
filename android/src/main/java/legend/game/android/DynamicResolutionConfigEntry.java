@@ -1,12 +1,13 @@
 package legend.game.android;
 
+import legend.core.IoHelper;
 import legend.core.lang.I18nText;
 import legend.core.lang.TextComponent;
 import legend.game.inventory.screens.controls.Dropdown;
 import legend.game.saves.ConfigCategory;
 import legend.game.saves.ConfigCollection;
+import legend.game.saves.ConfigEntry;
 import legend.game.saves.ConfigStorageLocation;
-import legend.game.saves.EnumConfigEntry;
 
 /**
  * Options &gt; Dynamic resolution dropdown. Mirrors the AndroidEnv pref the
@@ -14,9 +15,15 @@ import legend.game.saves.EnumConfigEntry;
  * the maximum, and the selected preset controls how aggressively internal
  * resolution scales down under sustained frame misses.
  */
-public class DynamicResolutionConfigEntry extends EnumConfigEntry<ResolutionScaler.Mode> {
+public class DynamicResolutionConfigEntry extends ConfigEntry<ResolutionScaler.Mode> {
   public DynamicResolutionConfigEntry() {
-    super(ResolutionScaler.Mode.class, ResolutionScaler.Mode.OFF, ConfigStorageLocation.GLOBAL, ConfigCategory.GRAPHICS);
+    super(
+      ResolutionScaler.Mode.OFF,
+      ConfigStorageLocation.GLOBAL,
+      ConfigCategory.GRAPHICS,
+      IoHelper::enumToBytes,
+      DynamicResolutionConfigEntry::decodeMode
+    );
 
     this.setEditControl((current, gameState) -> {
       final ResolutionScaler.Mode effective = DynamicResolution.mode();
@@ -33,6 +40,14 @@ public class DynamicResolutionConfigEntry extends EnumConfigEntry<ResolutionScal
 
       return dropdown;
     });
+  }
+
+  private static ResolutionScaler.Mode decodeMode(final byte[] bytes) {
+    // Migrate 2.1.3 and earlier 1-byte boolean config ("dynamic_resolution") cleanly
+    if(bytes != null && bytes.length == 1) {
+      return bytes[0] != 0 ? ResolutionScaler.Mode.BALANCED : ResolutionScaler.Mode.OFF;
+    }
+    return IoHelper.enumFromBytes(ResolutionScaler.Mode.class, bytes, ResolutionScaler.Mode.OFF);
   }
 
   @Override

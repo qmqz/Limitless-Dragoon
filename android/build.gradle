@@ -1682,7 +1682,7 @@ void main() {'''
 
   // Android: replicate tmd.gsh's near-plane face cull for the GS-less
   // ES 3.1 path — a NaN clip position kills the whole primitive.
-  if(zfar >= vs_out.viewspaceZ * 2.0) {
+  if(zfar > 0.0 && zfar >= vs_out.viewspaceZ * 2.0) {
     gl_Position = vec4(0.0 / 0.0);
   }'''
       }

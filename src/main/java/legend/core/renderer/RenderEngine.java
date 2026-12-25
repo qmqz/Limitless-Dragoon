@@ -326,6 +326,12 @@ public class RenderEngine {
     }
   );
 
+  private final OverworldSkybox overworldSkybox = new OverworldSkybox();
+  private final long skyboxStartNanos = System.nanoTime();
+  private int overworldSkyboxContinent;
+  private float overworldSkyboxBrightness;
+  private boolean disablePs1NearCull;
+
   private static final int RENDER_BUFFER_COUNT = 2;
   Shader<ShaderOptionsStandard> standardShader;
   ShaderOptionsStandard standardShaderOptions;
@@ -850,6 +856,7 @@ public class RenderEngine {
     final Shader<ShaderOptionsScreen> screenShader = ShaderManager.addShader(SCREEN_SHADER);
     final ShaderOptionsScreen screenShaderOptions = screenShader.makeOptions();
     this.worldEffects.init();
+    this.overworldSkybox.init();
     this.standardShader = ShaderManager.addShader(STANDARD_SHADER);
     this.standardShaderOptions = this.standardShader.makeOptions();
     this.tmdShader = ShaderManager.addShader(TMD_SHADER);
@@ -1352,6 +1359,8 @@ public class RenderEngine {
 
     // Anything that takes over the callback, like movies, doesn't have a world
     this.worldDepth = -1.0f;
+    this.overworldSkyboxBrightness = 0.0f;
+    this.disablePs1NearCull = false;
 
     // Run game callback
     this.renderCallback.run();
@@ -1372,6 +1381,25 @@ public class RenderEngine {
     this.worldDepth = depth;
   }
 
+  /**
+   * Enables the 3D procedural overworld skybox for the current tick. Reset to inactive before each game tick.
+   *
+   * @param continentNum continent index (0..7) selecting the sky atmosphere palette
+   * @param brightness   overall skybox brightness in [0, 1]
+   */
+  public void setOverworldSkybox(final int continentNum, final float brightness) {
+    this.overworldSkyboxContinent = continentNum;
+    this.overworldSkyboxBrightness = Math.max(0.0f, Math.min(1.0f, brightness));
+  }
+
+  /**
+   * Disables PS1's whole-triangle {@code zfar >= viewspaceZ * 2} near-cull for the current tick so
+   * close-up cameras (Horizon / First-Person world map) use smooth hardware near-plane clipping.
+   */
+  public void setDisablePs1NearCull(final boolean disable) {
+    this.disablePs1NearCull = disable;
+  }
+
   private void renderBatch(final RenderBatch batch, final boolean applyEffects) {
     if(batch.needsSorting) {
       this.sortPerspectivePool(batch.modelPool);
@@ -1389,6 +1417,19 @@ public class RenderEngine {
     this.api.wireframe(false);
     this.setProjectionMode(batch, ProjectionMode._2D);
     this.renderPool(batch.orthoPool, false, applyEffects ? Layer.WORLD : Layer.ALL);
+
+    if(batch == this.mainBatch && this.overworldSkyboxBrightness > 0.001f) {
+      final float timeSeconds = (float)((System.nanoTime() - this.skyboxStartNanos) * 1.0e-9);
+      this.overworldSkybox.render(
+        this.api,
+        this.postQuad,
+        this.camera3d,
+        batch.perspectiveProjection,
+        this.overworldSkyboxContinent,
+        this.overworldSkyboxBrightness,
+        timeSeconds
+      );
+    }
 
     this.api.wireframe(this.wireframeMode);
     this.setProjectionMode(batch, ProjectionMode._3D);
@@ -1723,8 +1764,9 @@ public class RenderEngine {
     // znear
     this.projectionBuffer.put(0, 0.0f);
 
-    // zfar
-    this.projectionBuffer.put(1, GTE.getProjectionPlaneDistance());
+    // zfar (negated when PS1 whole-face near-cull is disabled for close-up world map cameras)
+    final float h = GTE.getProjectionPlaneDistance();
+    this.projectionBuffer.put(1, this.disablePs1NearCull ? -h : h);
 
     // zdiff
     this.projectionBuffer.put(2, 1.0f / 1000000.0f);

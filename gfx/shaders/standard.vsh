@@ -143,7 +143,7 @@ void main() {
   }
 
   if(projectionMode == 2) {
-    gl_Position.xy += t.screenOffset.xy * (gl_Position.z / zfar);
+    gl_Position.xy += t.screenOffset.xy * (gl_Position.z / abs(zfar));
   } else {
     gl_Position.xy += t.screenOffset.xy;
   }

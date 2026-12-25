@@ -101,6 +101,7 @@ import legend.game.modding.coremod.config.TransformationModeConfigEntry;
 import legend.game.modding.coremod.config.UnlockPartyConfig;
 import legend.game.modding.coremod.config.VsyncModeConfigEntry;
 import legend.game.modding.coremod.config.WidescreenModeConfig;
+import legend.game.modding.coremod.config.WorldMapCameraModeConfig;
 import legend.game.modding.coremod.shops.EquipmentShopExtension;
 import legend.game.modding.coremod.shops.GoodShopExtension;
 import legend.game.modding.coremod.shops.ItemShopExtension;
@@ -175,6 +176,7 @@ public class CoreMod {
   // Global Config — Graphics & Display
   // =========================================================================
   public static final RegistryDelegate<WidescreenModeConfig> WIDESCREEN_MODE_CONFIG = CONFIG_REGISTRAR.register("widescreen_mode", WidescreenModeConfig::new);
+  public static final RegistryDelegate<WorldMapCameraModeConfig> WORLD_MAP_CAMERA_MODE_CONFIG = CONFIG_REGISTRAR.register("world_map_camera_mode", WorldMapCameraModeConfig::new);
   /** @deprecated Legacy compatibility alias for pre-#2938 mods (mirrored from {@link #WIDESCREEN_MODE_CONFIG}). */
   @Deprecated
   public static final RegistryDelegate<BoolConfigEntry> ALLOW_WIDESCREEN_CONFIG = CONFIG_REGISTRAR.register("allow_widescreen", AllowWidescreenConfigEntry::new);

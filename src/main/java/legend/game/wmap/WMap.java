@@ -150,6 +150,7 @@ import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_LEFT;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_RIGHT;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_UP;
 import static legend.game.modding.coremod.CoreMod.RUN_BY_DEFAULT;
+import static legend.game.modding.coremod.CoreMod.WORLD_MAP_CAMERA_MODE_CONFIG;
 import static legend.game.sound.Audio.addSoundFile;
 import static legend.game.sound.Audio.getLoadedAudioFiles;
 import static legend.game.sound.Audio.loadSshdAndSoundbank;
@@ -290,6 +291,14 @@ public class WMap extends EngineState<WMap> {
   private Obj mcqObj;
 
   private float mcqColour_800c6794;
+
+  // Optional Horizon (over-the-shoulder) and First-Person overworld camera state
+  private WorldMapCameraMode configuredCameraMode = WorldMapCameraMode.CLASSIC;
+  private WorldMapCameraMode activeCameraMode = WorldMapCameraMode.CLASSIC;
+  private boolean cameraModeInitialized;
+  private float customCameraBlend;
+  private boolean manualCameraLookActive;
+  private final GsRVIEW2 customCameraRview = new GsRVIEW2();
 
   public final MapState100 mapState_800c6798 = new MapState100();
 
@@ -1284,7 +1293,103 @@ public class WMap extends EngineState<WMap> {
     }
 
     //LAB_800d2ec4
-    GsSetRefView2L(cameraAndLights.currRview2_00);
+    this.syncWorldMapCameraMode();
+    if(this.isCustomWorldMapCameraEligible()) {
+      final float targetBlend = switch(this.activeCameraMode) {
+        case CLASSIC -> 0.0f;
+        case HORIZON -> 1.0f;
+        case FIRST_PERSON -> 2.0f;
+      };
+      final float step = 0.14f / (3.0f / vsyncMode_8007a3b8);
+      if(this.customCameraBlend < targetBlend) {
+        this.customCameraBlend = Math.min(targetBlend, this.customCameraBlend + step);
+      } else if(this.customCameraBlend > targetBlend) {
+        this.customCameraBlend = Math.max(targetBlend, this.customCameraBlend - step);
+      }
+
+      if(this.customCameraBlend > 0.001f) {
+        final boolean rotateLeftHeld = PLATFORM.isActionHeld(INPUT_ACTION_WMAP_ROTATE_LEFT.get());
+        final boolean rotateRightHeld = PLATFORM.isActionHeld(INPUT_ACTION_WMAP_ROTATE_RIGHT.get());
+        final float turnSpeed = 0.055f / (3.0f / vsyncMode_8007a3b8);
+        if(rotateLeftHeld != rotateRightHeld) {
+          cameraAndLights.mapRotating_80 = false;
+          cameraAndLights.currMapRotation_70.y = MathHelper.floorMod(
+            cameraAndLights.currMapRotation_70.y + (rotateRightHeld ? -turnSpeed : turnSpeed),
+            MathHelper.TWO_PI
+          );
+          cameraAndLights.mapRotationDirection = (int)MathHelper.floorMod(
+            Math.round(cameraAndLights.currMapRotation_70.y / (MathHelper.TWO_PI / 8.0f)),
+            8
+          );
+          this.rotateCoord2(cameraAndLights.currMapRotation_70, cameraAndLights.coord2_20);
+          this.manualCameraLookActive = true;
+        } else {
+          // Once Dart starts walking again, smoothly return behind his back
+          final Vector3f prevPos = this.modelAndAnimData_800c66a8.prevPlayerPos_84;
+          final Vector3f currPos = this.modelAndAnimData_800c66a8.currPlayerPos_94;
+          final float dx = currPos.x - prevPos.x;
+          final float dz = currPos.z - prevPos.z;
+          if(dx * dx + dz * dz > 0.01f) {
+            this.manualCameraLookActive = false;
+          }
+
+          if(!this.manualCameraLookActive && !cameraAndLights.mapRotating_80) {
+            final float desiredYaw = MathHelper.floorMod(this.modelAndAnimData_800c66a8.playerRotation_a4.y + MathHelper.PI, MathHelper.TWO_PI);
+            // MathHelper.closestAngle(a, b) returns the signed delta in [-PI, PI)
+            final float delta = MathHelper.closestAngle(desiredYaw, cameraAndLights.currMapRotation_70.y);
+            if(Math.abs(delta) > 0.002f) {
+              final float followRate = 0.10f / (3.0f / vsyncMode_8007a3b8);
+              cameraAndLights.currMapRotation_70.y = MathHelper.floorMod(
+                cameraAndLights.currMapRotation_70.y + delta * followRate,
+                MathHelper.TWO_PI
+              );
+              cameraAndLights.mapRotationDirection = (int)MathHelper.floorMod(
+                Math.round(cameraAndLights.currMapRotation_70.y / (MathHelper.TWO_PI / 8.0f)),
+                8
+              );
+              this.rotateCoord2(cameraAndLights.currMapRotation_70, cameraAndLights.coord2_20);
+            }
+          }
+        }
+
+        final float viewY;
+        final float viewZ;
+        final float refY;
+        final float refZ;
+        final float projDist;
+        final float classicProj = cameraAndLights.projectionPlaneDistance_118;
+        if(this.customCameraBlend <= 1.0f) {
+          final float t = this.customCameraBlend * this.customCameraBlend * (3.0f - 2.0f * this.customCameraBlend);
+          viewY = cameraAndLights.currRview2_00.viewpoint_00.y + (-135.0f - cameraAndLights.currRview2_00.viewpoint_00.y) * t;
+          viewZ = cameraAndLights.currRview2_00.viewpoint_00.z + (-340.0f - cameraAndLights.currRview2_00.viewpoint_00.z) * t;
+          refY = cameraAndLights.currRview2_00.refpoint_0c.y + (-15.0f - cameraAndLights.currRview2_00.refpoint_0c.y) * t;
+          refZ = cameraAndLights.currRview2_00.refpoint_0c.z + (900.0f - cameraAndLights.currRview2_00.refpoint_0c.z) * t;
+          projDist = classicProj + (340.0f - classicProj) * t;
+        } else {
+          final float u = this.customCameraBlend - 1.0f;
+          final float t = u * u * (3.0f - 2.0f * u);
+          viewY = -135.0f + (-52.0f - (-135.0f)) * t;
+          viewZ = -340.0f + (8.0f - (-340.0f)) * t;
+          refY = -15.0f + (-50.0f - (-15.0f)) * t;
+          refZ = 900.0f;
+          projDist = 340.0f + (240.0f - 340.0f) * t;
+        }
+
+        this.customCameraRview.viewpoint_00.set(0.0f, viewY, viewZ);
+        this.customCameraRview.refpoint_0c.set(0.0f, refY, refZ);
+        this.customCameraRview.viewpointTwist_18 = cameraAndLights.currRview2_00.viewpointTwist_18;
+        this.customCameraRview.super_1c = cameraAndLights.coord2_20;
+        setProjectionPlaneDistance(projDist);
+        RENDERER.setDisablePs1NearCull(true);
+        GsSetRefView2L(this.customCameraRview);
+      } else {
+        GsSetRefView2L(cameraAndLights.currRview2_00);
+      }
+    } else {
+      this.customCameraBlend = 0.0f;
+      this.manualCameraLookActive = false;
+      GsSetRefView2L(cameraAndLights.currRview2_00);
+    }
     this.handleMapRotation();
 
     MathHelper.floorMod(cameraAndLights.currMapRotation_70, MathHelper.TWO_PI);
@@ -1314,7 +1419,7 @@ public class WMap extends EngineState<WMap> {
         case MAIN_LOOP_0:
           if(this.modelAndAnimData_800c66a8.zoomState_1f8 == ZoomState.LOCAL_0) {
             if(cameraAndLights.zoomStateIsLocal_c4) {
-              if(this.mapState_800c6798.continent_00 != Continent.ENDINESS_7) {
+              if(this.mapState_800c6798.continent_00 != Continent.ENDINESS_7 && this.customCameraBlend <= 0.001f) {
                 if(!cameraAndLights.mapRotating_80) {
                   //LAB_800d30d8
                   if(PLATFORM.isActionPressed(INPUT_ACTION_WMAP_ROTATE_RIGHT.get())) {
@@ -1399,13 +1504,21 @@ public class WMap extends EngineState<WMap> {
                 if(cameraAndLights.mapRotationState_110 == MapRotationState.MAIN_LOOP_0) {
                   if(PLATFORM.isActionPressed(INPUT_ACTION_WMAP_ZOOM_OUT.get())) {
                     if(this.modelAndAnimData_800c66a8.zoomState_1f8 == ZoomState.LOCAL_0) {
-                      playMenuSound(4);
-                      cameraAndLights.finalCameraY_9e = -9000;
-                      cameraAndLights.cameraUpdateState_c5 = CameraUpdateState.ZOOM_OUT_1;
-                      cameraAndLights.projectionDistanceState_11a = ProjectionDistanceState.INIT_VIEW_NEAR_1;
-                      this.initCameraZoomPositionAndRotationSteps(0);
-                      this.mapState_800c6798.disableInput_d0 = true;
-                      cameraAndLights.zoomStateIsLocal_c4 = false;
+                      if(this.activeCameraMode == WorldMapCameraMode.FIRST_PERSON) {
+                        playMenuSound(4);
+                        this.activeCameraMode = WorldMapCameraMode.HORIZON;
+                      } else if(this.activeCameraMode == WorldMapCameraMode.HORIZON) {
+                        playMenuSound(4);
+                        this.activeCameraMode = WorldMapCameraMode.CLASSIC;
+                      } else {
+                        playMenuSound(4);
+                        cameraAndLights.finalCameraY_9e = -9000;
+                        cameraAndLights.cameraUpdateState_c5 = CameraUpdateState.ZOOM_OUT_1;
+                        cameraAndLights.projectionDistanceState_11a = ProjectionDistanceState.INIT_VIEW_NEAR_1;
+                        this.initCameraZoomPositionAndRotationSteps(0);
+                        this.mapState_800c6798.disableInput_d0 = true;
+                        cameraAndLights.zoomStateIsLocal_c4 = false;
+                      }
                     }
                   }
 
@@ -1422,7 +1535,15 @@ public class WMap extends EngineState<WMap> {
                       this.modelAndAnimData_800c66a8.zoomState_1f8 = ZoomState.LOCAL_0;
                       //LAB_800d3898
                     } else if(this.modelAndAnimData_800c66a8.zoomState_1f8 == ZoomState.LOCAL_0) {
-                      playMenuSound(40);
+                      if(this.configuredCameraMode != WorldMapCameraMode.CLASSIC && this.activeCameraMode == WorldMapCameraMode.CLASSIC) {
+                        playMenuSound(4);
+                        this.activeCameraMode = WorldMapCameraMode.HORIZON;
+                      } else if(this.configuredCameraMode != WorldMapCameraMode.CLASSIC && this.activeCameraMode == WorldMapCameraMode.HORIZON) {
+                        playMenuSound(4);
+                        this.activeCameraMode = WorldMapCameraMode.FIRST_PERSON;
+                      } else {
+                        playMenuSound(40);
+                      }
                     }
                   }
                 }
@@ -1705,10 +1826,11 @@ public class WMap extends EngineState<WMap> {
     final WMapCameraAndLights19c0 cameraAndLights = this.wmapCameraAndLights19c0_800c66b0;
     cameraAndLights.mapRotationState_110 = MapRotationState.MAIN_LOOP_0;
     cameraAndLights.fadeOutZoomTick_10e = 0;
-    cameraAndLights.originalRview2_c8.viewpoint_00.set(cameraAndLights.currRview2_00.viewpoint_00);
-    cameraAndLights.originalRview2_c8.refpoint_0c.set(cameraAndLights.currRview2_00.refpoint_0c);
-    cameraAndLights.originalRview2_c8.viewpointTwist_18 = cameraAndLights.currRview2_00.viewpointTwist_18;
-    cameraAndLights.originalRview2_c8.super_1c = cameraAndLights.currRview2_00.super_1c;
+    final GsRVIEW2 startView = this.customCameraBlend > 0.001f ? this.customCameraRview : cameraAndLights.currRview2_00;
+    cameraAndLights.originalRview2_c8.viewpoint_00.set(startView.viewpoint_00);
+    cameraAndLights.originalRview2_c8.refpoint_0c.set(startView.refpoint_0c);
+    cameraAndLights.originalRview2_c8.viewpointTwist_18 = startView.viewpointTwist_18;
+    cameraAndLights.originalRview2_c8.super_1c = startView.super_1c;
     cameraAndLights.viewpointSwoopStepY_ec = (-100.0f - cameraAndLights.originalRview2_c8.viewpoint_00.y) / 16.0f;
     cameraAndLights.viewpointSwoopStepZ_f0 = (-600.0f - cameraAndLights.originalRview2_c8.viewpoint_00.z) / 16.0f;
     cameraAndLights.refpointSwoopStepY_f8 = (-90.0f - cameraAndLights.originalRview2_c8.refpoint_0c.y) / 16.0f;
@@ -2191,6 +2313,11 @@ public class WMap extends EngineState<WMap> {
     //LAB_800d90a8
     if(this.modelAndAnimData_800c66a8.zoomState_1f8 == ZoomState.WORLD_3) {
       return;
+    }
+
+    final float skyboxBrightness = this.getOverworldSkyboxBrightness();
+    if(skyboxBrightness > 0.001f) {
+      RENDERER.setOverworldSkybox(this.mapState_800c6798.continent_00.continentNum, skyboxBrightness);
     }
 
     //LAB_800d90cc
@@ -2882,9 +3009,12 @@ public class WMap extends EngineState<WMap> {
     }
 
     //LAB_800dc114
-    this.mcqTransforms.transfer.set(0.0f, -8.0f, 60000.0f);
-    RENDERER.queueOrthoModel(this.mcqObj, this.mcqTransforms, QueuedModelStandard.class)
-      .monochrome(this.mcqBrightness_800ef1a4);
+    final float coolonBackdrop = this.mcqBrightness_800ef1a4 * (1.0f - this.getOverworldSkyboxBrightness());
+    if(coolonBackdrop > 0.001f) {
+      this.mcqTransforms.transfer.set(0.0f, -8.0f, 60000.0f);
+      RENDERER.queueOrthoModel(this.mcqObj, this.mcqTransforms, QueuedModelStandard.class)
+        .monochrome(coolonBackdrop);
+    }
 
     //LAB_800dc164
   }
@@ -3185,7 +3315,10 @@ public class WMap extends EngineState<WMap> {
 
     //LAB_800e04fc
     final Model124 model = modelAndAnimData.models_0c[modelAndAnimData.modelIndex_1e4];
-    RENDERER.renderInterpolated(model, InterpolationMode.RIGID, () -> this.renderWmapModel(model));
+    final boolean hidePlayerForFirstPerson = this.customCameraBlend >= 1.65f && modelIndex == 0;
+    if(!hidePlayerForFirstPerson) {
+      RENDERER.renderInterpolated(model, InterpolationMode.RIGID, () -> this.renderWmapModel(model));
+    }
     GTE.setBackgroundColour(this.wmapCameraAndLights19c0_800c66b0.ambientLight_14c.x, this.wmapCameraAndLights19c0_800c66b0.ambientLight_14c.y, this.wmapCameraAndLights19c0_800c66b0.ambientLight_14c.z);
     this.handlePlayerMovement();
     this.updatePlayerModelPosition();
@@ -3416,6 +3549,9 @@ public class WMap extends EngineState<WMap> {
 
   @Method(0x800e1740L)
   private void renderDartShadow() {
+    if(this.customCameraBlend >= 1.65f) {
+      return;
+    }
     final Model124 model = this.modelAndAnimData_800c66a8.models_0c[this.modelAndAnimData_800c66a8.modelIndex_1e4];
     GsGetLw(model.coord2_14, this.modelAndAnimData_800c66a8.shadowTransforms);
     RENDERER.renderInterpolated(model, InterpolationMode.RIGID, () -> RENDERER.queueModel(this.modelAndAnimData_800c66a8.shadowObj, this.modelAndAnimData_800c66a8.shadowTransforms, QueuedModelStandard.class));
@@ -4050,6 +4186,44 @@ public class WMap extends EngineState<WMap> {
     this.mcqColour_800c6794 = 0.0f;
   }
 
+  private void syncWorldMapCameraMode() {
+    final WorldMapCameraMode mode = WORLD_MAP_CAMERA_MODE_CONFIG.isValid()
+      ? CONFIG.getConfig(WORLD_MAP_CAMERA_MODE_CONFIG.get())
+      : WorldMapCameraMode.CLASSIC;
+    if(!this.cameraModeInitialized || mode != this.configuredCameraMode) {
+      this.configuredCameraMode = mode;
+      this.activeCameraMode = mode;
+      this.cameraModeInitialized = true;
+    }
+  }
+
+  private boolean isCustomWorldMapCameraEligible() {
+    final WMapCameraAndLights19c0 cameraAndLights = this.wmapCameraAndLights19c0_800c66b0;
+    return this.modelAndAnimData_800c66a8.zoomState_1f8 == ZoomState.LOCAL_0
+      && cameraAndLights.zoomStateIsLocal_c4
+      && cameraAndLights.cameraUpdateState_c5 == CameraUpdateState.AWAIT_INPUT_0
+      && cameraAndLights.mapRotationState_110 == MapRotationState.MAIN_LOOP_0
+      && this.modelAndAnimData_800c66a8.coolonWarpState_220 == CoolonWarpState.NONE_0
+      && this.modelAndAnimData_800c66a8.fastTravelTransitionMode_250 == FastTravelTransitionMode.NONE_0
+      && this.mapState_800c6798.continent_00 != Continent.ENDINESS_7;
+  }
+
+  private float getOverworldSkyboxBrightness() {
+    if(this.worldMapState_800c6698 != WorldMapState.RENDER_5) {
+      return 0.0f;
+    }
+    if(
+      this.modelAndAnimData_800c66a8.coolonWarpState_220.state >= 2 &&
+        this.modelAndAnimData_800c66a8.coolonWarpState_220.state < 8
+    ) {
+      return 0.0f;
+    }
+    if(this.modelAndAnimData_800c66a8.zoomState_1f8 == ZoomState.WORLD_3) {
+      return 0.0f;
+    }
+    return Math.max(0.0f, Math.min(1.0f, 1.0f - this.mcqBrightness_800ef1a4));
+  }
+
   @Method(0x800e4e84L)
   private void renderMapBackground() {
     if((this.filesLoadedFlags_800c66b8.get() & 0x1) == 0) {
@@ -4065,10 +4239,16 @@ public class WMap extends EngineState<WMap> {
       }
     }
 
+    // Suppress the dimmed 4:3 parchment backdrop while the 3D overworld skybox is visible
+    final float backdropColour = this.mcqColour_800c6794 * (1.0f - this.getOverworldSkyboxBrightness());
+    if(backdropColour <= 0.001f) {
+      return;
+    }
+
     //LAB_800e4f04
     this.mcqTransforms.transfer.set(0.0f, -8.0f, 60000.0f);
     RENDERER.queueOrthoModel(this.mcqObj, this.mcqTransforms, QueuedModelStandard.class)
-      .monochrome(this.mcqColour_800c6794);
+      .monochrome(backdropColour);
 
     //LAB_800e4f50
   }
