@@ -13,30 +13,30 @@ public class FullScreenOverlayEffect0e implements Effect<EffectManagerParams.Voi
   private int r_00;
   private int g_02;
   private int b_04;
-  private final short stepR_06;
-  private final short stepG_08;
-  private final short stepB_0a;
+  private final int targetR;
+  private final int targetG;
+  private final int targetB;
   private int ticksRemaining_0c;
 
   public FullScreenOverlayEffect0e(final int r, final int g, final int b, final int fullR, final int fullG, final int fullB, final int ticks) {
-    this.r_00 = r;
-    this.g_02 = g;
-    this.b_04 = b;
-    this.stepR_06 = (short)((fullR - r) / ticks);
-    this.stepG_08 = (short)((fullG - g) / ticks);
-    this.stepB_0a = (short)((fullB - b) / ticks);
-    this.ticksRemaining_0c = ticks;
+    this.targetR = fullR;
+    this.targetG = fullG;
+    this.targetB = fullB;
+    this.r_00 = ticks > 0 ? r : fullR;
+    this.g_02 = ticks > 0 ? g : fullG;
+    this.b_04 = ticks > 0 ? b : fullB;
+    this.ticksRemaining_0c = Math.max(0, ticks);
   }
 
   @Override
   @Method(0x800cea9cL)
   public void tick(final ScriptState<EffectManagerData6c<EffectManagerParams.VoidType>> state) {
-    final EffectManagerData6c<EffectManagerParams.VoidType> manager = state.innerStruct_00;
-
-    if(this.ticksRemaining_0c != 0) {
-      this.r_00 += this.stepR_06;
-      this.g_02 += this.stepG_08;
-      this.b_04 += this.stepB_0a;
+    // An 8.8 colour delta can exceed a signed short. Carry the remainder
+    // forward so the last tick always reaches the requested colour.
+    if(this.ticksRemaining_0c > 0) {
+      this.r_00 += (this.targetR - this.r_00) / this.ticksRemaining_0c;
+      this.g_02 += (this.targetG - this.g_02) / this.ticksRemaining_0c;
+      this.b_04 += (this.targetB - this.b_04) / this.ticksRemaining_0c;
       this.ticksRemaining_0c--;
     }
 

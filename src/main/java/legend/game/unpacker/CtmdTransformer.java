@@ -25,8 +25,8 @@ public final class CtmdTransformer {
 
     final int containerOffset = node.data.readInt(0xc);
 
-    // Validate container offset
-    if(containerOffset < 0x10 || containerOffset >= node.data.size()) {
+    // Both the container and CTMD headers must fit before probing either one.
+    if(containerOffset < 0x10 || containerOffset > node.data.size() - 0x18) {
       return false;
     }
 
@@ -34,6 +34,11 @@ public final class CtmdTransformer {
 
     // Invalid next file offset, probably not the right kind of file
     if(nextOffset != 0 && nextOffset < containerOffset || nextOffset >= node.data.size()) {
+      return false;
+    }
+
+    final int end = nextOffset == 0 && type == 1 ? node.data.readInt(0x14) : nextOffset;
+    if(end != 0 && end != containerOffset && (end < containerOffset + 0x18 || end > node.data.size())) {
       return false;
     }
 
@@ -222,29 +227,29 @@ public final class CtmdTransformer {
     containerData.read(0, newData, containerOffset, 0xc);
 
     // Adjust DEFF container pointers
-    final int deffContainerPtr10 = MathHelper.getShort(newData, 0x10) & 0xffff;
+    final int deffContainerPtr10 = MathHelper.getInt(newData, 0x10);
     if(deffContainerPtr10 > containerOffset) {
-      MathHelper.setShort(newData, 0x10, (short)(deffContainerPtr10 + containerSizeDifference));
+      MathHelper.setInt(newData, 0x10, deffContainerPtr10 + containerSizeDifference);
     }
 
     final int type = newData[3];
     if(type != 0x3) {
-      final int deffContainerPtr14 = MathHelper.getShort(newData, 0x14) & 0xffff; // NOTE: for type 4 DEFF containers, this may be the 0xc container header, but that should be fine because 0xc will be < the offset
+      final int deffContainerPtr14 = MathHelper.getInt(newData, 0x14); // NOTE: for type 4 DEFF containers, this may be the 0xc container header, but that should be fine because 0xc will be < the offset
       if(deffContainerPtr14 > containerOffset) {
-        MathHelper.setShort(newData, 0x14, (short)(deffContainerPtr14 + containerSizeDifference));
+        MathHelper.setInt(newData, 0x14, deffContainerPtr14 + containerSizeDifference);
       }
     }
 
     // Adjust 0xc container pointers
-    final int cContainerPtr4 = MathHelper.getShort(newData, containerOffset + 0x4) & 0xffff;
-    final int cContainerPtr8 = MathHelper.getShort(newData, containerOffset + 0x8) & 0xffff;
+    final int cContainerPtr4 = MathHelper.getInt(newData, containerOffset + 0x4);
+    final int cContainerPtr8 = MathHelper.getInt(newData, containerOffset + 0x8);
 
     if(cContainerPtr4 > 0xc) {
-      MathHelper.setShort(newData, containerOffset + 0x4, (short)(cContainerPtr4 + tmdSizeDifference));
+      MathHelper.setInt(newData, containerOffset + 0x4, cContainerPtr4 + tmdSizeDifference);
     }
 
     if(cContainerPtr8 > 0xc) {
-      MathHelper.setShort(newData, containerOffset + 0x8, (short)(cContainerPtr8 + tmdSizeDifference));
+      MathHelper.setInt(newData, containerOffset + 0x8, cContainerPtr8 + tmdSizeDifference);
     }
 
     // Copy new TMD data

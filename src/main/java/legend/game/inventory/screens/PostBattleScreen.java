@@ -3,7 +3,6 @@ package legend.game.inventory.screens;
 import it.unimi.dsi.fastutil.objects.Object2IntLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import legend.core.GameEngine;
-import legend.core.MathHelper;
 import legend.core.gte.MV;
 import legend.core.memory.Method;
 import legend.core.memory.types.IntRef;
@@ -145,9 +144,10 @@ public class PostBattleScreen extends MenuScreen {
             }
           }
 
+          final int xpShare = xpDivisor == 0 ? 0 : totalXpFromCombat_800bc95c / xpDivisor;
           for(int charSlot = 0; charSlot < gameState_800babc8.charIds_88.size(); charSlot++) {
             if(livingChars_800bc968.contains(gameState_800babc8.getCharacterBySlot(charSlot))) {
-              this.pendingXp_8011e180.put(gameState_800babc8.getCharacterBySlot(charSlot), totalXpFromCombat_800bc95c / xpDivisor);
+              this.pendingXp_8011e180.put(gameState_800babc8.getCharacterBySlot(charSlot), xpShare);
             }
           }
 
@@ -157,7 +157,7 @@ public class PostBattleScreen extends MenuScreen {
           //LAB_8010d9f8
           for(int secondaryCharSlot = 0; secondaryCharSlot < secondaryCharIds_800bdbf8.size(); secondaryCharSlot++) {
             final int secondaryCharIndex = secondaryCharIds_800bdbf8.getInt(secondaryCharSlot);
-            this.pendingXp_8011e180.put(gameState_800babc8.charData_32c.get(secondaryCharIndex), (int)(MathHelper.safeDiv(totalXpFromCombat_800bc95c, xpDivisor) * secondaryCharXpMultiplier));
+            this.pendingXp_8011e180.put(gameState_800babc8.charData_32c.get(secondaryCharIndex), (int)(xpShare * secondaryCharXpMultiplier));
           }
 
           // Level up additions
@@ -169,8 +169,11 @@ public class PostBattleScreen extends MenuScreen {
               final Addition addition = REGISTRIES.additions.getEntry(additionId).get();
 
               while(additionInfo.level < addition.getMaxLevel(character, additionInfo) && additionInfo.xp >= addition.getXpToNextLevel(character, additionInfo)) {
-                additionInfo.level++;
+                final int previousLevel = additionInfo.level++;
                 EVENTS.postEvent(new PostAdditionLevelUpEvent(character, additionId, additionInfo));
+                if(additionInfo.level <= previousLevel) {
+                  break;
+                }
               }
             }
           }
@@ -517,6 +520,8 @@ public class PostBattleScreen extends MenuScreen {
    */
   @Method(0x8010cc24L)
   private boolean givePendingXp() {
+    final boolean skip = PLATFORM.isActionPressed(INPUT_ACTION_MENU_CONFIRM.get());
+    final int maxLevel = CONFIG.getConfig(MAX_LEVEL.get());
     final var it = this.pendingXp_8011e180.object2IntEntrySet().iterator();
     while(it.hasNext()) {
       final var entry = it.next();
@@ -524,7 +529,7 @@ public class PostBattleScreen extends MenuScreen {
       final int pendingXp = entry.getIntValue();
 
       final int cappedPendingXp;
-      if(PLATFORM.isActionPressed(INPUT_ACTION_MENU_CONFIRM.get()) || pendingXp < 10) {
+      if(skip || pendingXp < 10) {
         cappedPendingXp = pendingXp;
       } else {
         cappedPendingXp = 10;
@@ -541,11 +546,20 @@ public class PostBattleScreen extends MenuScreen {
       }
 
       //LAB_8010cd30
-      final LevelUpActions levelUpActions = new LevelUpActions();
-      while(character.xp_00 >= character.getXpToNextLevel() && character.level_12 < CONFIG.getConfig(MAX_LEVEL.get())) {
-        character.applyLevelUp(levelUpActions, LevelUpSource.GAMEPLAY);
-        this.levelsGained_8011e1c8.mergeInt(character, 1, Integer::sum);
+      if(character.level_12 >= maxLevel || character.xp_00 < character.getXpToNextLevel()) {
+        continue;
       }
+
+      final LevelUpActions levelUpActions = new LevelUpActions();
+      do {
+        final int previousLevel = character.level_12;
+        character.applyLevelUp(levelUpActions, LevelUpSource.GAMEPLAY);
+        // A mod can block a level-up by setting levelsToAdd to zero.
+        if(character.level_12 <= previousLevel) {
+          break;
+        }
+        this.levelsGained_8011e1c8.mergeInt(character, character.level_12 - previousLevel, Integer::sum);
+      } while(character.level_12 < maxLevel && character.xp_00 >= character.getXpToNextLevel());
 
       this.applyLevelUpActions(character, levelUpActions);
     }
@@ -556,6 +570,8 @@ public class PostBattleScreen extends MenuScreen {
   }
 
   private boolean givePendingDxp() {
+    final boolean skip = PLATFORM.isActionPressed(INPUT_ACTION_MENU_CONFIRM.get());
+    final int maxLevel = CONFIG.getConfig(MAX_DRAGOON_LEVEL.get());
     final var it = spGained_800bc950.object2IntEntrySet().iterator();
     while(it.hasNext()) {
       final var entry = it.next();
@@ -563,7 +579,7 @@ public class PostBattleScreen extends MenuScreen {
       final int pendingXp = entry.getIntValue();
 
       final int cappedPendingXp;
-      if(PLATFORM.isActionPressed(INPUT_ACTION_MENU_CONFIRM.get()) || pendingXp < 10) {
+      if(skip || pendingXp < 10) {
         cappedPendingXp = pendingXp;
       } else {
         cappedPendingXp = 10;
@@ -573,7 +589,6 @@ public class PostBattleScreen extends MenuScreen {
       //LAB_8010cc98
       //LAB_8010ccd4
       character.dlevelXp_0e += cappedPendingXp;
-      spGained_800bc950.mergeInt(character, -cappedPendingXp, Integer::sum);
       entry.setValue(pendingXp - cappedPendingXp);
 
       if(entry.getIntValue() <= 0) {
@@ -581,11 +596,19 @@ public class PostBattleScreen extends MenuScreen {
       }
 
       //LAB_8010cd30
-      final LevelUpActions levelUpActions = new LevelUpActions();
-      while(character.dlevelXp_0e >= character.getDxpToNextLevel() && character.dlevel_13 < CONFIG.getConfig(MAX_DRAGOON_LEVEL.get())) {
-        character.applyDragoonLevelUp(levelUpActions);
-        this.dragoonLevelsGained_8011e1d8.mergeInt(character, 1, Integer::sum);
+      if(character.dlevel_13 >= maxLevel || character.dlevelXp_0e < character.getDxpToNextLevel()) {
+        continue;
       }
+
+      final LevelUpActions levelUpActions = new LevelUpActions();
+      do {
+        final int previousLevel = character.dlevel_13;
+        character.applyDragoonLevelUp(levelUpActions);
+        if(character.dlevel_13 <= previousLevel) {
+          break;
+        }
+        this.dragoonLevelsGained_8011e1d8.mergeInt(character, character.dlevel_13 - previousLevel, Integer::sum);
+      } while(character.dlevel_13 < maxLevel && character.dlevelXp_0e >= character.getDxpToNextLevel());
 
       this.applyLevelUpActions(character, levelUpActions);
     }

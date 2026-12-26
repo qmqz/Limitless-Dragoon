@@ -112,6 +112,8 @@ public final class AdditionFX {
     private Texture shadowRamp;
     private final Map<Stroke,Obj> lines=new HashMap<>();
     private final Map<Glyph,Tile> tiles=new HashMap<>();
+    // Render-thread scratch for live VRAM checks. Only changed tiles retain a copy.
+    private final int[] livePalette=new int[16],liveColours=new int[64*48];
     private record Rect(int w,int h,float x,float y,float z){}
     private final Map<Rect,Obj> quads=new HashMap<>();
 
@@ -310,18 +312,21 @@ public final class AdditionFX {
     }
 
     private Tile tile(Tile t,Glyph key,int u,int r,int du,int dv,int w,int h,int px,int py,boolean solid,boolean frame,boolean digit){
-        int[] pal=new int[16];
+        int[] pal=livePalette;
         for(int i=0;i<16;i++)pal[i]=GPU.getPixel15(px+i,py)&65535;
-        int[] colours=new int[w*h];
+        boolean changed=t==null || t.colours.length!=w*h || !java.util.Arrays.equals(pal,t.palette);
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){
             int xx=u+(du>0?x:-x-1),yy=r+(dv>0?y:-y-1);
             int packed=GPU.getPixel15(704+(xx>>2),256+yy);
             int c=pal[(packed>>((xx&3)*4))&15];
             if(!solid && c>0 && c<32768)return null; // preserve any mixed opaque/transparent palette
-            colours[y*w+x]=c;
+            int index=y*w+x;
+            liveColours[index]=c;
+            if(!changed && t.colours[index]!=c)changed=true;
         }
-        if(t==null || !java.util.Arrays.equals(pal,t.palette) || !java.util.Arrays.equals(colours,t.colours)){
+        if(changed){
             if(t==null && tiles.size()>=320)return null;
+            int[] colours=java.util.Arrays.copyOf(liveColours,w*h);
             int id=digit?0x48:px==912?0x50+py-304:px-704+py-496;
             var image=HudArt.render(u,r,du,dv,id,pal,Battle.asciiTable_800fa788);
             // Unknown tiles, including the page-crossing Divine flash (with
@@ -329,7 +334,7 @@ public final class AdditionFX {
             var tex=image==null?filter(colours,w,h,solid,frame,digit):upload(image,solid,frame);
             tex.persistent=true;
             if(t!=null)t.texture.delete();
-            t=new Tile(colours,pal,tex);
+            t=new Tile(colours,pal.clone(),tex);
             tiles.put(key,t);
         }
         return t;

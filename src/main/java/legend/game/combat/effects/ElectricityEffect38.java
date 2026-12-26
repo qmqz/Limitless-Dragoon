@@ -470,6 +470,8 @@ public class ElectricityEffect38 implements Effect<EffectManagerParams.Electrici
     } else {
       final LightningBoltEffectSegmentOrigin08[] segmentArray = new LightningBoltEffectSegmentOrigin08[this.boltSegmentCount_28];
       Arrays.setAll(segmentArray, LightningBoltEffectSegmentOrigin08::new);
+      final Vector2f[] vertexArray = new Vector2f[4];
+      Arrays.setAll(vertexArray, n -> new Vector2f());
       LightningBoltEffectSegmentOrigin08 currentSegmentOrigin;
       LightningBoltEffectSegmentOrigin08 nextSegmentOrigin;
 
@@ -546,9 +548,6 @@ public class ElectricityEffect38 implements Effect<EffectManagerParams.Electrici
                 final float outerEndpointXb = nextSegmentOrigin.x_00 - cos * currentSegmentScale;
                 final float outerEndpointYb = nextSegmentOrigin.y_04 - sin * currentSegmentScale;
 
-                final Vector2f[] vertexArray = new Vector2f[4];
-                Arrays.setAll(vertexArray, n -> new Vector2f());
-
                 vertexArray[1].x = nextSegmentOrigin.x_00;
                 vertexArray[1].y = nextSegmentOrigin.y_04;
                 vertexArray[3].x = currentSegmentOrigin.x_00;
@@ -596,9 +595,6 @@ public class ElectricityEffect38 implements Effect<EffectManagerParams.Electrici
 
                 //LAB_801046c4
                 for(int j = 2; j > 0; j--) {
-                  final Vector2f[] vertexArray = new Vector2f[4];
-                  Arrays.setAll(vertexArray, n -> new Vector2f());
-
                   vertexArray[0].y = centerLineEndpointY;
                   vertexArray[1].y = centerLineEndpointY;
                   vertexArray[2].y = centerLineOriginY;

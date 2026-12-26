@@ -93,12 +93,13 @@ public final class CrashReporter {
     executor.execute(() -> {
       for(final GameLog.PendingCrash crash : pending) {
         try {
-          if(isHandledCrash(GameLog.readPending(crash))) {
+          final String body = GameLog.readPending(crash);
+          if(isHandledCrash(body)) {
             GameLog.markSent(crash);
             Log.i(TAG, "Skipped handled crash " + crash.name);
             continue;
           }
-          send(crash);
+          send(body);
           GameLog.markSent(crash);
           Log.i(TAG, "Uploaded " + crash.name);
         } catch(final IOException | RuntimeException e) {
@@ -124,8 +125,7 @@ public final class CrashReporter {
     }
   }
 
-  private static void send(final GameLog.PendingCrash crash) throws IOException {
-    final String body = GameLog.readPending(crash);
+  private static void send(final String body) throws IOException {
     final HttpURLConnection conn = (HttpURLConnection)new URL(relayUrl).openConnection();
     try {
       conn.setRequestMethod("POST");

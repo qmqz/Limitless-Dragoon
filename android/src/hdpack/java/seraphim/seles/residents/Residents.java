@@ -91,15 +91,13 @@ public final class Residents {
       }
       byte[] image=images.get(entry.name);
       event.textures.put(entry.slot,builder->{
-        ByteBuffer bytes=java.nio.ByteBuffer.allocate(image.length);
-        try{
-          Art.pixels(builder,bytes.put(image).flip());
-          boolean smooth=!entry.name.endsWith("Sprite");
-          builder.minFilter(smooth);
-          builder.magFilter(smooth);
-          builder.wrapS(false);
-          builder.wrapT(false);
-        }finally{}
+        ByteBuffer bytes=java.nio.ByteBuffer.wrap(image);
+        Art.pixels(builder,bytes);
+        boolean smooth=!entry.name.endsWith("Sprite");
+        builder.minFilter(smooth);
+        builder.magFilter(smooth);
+        builder.wrapS(false);
+        builder.wrapT(false);
       });
       ++bound;
     }

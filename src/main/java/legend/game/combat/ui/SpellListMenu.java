@@ -103,6 +103,11 @@ public class SpellListMenu extends ListMenu {
   @Override
   public void getTargetingInfo(final RunningScript<?> script) {
     script.params_20[0].set(this.selectionState_a0);
+
+    if(this.selectionState_a0 < 1) {
+      return;
+    }
+
     script.params_20[1].set(this.hud.battleMenu_800c6c34.target_48);
     script.params_20[2].set(this.player_08.spell_94.getRegistryId());
   }

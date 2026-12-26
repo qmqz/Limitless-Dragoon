@@ -207,6 +207,7 @@ public final class Menus {
     }
 
     renderables.sort(renderableDepthComparator);
+    final MV transforms = new MV();
 
     try {
     //LAB_80023c8c
@@ -376,7 +377,6 @@ public final class Menus {
 
           //LAB_8002424c
           if(renderable.uiType_20.obj != null) {
-            final MV transforms = new MV();
             transforms.scaling(width, height, 1.0f);
             transforms.transfer.set(x1 + renderable.baseX + centreX - 8 + (width < 0 ? 1.0f : 0.0f), y1 + renderable.baseY + 120.0f + (height < 0 ? 1.0f : 0.0f), renderable.z_3c * 4.0f);
 

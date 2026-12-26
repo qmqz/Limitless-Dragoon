@@ -54,7 +54,10 @@ public class OptionsScreen extends VerticalLayoutScreen {
     for(final RegistryId configId : GameEngine.REGISTRIES.config) {
       final ConfigEntry<?> entry = GameEngine.REGISTRIES.config.getEntry(configId).get();
 
-      if(entry.category == category) {
+      // Reuse the same controls and locks in both menus so there is only one source of truth.
+      if(entry.category == category || category == ConfigCategory.CHEATS &&
+        (entry == legend.game.modding.coremod.CoreMod.AUTO_ADDITION_PRESET_CONFIG.get() ||
+         entry == legend.game.modding.coremod.CoreMod.UNLOCK_PARTY_CONFIG.get())) {
         translations.put(entry, new I18nText(entry.getLabelTranslationKey()));
       }
     }
@@ -82,6 +85,9 @@ public class OptionsScreen extends VerticalLayoutScreen {
           }
 
           final Set<String> locked = config.getLocked(configEntry);
+          if(!locked.isEmpty()) {
+            editControl.disable();
+          }
 
           editControl.setZ(35);
 
@@ -104,7 +110,6 @@ public class OptionsScreen extends VerticalLayoutScreen {
           }
 
           if(!locked.isEmpty()) {
-            editControl.disable();
             final Label lock = label.addControl(new Label(new I18nText("lod_core.ui.options.locked")));
             lock.setScale(0.4f);
             lock.setPos(extrasX + 2, 1);
@@ -113,6 +118,9 @@ public class OptionsScreen extends VerticalLayoutScreen {
         }
       });
 
+    if(category == ConfigCategory.CHEATS && config == GameEngine.CONFIG && validLocations.contains(ConfigStorageLocation.CAMPAIGN)) {
+      CheatActionsScreen.addActions(this);
+    }
     this.addToggleHotkey(new I18nText("lod_core.ui.options.advanced"), INPUT_ACTION_MENU_ADVANCED, this.config.getConfig(SHOW_ADVANCED_OPTIONS_CONFIG.get()), this::advanced);
     this.addHotkey(new I18nText("lod_core.ui.options.help"), INPUT_ACTION_MENU_HELP, this::help);
     this.addHotkey(new I18nText("lod_core.ui.options.back"), INPUT_ACTION_MENU_BACK, this::back);

@@ -197,6 +197,9 @@ public class ScriptManager {
     this.includePaths = includePaths;
     this.patchDir = patchDir;
 
+    // The VM only needs parameter reuse. Unlike the renderer it never
+    // iterates the additional ordered queue of every acquisition.
+    this.paramPool.ignoreQueues = true;
     this.paramPool.addType(ScriptInlineParam.class, () -> new ScriptInlineParam(this.paramPool));
     this.paramPool.addType(ScriptStorageParam.class, () -> new ScriptStorageParam(this.paramPool));
   }
@@ -385,8 +388,11 @@ public class ScriptManager {
     return scriptState;
   }
 
-  void deallocate(final int index) {
-    this.scriptStatePtrArr_800bc1c0[index] = null;
+  void deallocate(final ScriptState<?> state) {
+    // A destructor or lifecycle callback can already have reused the slot.
+    if(this.getState(state.index) == state) {
+      this.scriptStatePtrArr_800bc1c0[state.index] = null;
+    }
   }
 
   private void executeScriptFrame() {

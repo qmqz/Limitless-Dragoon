@@ -34,7 +34,7 @@ import static legend.game.SItem.renderGlyphs;
 import static legend.game.SItem.renderMenuItems;
 import static legend.game.SItem.renderString;
 import static legend.game.SItem.sortEquipmentInventory;
-import static legend.game.SItem.takeEquipment;
+import static legend.game.SItem.removeEquipment;
 import static legend.game.Scus94491BpeSegment_800b.characterIndices_800bdbb8;
 import static legend.game.Scus94491BpeSegment_800b.gameState_800babc8;
 import static legend.game.modding.coremod.CoreMod.INPUT_ACTION_MENU_BACK;
@@ -114,9 +114,10 @@ public class EquipmentScreen extends MenuScreen {
           initHighlight(this.itemHighlight);
         }
 
-        this.itemHighlight.y_44 = this.menuHighlightPositionY(this.selectedSlot);
         this.equipmentCount = this.getEquippableItemsForCharacter(characterIndices_800bdbb8.getInt(this.charSlot));
         this.slotScroll = Math.clamp(this.slotScroll, 0, Math.max(0, this.equipmentCount - 4));
+        this.selectedSlot = Math.min(this.selectedSlot, Math.max(0, this.equipmentCount - this.slotScroll - 1));
+        this.itemHighlight.y_44 = this.menuHighlightPositionY(this.selectedSlot);
 
         this.renderEquipmentScreen(this.charSlot, this.selectedSlot, this.slotScroll, 0xff);
         this.loadingStage++;
@@ -254,21 +255,7 @@ public class EquipmentScreen extends MenuScreen {
         this.selectedSlot = slot;
         this.itemHighlight.y_44 = this.menuHighlightPositionY(slot);
 
-        final int itemIndex = this.selectedSlot + this.slotScroll;
-        if(itemIndex < this.menuItems.size()) {
-          final Equipment equipment = this.menuItems.get(itemIndex).item_00;
-          final EquipItemResult previousEquipment = equipItem(equipment, characterIndices_800bdbb8.getInt(this.charSlot));
-          takeEquipment(this.menuItems.get(itemIndex).itemSlot_01);
-
-          if(previousEquipment.previousEquipment != null) {
-            giveEquipment(previousEquipment.previousEquipment);
-          }
-
-          playMenuSound(2);
-          addHp(characterIndices_800bdbb8.getInt(this.charSlot), 0);
-          addMp(characterIndices_800bdbb8.getInt(this.charSlot), 0);
-          this.loadingStage = 2;
-        }
+        this.menuSelect();
 
         return InputPropagation.HANDLED;
       }
@@ -408,17 +395,34 @@ public class EquipmentScreen extends MenuScreen {
     final int itemIndex = this.selectedSlot + this.slotScroll;
 
     if(itemIndex < this.menuItems.size()) {
-      final Equipment equipment = this.menuItems.get(itemIndex).item_00;
-      final EquipItemResult previousEquipment = equipItem(equipment, characterIndices_800bdbb8.getInt(this.charSlot));
-      takeEquipment(this.menuItems.get(itemIndex).itemSlot_01);
+      final MenuEntryStruct04<Equipment> entry = this.menuItems.get(itemIndex);
+      final int charIndex = characterIndices_800bdbb8.getInt(this.charSlot);
+      final EquipItemResult result = equipItem(entry.item_00, charIndex);
+      if(!result.success) {
+        playMenuSound(40);
+        this.loadingStage = 2;
+        return;
+      }
 
-      if(previousEquipment.previousEquipment != null) {
-        giveEquipment(previousEquipment.previousEquipment);
+      final var removed = removeEquipment(entry.itemSlot_01);
+      if(removed == null) {
+        gameState_800babc8.charData_32c.get(charIndex).equip(entry.item_00.slot, result.previousEquipment);
+        playMenuSound(40);
+        this.loadingStage = 2;
+        return;
+      }
+
+      if(result.previousEquipment != null && !giveEquipment(result.previousEquipment)) {
+        gameState_800babc8.charData_32c.get(charIndex).equip(entry.item_00.slot, result.previousEquipment);
+        gameState_800babc8.equipment_1e8.add(Math.min(removed.slot(), gameState_800babc8.equipment_1e8.size()), removed.equipment());
+        playMenuSound(40);
+        this.loadingStage = 2;
+        return;
       }
 
       playMenuSound(2);
-      addHp(characterIndices_800bdbb8.getInt(this.charSlot), 0);
-      addMp(characterIndices_800bdbb8.getInt(this.charSlot), 0);
+      addHp(charIndex, 0);
+      addMp(charIndex, 0);
 
       if(this.sort > -1) {
         sortEquipmentInventory(this.sort);

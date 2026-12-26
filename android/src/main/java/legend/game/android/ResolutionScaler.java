@@ -160,10 +160,10 @@ final class ResolutionScaler {
     }
 
     if(this.descentFrom != -1) {
-      if(!slowForNext || fps >= this.descentFps * GAIN) {
+      if(!slowForCurrent || fps >= this.descentFps * GAIN) {
         this.descentFrom = -1;
-      } else if(this.index == 0 || this.pixels(this.index) <= this.pixels(this.descentFrom) / 2) {
-        // Half the pixels and still no faster
+      } else if(!slowForNext || this.index == 0 || this.pixels(this.index) <= this.pixels(this.descentFrom) / 2) {
+        // No gain and we've reached the next step's lower goal, the smallest height or half the pixels.
         this.pointless = true;
         final int from = this.descentFrom;
         this.descentFrom = -1;

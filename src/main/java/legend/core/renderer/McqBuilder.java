@@ -66,7 +66,7 @@ public class McqBuilder {
       y += this.mcq.screenOffsetY_2a;
     }
 
-    final int chunkCount = width / 16 * height / 16;
+    final int chunkCount = ((width + 15) / 16) * ((height + 15) / 16);
 
     int vertexSize = POS_SIZE;
     vertexSize += NORM_SIZE;
@@ -90,7 +90,7 @@ public class McqBuilder {
           vertices, vertexIndex,
           x + chunkX, y + chunkY,
           u, v,
-          16, 16,
+          Math.min(16, width - chunkX), Math.min(16, height - chunkY),
           clutX, clutY,
           vramX, vramY
         );

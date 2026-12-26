@@ -290,10 +290,15 @@ public final class MenuNav {
     }
 
     if(lower.startsWith("nav ")) {
-      navSteps = cmd.substring(4).split(";");
-      for(int i = 0; i < navSteps.length; i++) {
-        navSteps[i] = navSteps[i].trim();
+      final String[] steps = cmd.substring(4).split(";", -1);
+      for(int i = 0; i < steps.length; i++) {
+        steps[i] = steps[i].trim();
+        if(steps[i].isEmpty()) {
+          status = "error: empty navigation step";
+          return;
+        }
       }
+      navSteps = steps;
       navStepIndex = 0;
       status = "nav step 1/" + navSteps.length + ": " + navSteps[0];
       startStep(navSteps[0]);

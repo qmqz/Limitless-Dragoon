@@ -28,7 +28,7 @@ public final class AngleLibs {
    * (e.g. a build machine with no angleLibsDir). Re-extracts whenever the
    * app version changes or a lib goes missing.
    */
-  public static File dir() {
+  public static synchronized File dir() {
     final Context context = AndroidEnv.context();
     final String abi = abi();
     if(abi == null) {
@@ -42,36 +42,38 @@ public final class AngleLibs {
       return dir;
     }
 
-    boolean ok = true;
+    // A repair can start with a current stamp and one missing library.
+    // Leave the cache invalid until both replacements are complete.
+    if(stamp.exists() && !stamp.delete()) {
+      return null;
+    }
     for(final String lib : LIBS) {
       final File out = new File(dir, lib);
+      final File pending = new File(dir, lib + ".tmp");
       try(final InputStream in = context.getAssets().open("angle/" + abi + "/" + lib)) {
         if(!dir.isDirectory() && !dir.mkdirs()) {
           return null;
         }
-        if(out.exists()) {
-          //noinspection ResultOfMethodCallIgnored
-          out.setWritable(true, true);
+        if(pending.exists() && !pending.delete()) {
+          return null;
         }
-        try(final FileOutputStream fos = new FileOutputStream(out)) {
-          in.transferTo(fos);
+        // Never truncate a library that may still be mapped by the renderer.
+        try(final FileOutputStream fos = new FileOutputStream(pending)) {
+          if(in.transferTo(fos) == 0) {
+            throw new IOException("Empty ANGLE library " + lib);
+          }
         }
-        //noinspection ResultOfMethodCallIgnored
-        out.setExecutable(true, true);
-        //noinspection ResultOfMethodCallIgnored
-        out.setReadOnly();
+        if(!pending.setExecutable(true, true) || !pending.setReadOnly() || !pending.renameTo(out)) {
+          throw new IOException("Cannot install " + lib);
+        }
       } catch(final IOException e) {
-        if(out.exists()) {
+        if(pending.exists()) {
           //noinspection ResultOfMethodCallIgnored
-          out.delete();
+          pending.delete();
         }
-        ok = false;
-        break;
+        Log.i(TAG, "ANGLE unavailable for " + abi + ": " + e.getMessage());
+        return null;
       }
-    }
-    if(!ok) {
-      Log.i(TAG, "No bundled ANGLE libs for " + abi + " — Vulkan backend unavailable");
-      return null;
     }
 
     try(final FileOutputStream fos = new FileOutputStream(stamp)) {
@@ -85,7 +87,8 @@ public final class AngleLibs {
 
   private static boolean allLibsPresent(final File dir) {
     for(final String lib : LIBS) {
-      if(!new File(dir, lib).isFile()) {
+      final File file = new File(dir, lib);
+      if(!file.isFile() || file.length() == 0) {
         return false;
       }
     }

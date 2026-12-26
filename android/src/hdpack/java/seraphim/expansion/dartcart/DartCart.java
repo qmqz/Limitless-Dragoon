@@ -1,6 +1,6 @@
 package seraphim.expansion.dartcart;
 
-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import java.util.Map;
 import legend.core.GameEngine;
 import legend.core.renderer.TextureBuilder;
 import legend.game.modding.events.submap.SubmapLoadEvent;
@@ -12,7 +12,7 @@ import legend.game.tmd.UvAdjustmentMetrics14;
 import org.apache.logging.log4j.LogManager;
 import org.legendofdragoon.modloader.Mod;
 import org.legendofdragoon.modloader.events.EventListener;
-import org.lwjgl.system.MemoryUtil;
+import java.nio.ByteBuffer;
 
 import java.io.IOException;
 import seraphim.pixel.Art.Access;
@@ -35,7 +35,7 @@ public final class DartCart {
             if (in == null) throw new IOException("Missing D151.png");
             atlas = in.readAllBytes();
             originals = new Access(RetailSubmap.class, "pxls", List.class);
-            bindings = new Access(RetailSubmap.class, "sobjTextureOverrides", Int2ObjectMap.class);
+            bindings = new Access(RetailSubmap.class, "sobjTextureOverrides", Map.class);
         } catch (IOException | ReflectiveOperationException | RuntimeException e) {
             LogManager.getLogger(DartCart.class).error("Dart cart disabled", e);
             return;
@@ -105,7 +105,7 @@ public final class DartCart {
         if (GameEngine.MODS.getLoadedMods().stream().noneMatch(m -> "seles_dart_model".equals(m.modId) &&
             m.mod != null && "seraphim.dart.GlobalDart".equals(m.mod.getClass().getName()))) return;
         var tims = (List<Tim>) originals.get(map);
-        var overrides = (Int2ObjectMap<Consumer<TextureBuilder>>) bindings.get(map);
+        var overrides = (Map<Integer, Consumer<TextureBuilder>>) bindings.get(map);
         var obj = map.objects.get(slot);
         var uv = map.uvAdjustments.get(slot);
         if (slot >= tims.size() || uv.index == 0 || overrides.containsKey(slot) || obj.model == null ||
@@ -122,13 +122,10 @@ public final class DartCart {
     }
 
     private void upload(TextureBuilder builder) {
-        var data = MemoryUtil.memAlloc(atlas.length);
-        try {
-            builder.png(data.put(atlas).flip());
-            builder.minFilter(true);
-            builder.magFilter(true);
-            builder.wrapS(false);
-            builder.wrapT(false);
-        } finally { MemoryUtil.memFree(data); }
+        builder.png(ByteBuffer.wrap(atlas));
+        builder.minFilter(true);
+        builder.magFilter(true);
+        builder.wrapS(false);
+        builder.wrapT(false);
     }
 }

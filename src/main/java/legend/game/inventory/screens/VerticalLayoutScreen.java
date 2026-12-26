@@ -49,7 +49,24 @@ public class VerticalLayoutScreen extends MenuScreen {
   }
 
   public void setRowVisible(final int index, final boolean visible) {
+    if(this.visible.getBoolean(index) == visible) {
+      return;
+    }
+
     this.visible.set(index, visible);
+    final int count = this.visibleRowCount();
+    if(count == 0) {
+      this.scroll = 0;
+      this.highlightRow(-1);
+    } else {
+      // Keep the selection in view, choosing the next row (or the last) if it was hidden.
+      final int selected = Math.min(this.findVisibleIndex(this.highlightedRow), count - 1);
+      final int pageSize = Math.max(1, this.maxVisibleEntries());
+      final int maxScroll = Math.max(0, count - pageSize);
+      this.scroll = Math.min(this.scroll, Math.min(selected, maxScroll));
+      this.scroll = Math.max(this.scroll, selected - pageSize + 1);
+      this.highlightRow(this.findActualControlAtIndex(selected));
+    }
     this.updateEntries();
   }
 
@@ -73,7 +90,7 @@ public class VerticalLayoutScreen extends MenuScreen {
     label.setScale(0.66f);
 
     if(control != null) {
-      label.onGotFocus(() -> this.setFocus(control));
+      label.onGotFocus(() -> this.setFocus(control.isDisabled() ? null : control));
 
       control.setSize(Math.round(140 * this.getSizeScale()), 11);
       control.setPos(this.getWidth() - this.getPadding() * 2 - control.getWidth(), 0);
@@ -95,8 +112,9 @@ public class VerticalLayoutScreen extends MenuScreen {
     return label;
   }
 
+  @Nullable
   public Label getHighlightedRow() {
-    return this.rows.get(this.highlightedRow);
+    return this.highlightedRow == -1 ? null : this.rows.get(this.highlightedRow);
   }
 
   private void highlightRow(final int index) {
@@ -106,12 +124,16 @@ public class VerticalLayoutScreen extends MenuScreen {
       }
 
       this.highlightedRow = index;
-      this.updateHighlightPosition();
       this.setFocus(null);
+      if(index == -1) {
+        return;
+      }
+
+      this.updateHighlightPosition();
 
       final Control current = this.configControls.get(this.highlightedRow);
 
-      if(current != null) {
+      if(current != null && !current.isDisabled()) {
         current.hoverIn();
 
         if(!(current instanceof Textbox)) {

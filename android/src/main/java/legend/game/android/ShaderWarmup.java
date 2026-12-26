@@ -47,10 +47,14 @@ public final class ShaderWarmup {
     GlNative.glGetIntegervA(GLES20.GL_FRAMEBUFFER_BINDING, prevFbo, 0);
     final int[] prevViewport = new int[4];
     GlNative.glGetIntegervA(GLES20.GL_VIEWPORT, prevViewport, 0);
+    final int[] prevTexture = new int[1];
+    GlNative.glGetIntegervA(GLES20.GL_TEXTURE_BINDING_2D, prevTexture, 0);
 
     try {
       GlNative.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
       GlNative.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, 64, 64, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null, 0);
+      // Keep the scratch attachment off the sampler unit used by the draws.
+      GlNative.glBindTexture(GLES20.GL_TEXTURE_2D, prevTexture[0]);
       GlNative.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, depth);
       GlNative.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, GLES20.GL_DEPTH_COMPONENT16, 64, 64);
 

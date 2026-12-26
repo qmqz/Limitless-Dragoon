@@ -144,6 +144,10 @@ public abstract class ListMenu {
 
   @Method(0x800f4b80L)
   public void tick() {
+    if(this.menuState_00 == 1 && this.getListCount() == 0) {
+      this.menuState_00 = 8;
+    }
+
     //LAB_800f4bc0
     switch(this.menuState_00) {
       // Restore position

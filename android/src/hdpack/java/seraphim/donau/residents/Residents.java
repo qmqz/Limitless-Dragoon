@@ -113,15 +113,13 @@ public final class Residents {
       if(skip.contains(entry.name))continue;
       byte[] image=images.get(entry.name);
       event.textures.put(entry.slot,builder->{
-        ByteBuffer bytes=java.nio.ByteBuffer.allocate(image.length);
-        try{
-          Art.pixels(builder,bytes.put(image).flip());
-          boolean smooth=!entry.name.startsWith("Gathering-");
-          builder.minFilter(smooth);
-          builder.magFilter(smooth);
-          builder.wrapS(false);
-          builder.wrapT(false);
-        }finally{}
+        ByteBuffer bytes=java.nio.ByteBuffer.wrap(image);
+        Art.pixels(builder,bytes);
+        boolean smooth=!entry.name.startsWith("Gathering-");
+        builder.minFilter(smooth);
+        builder.magFilter(smooth);
+        builder.wrapS(false);
+        builder.wrapT(false);
       });
       var parts=map.objects.get(entry.slot).model.tmdPtr_00.tmd.objTable;
       if(parts.length>0)widths.put(parts[0],entry.width);

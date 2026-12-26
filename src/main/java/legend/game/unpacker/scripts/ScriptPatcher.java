@@ -16,6 +16,7 @@ import org.legendofdragoon.scripting.tokens.Script;
 
 import javax.annotation.Nullable;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -28,7 +29,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 import static legend.core.GameEngine.SCRIPTS;
 import static legend.core.IoHelper.crc32;
@@ -49,7 +49,13 @@ public class ScriptPatcher {
 
   public ScriptPatcher(final Path patchDir, final Path filesDir, final Path cacheDir, final Path backupsDir) {
     this.backupsDir = backupsDir;
-    this.patches = this.loadPatchList(filesDir, patchDir.resolve("scripts.csv"));
+    try {
+      this.patches = ScriptPatchList.load(filesDir, patchDir.resolve("scripts.csv"));
+    } catch(final InvalidPatchListException e) {
+      // Only the cache is optional. Treating an unreadable live manifest as
+      // an empty one would uninstall every patch and consume the backups.
+      throw new IllegalStateException("Failed to load script patches from " + patchDir, e);
+    }
     this.patchesDir = patchDir;
     this.filesDir = filesDir;
     this.cacheDir = cacheDir;
@@ -74,21 +80,18 @@ public class ScriptPatcher {
   }
 
   private boolean needsUpdate(@Nullable final ScriptPatch cachedPatch, final ScriptPatch newPatch) throws IOException {
-    // Patch isn't cached, definitely needs update
-    if(cachedPatch == null) {
+    if(cachedPatch == null || cachedPatch.type != newPatch.type || !cachedPatch.patchFile.equals(newPatch.patchFile)
+      || !Files.isRegularFile(this.filesDir.resolve(newPatch.sourceFile))) {
       return true;
     }
 
-    final Map<String, Integer> cachedCrc32s = this.getCrc32s(this.cacheDir, cachedPatch);
     final Map<String, Integer> newCrc32s = this.getCrc32s(this.patchesDir, newPatch);
-
-    for(final var entry : newCrc32s.entrySet()) {
-      if(!Objects.equals(cachedCrc32s.get(entry.getKey()), entry.getValue())) {
-        return true;
-      }
+    try {
+      return !newCrc32s.equals(this.getCrc32s(this.cacheDir, cachedPatch));
+    } catch(final IOException | IncludeFailedException e) {
+      LOGGER.warn("Incomplete cache for %s, rebuilding", cachedPatch.patchFile, e);
+      return true;
     }
-
-    return false;
   }
 
   private Map<String, Integer> getCrc32s(final Path baseBath, final ScriptPatch patch) throws IOException {
@@ -114,20 +117,19 @@ public class ScriptPatcher {
       return;
     }
 
-    // CRC32 for this file
-    crc32s.put(path, crc32(fullPath));
+    // Use the same read for the checksum and include scan.
+    final byte[] contents = Files.readAllBytes(fullPath);
+    crc32s.put(path, crc32(contents));
 
     // Parse out includes and CRC32 each of those
-    try(final Stream<String> stream = Files.lines(fullPath)) {
-      final List<String> includePaths = stream
-        .map(INCLUDE_FILE::matcher)
-        .filter(Matcher::matches)
-        .map(matcher -> matcher.group(1))
-        .toList();
+    final List<String> includePaths = new String(contents, StandardCharsets.UTF_8).lines()
+      .map(INCLUDE_FILE::matcher)
+      .filter(Matcher::matches)
+      .map(matcher -> matcher.group(1))
+      .toList();
 
-      for(final String includePath : includePaths) {
-        this.getCrc32s(basePath, this.resolveInclude(basePath, this.includeDirs, Path.of(includePath)).toString(), crc32s);
-      }
+    for(final String includePath : includePaths) {
+      this.getCrc32s(basePath, this.resolveInclude(basePath, this.includeDirs, Path.of(includePath)).toString(), crc32s);
     }
   }
 
@@ -159,6 +161,13 @@ public class ScriptPatcher {
 
     final ScriptPatchList cacheList = this.loadPatchList(this.filesDir, this.cacheDir.resolve("scripts.csv"));
 
+    // throw_item was generated on installs predating the marker.
+    final ScriptPatch throwItem = cacheList.getPatchForScript("throw_item");
+    if(throwItem != null && throwItem.type == PatchType.REPLACEMENT && !Files.exists(this.backupsDir.resolve(throwItem.sourceFile))
+      && !Files.exists(this.generatedMarker(throwItem.sourceFile))) {
+      this.markGenerated(throwItem.sourceFile);
+    }
+
     // Apply new or changed patches
     boolean changed = false;
     for(final ScriptPatch patch : this.patches) {
@@ -178,11 +187,13 @@ public class ScriptPatcher {
       }
     }
 
-    // Restore any patches that have been deleted
+    // A failed upgrade leaves the old manifest in place. Keep each backup
+    // or generated marker until all restorations and the cache copy succeed.
+    final List<Path> restored = new ArrayList<>();
     for(final ScriptPatch cachedPatch : cacheList) {
       if(this.patches.getPatchForScript(cachedPatch.sourceFile) == null) {
         LOGGER.info("Restoring %s...", cachedPatch.sourceFile);
-        this.restoreFile(cachedPatch);
+        restored.add(this.restoreFile(cachedPatch));
         changed = true;
       }
     }
@@ -191,13 +202,21 @@ public class ScriptPatcher {
     if(changed) {
       FileUtils.deleteDirectory(this.cacheDir.toFile());
       FileUtils.copyDirectory(this.patchesDir.toFile(), this.cacheDir.toFile());
+      for(final Path recoveryFile : restored) {
+        this.removeRecoveryFile(recoveryFile);
+      }
     }
   }
 
   public void patchFile(final ScriptPatch patch) throws IOException, PatchFailedException {
-    // Back up the original file (if we're doing a replacement and the original doesn't exist, that's fine)
-    if(!Files.exists(this.backupsDir.resolve(patch.sourceFile)) && (patch.type != PatchType.REPLACEMENT || Files.exists(this.filesDir.resolve(patch.sourceFile)))) {
-      this.backupFile(patch.sourceFile);
+    if(!Files.exists(this.backupsDir.resolve(patch.sourceFile))) {
+      if(patch.type == PatchType.REPLACEMENT && !Files.exists(this.filesDir.resolve(patch.sourceFile))) {
+        // Remember that there was no retail file. Otherwise a later update
+        // mistakes the previous generated script for a retail backup.
+        this.markGenerated(patch.sourceFile);
+      } else if(patch.type != PatchType.REPLACEMENT || !Files.isRegularFile(this.generatedMarker(patch.sourceFile))) {
+        this.backupFile(patch.sourceFile);
+      }
     }
 
     if(patch.type == PatchType.DIFF) {
@@ -252,11 +271,30 @@ public class ScriptPatcher {
     Files.copy(sourcePath, destPath);
   }
 
-  private void restoreFile(final ScriptPatch cachedPatch) throws IOException {
+  private Path generatedMarker(final String scriptPath) {
+    return this.backupsDir.resolve(scriptPath + ".generated");
+  }
+
+  private void markGenerated(final String scriptPath) throws IOException {
+    final Path marker = this.generatedMarker(scriptPath);
+    Files.createDirectories(marker.getParent());
+    Files.write(marker, new byte[0]);
+  }
+
+  private Path restoreFile(final ScriptPatch cachedPatch) throws IOException {
     final Path sourcePath = this.filesDir.resolve(cachedPatch.sourceFile);
     final Path backupPath = this.backupsDir.resolve(cachedPatch.sourceFile);
-    Files.move(backupPath, sourcePath, StandardCopyOption.REPLACE_EXISTING);
+    if(cachedPatch.type == PatchType.REPLACEMENT && !Files.exists(backupPath) && Files.isRegularFile(this.generatedMarker(cachedPatch.sourceFile))) {
+      Files.deleteIfExists(sourcePath);
+      return this.generatedMarker(cachedPatch.sourceFile);
+    }
+    Files.createDirectories(sourcePath.getParent());
+    Files.copy(backupPath, sourcePath, StandardCopyOption.REPLACE_EXISTING);
+    return backupPath;
+  }
 
+  private void removeRecoveryFile(final Path backupPath) throws IOException {
+    Files.deleteIfExists(backupPath);
     Path currentPath = backupPath.getParent();
     while(!currentPath.equals(this.backupsDir)) {
       if(Objects.requireNonNull(currentPath.toFile().listFiles()).length == 0) {

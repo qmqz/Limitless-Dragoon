@@ -139,7 +139,7 @@ public final class Models {
   }
 
   public static void animateModel(final Model124 model, int framesPerKeyframe) {
-    framesPerKeyframe = Math.round(framesPerKeyframe * model.interpolationScale);
+    framesPerKeyframe = Math.max(1, Math.round(framesPerKeyframe * model.interpolationScale));
 
     //LAB_80020be8
     //LAB_80020bf0
@@ -180,13 +180,15 @@ public final class Models {
     }
 
     //LAB_80020c90
-    if(model.subFrameIndex == framesPerKeyframe - 1 || model.disableInterpolation_a2 && model.subFrameIndex == framesPerKeyframe / 2 - 1) {
+    // A script can shorten the interval while a keyframe is already in progress.
+    final int interval = model.disableInterpolation_a2 ? Math.max(1, framesPerKeyframe / 2) : framesPerKeyframe;
+    if(model.subFrameIndex >= interval - 1) {
       applyKeyframe(model);
       model.currentKeyframe_94++;
       model.remainingFrames_9e--;
       model.subFrameIndex = 0;
     } else {
-      applyInterpolationFrame(model, model.disableInterpolation_a2 ? framesPerKeyframe / 2 : framesPerKeyframe);
+      applyInterpolationFrame(model, interval);
       model.subFrameIndex++;
     }
     //LAB_80020e98
@@ -250,15 +252,15 @@ public final class Models {
 
   @Method(0x800213c4L)
   public static void applyInterpolationFrame(final Model124 model, final int framesPerKeyframe) {
+    final float interpolationScale = (model.subFrameIndex + 1.0f) / framesPerKeyframe;
+    final var target = model.keyframes_90[model.currentKeyframe_94];
     //LAB_80021404
     for(int i = 0; i < model.modelParts_00.length; i++) {
       final GsCOORDINATE2 coord2 = model.modelParts_00[i].coord2_04;
       final Transforms params = coord2.transforms;
 
-      final float interpolationScale = (model.subFrameIndex + 1.0f) / framesPerKeyframe;
-      params.trans.lerp(model.keyframes_90[model.currentKeyframe_94][i].translate_06, interpolationScale, coord2.coord.transfer);
-      params.quat.nlerp(model.keyframes_90[model.currentKeyframe_94][i].quat, interpolationScale, params.quat);
-      coord2.coord.rotation(params.quat);
+      params.trans.lerp(target[i].translate_06, interpolationScale, coord2.coord.transfer);
+      coord2.coord.rotation(params.quat.nlerp(target[i].quat, interpolationScale, model.interpolatedRotation));
     }
   }
 

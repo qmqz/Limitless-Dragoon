@@ -1,5 +1,6 @@
 package legend.game.unpacker;
 
+import java.util.HashMap;
 import java.util.Iterator;
 
 public class MrgArchive implements Iterable<MrgArchive.Entry> {
@@ -8,42 +9,36 @@ public class MrgArchive implements Iterable<MrgArchive.Entry> {
   private final Entry[] entries;
 
   public MrgArchive(final FileData data, final boolean sectorAligned) {
-    this.entries = new Entry[data.readInt(0x4)];
+    final int count = data.readInt(0x4);
+    if(count < 0 || count > (data.size() - 8) / 8) {
+      throw new IllegalArgumentException("Invalid MRG entry count: " + count);
+    }
+    this.entries = new Entry[count];
+    final HashMap<Integer, Integer> parents = new HashMap<>();
 
     // Load non-virtual files
-    outer:
     for(int i = 0; i < this.entries.length; i++) {
       final int size = data.readInt(0x8 + i * 0x8 + 0x4);
-
-      if(size != 0) {
-        final int offset = data.readInt(0x8 + i * 0x8);
-        final int resolvedOffset = sectorAligned ? offset * 0x800 : offset;
-
-        for(int duplicateIndex = 0; duplicateIndex < i; duplicateIndex++) {
-          if(this.entries[duplicateIndex] != null && this.entries[duplicateIndex].offset == resolvedOffset) {
-            this.entries[i] = new Entry(resolvedOffset, size, size, duplicateIndex);
-            continue outer;
-          }
-        }
-
-        this.entries[i] = new Entry(resolvedOffset, size);
+      final int offset = data.readInt(0x8 + i * 0x8);
+      final long resolvedOffset = sectorAligned ? offset * 0x800L : offset;
+      if(size < 0 || resolvedOffset < 0 || resolvedOffset > data.size()) {
+        throw new IllegalArgumentException("Invalid MRG entry: " + i);
       }
+      final int start = (int)resolvedOffset;
+      final Integer parent = size == 0 ? null : parents.putIfAbsent(start, i);
+      if(parent == null && size > data.size() - start) {
+        throw new IllegalArgumentException("MRG entry exceeds archive: " + i);
+      }
+      this.entries[i] = new Entry(start, size, size, parent == null ? -1 : parent);
     }
 
     // Load virtual files
     for(int i = 0; i < this.entries.length; i++) {
-      final int size = data.readInt(0x8 + i * 0x8 + 0x4);
-
-      if(size == 0) {
-        final int offset = data.readInt(0x8 + i * 0x8);
-        final int resolvedOffset = sectorAligned ? offset * 0x800 : offset;
-        final int parentIndex = this.getRealEntryByOffset(resolvedOffset);
-
-        if(parentIndex != -1) {
-          final Entry parent = this.getEntry(parentIndex);
-          this.entries[i] = new Entry(parent.offset, parent.size, size, parentIndex);
-        } else {
-          this.entries[i] = new Entry(resolvedOffset, size);
+      final Entry entry = this.entries[i];
+      if(entry.size == 0) {
+        final Integer parentIndex = parents.putIfAbsent(entry.offset, i);
+        if(parentIndex != null) {
+          this.entries[i] = new Entry(entry.offset, this.entries[parentIndex].size, 0, parentIndex);
         }
       }
     }
@@ -55,16 +50,6 @@ public class MrgArchive implements Iterable<MrgArchive.Entry> {
 
   public Entry getEntry(final int index) {
     return this.entries[index];
-  }
-
-  private int getRealEntryByOffset(final int offset) {
-    for(int i = 0; i < this.entries.length; i++) {
-      if(this.entries[i] != null && !this.entries[i].virtual() && this.entries[i].offset() == offset) {
-        return i;
-      }
-    }
-
-    return -1;
   }
 
   @Override

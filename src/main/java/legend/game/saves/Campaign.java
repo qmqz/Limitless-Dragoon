@@ -91,7 +91,8 @@ public final class Campaign {
   }
 
   public boolean saveExists(final String saveName) {
-    return Files.exists(this.path.resolve(IoHelper.slugName(saveName) + ".dsav"));
+    final String stem = IoHelper.slugName(saveName);
+    return Files.exists(this.path.resolve((stem.isBlank() ? "save" : stem) + ".dsav"));
   }
 
   private Path resolveSavePath(final String saveName) {

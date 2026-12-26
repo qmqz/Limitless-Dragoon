@@ -117,6 +117,7 @@ public final class MainActivity extends Activity {
     // Escalates the persisted GL fallback level if the previous run died
     // during GL init (native driver crashes never reach the Java handler).
     GlesCompat.init(this);
+    if(KonkrDiagnostics.enabled) GameLog.openVerbose();
 
     // Test hook: --ez force_es31 true exercises the GS-less ES 3.1 render
     // path on hardware that supports ES 3.2 (e.g. for Mali testing).
@@ -194,6 +195,7 @@ public final class MainActivity extends Activity {
 
   @Override
   protected void onDestroy() {
+    KonkrDiagnostics.event("Activity destroyed");
     if(this.inputDeviceListener != null) {
       final InputManager inputManager = (InputManager)this.getSystemService(INPUT_SERVICE);
       if(inputManager != null) {
@@ -212,6 +214,14 @@ public final class MainActivity extends Activity {
       && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
       GameLog.init(this);
     }
+  }
+
+  private void runWhileActive(final Runnable action) {
+    this.runOnUiThread(() -> {
+      if(!this.isFinishing() && !this.isDestroyed()) {
+        action.run();
+      }
+    });
   }
 
   private void proceedToGameOrSetup() {
@@ -335,7 +345,7 @@ public final class MainActivity extends Activity {
 
     new Thread(() -> {
       try {
-        final DataMigration.Result result = DataMigration.moveTree(src.toPath(), new java.io.File(dstRoot, "files").toPath(), AndroidEnv.DATA_MIGRATION_VERIFIED, (done, total) -> this.runOnUiThread(() -> {
+        final DataMigration.Result result = DataMigration.moveTree(src.toPath(), new java.io.File(dstRoot, "files").toPath(), AndroidEnv.DATA_MIGRATION_VERIFIED, (done, total) -> this.runWhileActive(() -> {
           final int p = total > 0 ? (int)(done * 1000 / total) : 0;
           bar.setProgress(p);
           pct.setText(String.format(java.util.Locale.US, "%.1f / %.1f GB", done / 1e9, total / 1e9));
@@ -346,12 +356,12 @@ public final class MainActivity extends Activity {
         }
       } catch(final java.io.IOException e) {
         Log.e(TAG, "Game data migration failed", e);
-        this.runOnUiThread(() -> android.widget.Toast.makeText(this,
+        this.runWhileActive(() -> android.widget.Toast.makeText(this,
           "Couldn't move game data — keeping " + ("sd".equals(from) ? "SD card" : "internal") + " storage",
           android.widget.Toast.LENGTH_LONG).show());
         AndroidEnv.revertDataMigration(from);
       }
-      this.runOnUiThread(this::proceedToGameOrSetup);
+      this.runWhileActive(this::proceedToGameOrSetup);
     }, "data-migration").start();
   }
 
@@ -363,6 +373,9 @@ public final class MainActivity extends Activity {
   }
 
   private void showGame() {
+    if(this.isFinishing() || this.isDestroyed()) {
+      return;
+    }
     this.setupView = null;
     this.gameUi = true;
     HdArtService.clearResult(this);
@@ -378,6 +391,13 @@ public final class MainActivity extends Activity {
 
     final FrameLayout root = new FrameLayout(this);
     this.gameRoot = root;
+    // Configuration changes can arrive before layout updates the old landscape width.
+    root.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+      if(view == this.gameRoot && right - left != oldRight - oldLeft
+        && this.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT) {
+        this.applySurfaceLayout();
+      }
+    });
     // The decor's theme background only paints the appBounds region — set
     // the window background itself so the band covers the nav-bar area too
     this.getWindow().setBackgroundDrawable(new android.graphics.drawable.GradientDrawable(
@@ -398,6 +418,7 @@ public final class MainActivity extends Activity {
 
       @Override
       public void surfaceChanged(final SurfaceHolder holder, final int format, final int width, final int height) {
+        KonkrDiagnostics.event("Surface " + width + "x" + height + " format=" + format);
         Log.i(TAG, "surfaceChanged: " + width + "x" + height + " valid=" + holder.getSurface().isValid());
         AndroidEnv.setSurface(holder.getSurface(), width, height);
         AndroidEnv.startGameOnce();
@@ -405,6 +426,7 @@ public final class MainActivity extends Activity {
 
       @Override
       public void surfaceDestroyed(final SurfaceHolder holder) {
+        KonkrDiagnostics.event("Surface destroyed");
         Log.i(TAG, "surfaceDestroyed");
         // Blocks until the game thread releases the EGL surface (or ~2s)
         AndroidEnv.surfaceDestroyed();
@@ -599,14 +621,22 @@ public final class MainActivity extends Activity {
 
   @Override
   protected void onPause() {
+    KonkrDiagnostics.event("Activity paused");
     super.onPause();
     AL10.pauseAll();
   }
 
   @Override
   protected void onResume() {
+    KonkrDiagnostics.event("Activity resumed");
     super.onResume();
     AL10.resumeAll();
+  }
+
+  @Override
+  public void onTrimMemory(final int level) {
+    super.onTrimMemory(level);
+    KonkrDiagnostics.event("Android memory trim level=" + level);
   }
 
   @Override

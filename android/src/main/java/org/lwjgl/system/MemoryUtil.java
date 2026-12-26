@@ -105,8 +105,8 @@ public final class MemoryUtil {
     // Buffer.slice() is the Java 9 covariant overload (API 34+); the concrete
     // per-type slice() methods exist on every Android release.
     final Buffer slice;
-    if(buffer instanceof ByteBuffer) {
-      slice = ((ByteBuffer)buffer).slice();
+    if(buffer instanceof final ByteBuffer bytes) {
+      slice = bytes.slice().order(bytes.order());
     } else if(buffer instanceof IntBuffer) {
       slice = ((IntBuffer)buffer).slice();
     } else if(buffer instanceof FloatBuffer) {

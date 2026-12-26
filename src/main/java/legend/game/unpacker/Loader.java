@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,6 +25,8 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.StreamSupport;
 
@@ -45,6 +48,7 @@ public final class Loader {
   private static long cacheBudgetBytes = DEFAULT_CACHE_BUDGET_BYTES;
   private static long maxCacheEntryBytes = DEFAULT_MAX_CACHE_ENTRY_BYTES;
   private static long cachedBytes;
+  private static long cacheGeneration;
 
   /**
    * Registers a mod override root directory checked before {@link Unpacker#ROOT}.
@@ -109,12 +113,21 @@ public final class Loader {
   public static void setMaxCacheEntryBytes(final long maxEntryBytes) {
     synchronized(CACHE_LOCK) {
       maxCacheEntryBytes = Math.max(0L, maxEntryBytes);
+      final Iterator<byte[]> it = FILE_CACHE.values().iterator();
+      while(it.hasNext()) {
+        final int size = it.next().length;
+        if(size > maxCacheEntryBytes) {
+          cachedBytes -= size;
+          it.remove();
+        }
+      }
     }
   }
 
   public static void invalidate(final Path path) {
     final Path key = path.toAbsolutePath().normalize();
     synchronized(CACHE_LOCK) {
+      cacheGeneration++;
       final byte[] removed = FILE_CACHE.remove(key);
       if(removed != null) {
         cachedBytes -= removed.length;
@@ -124,6 +137,7 @@ public final class Loader {
 
   public static void clearCache() {
     synchronized(CACHE_LOCK) {
+      cacheGeneration++;
       FILE_CACHE.clear();
       cachedBytes = 0L;
     }
@@ -170,27 +184,30 @@ public final class Loader {
 
   private static byte[] readBytesCached(final Path path) throws IOException {
     final Path key = path.toAbsolutePath().normalize();
+    final long generation;
+    final byte[] cached;
     synchronized(CACHE_LOCK) {
-      final byte[] cached = FILE_CACHE.get(key);
-      if(cached != null) {
-        LOGGER.debug("Cache hit for file %s (%d bytes)", path, cached.length);
-        return cached.clone();
-      }
+      generation = cacheGeneration;
+      cached = FILE_CACHE.get(key);
+    }
+    // Cached arrays are immutable. Copy outside the lock so large texture
+    // reads don't serialize other loader threads.
+    if(cached != null) {
+      LOGGER.debug("Cache hit for file %s (%d bytes)", path, cached.length);
+      return cached.clone();
     }
 
     final byte[] bytes = Files.readAllBytes(path);
     synchronized(CACHE_LOCK) {
-      if(cacheBudgetBytes > 0L && bytes.length <= maxCacheEntryBytes && bytes.length <= cacheBudgetBytes) {
-        final byte[] previous = FILE_CACHE.put(key, bytes);
-        if(previous != null) {
-          cachedBytes -= previous.length;
-        }
-        cachedBytes += bytes.length;
-        evictToBudgetLocked();
-        return bytes.clone();
+      // A completed read must not reinsert data invalidated while I/O ran.
+      if(generation != cacheGeneration || cacheBudgetBytes == 0L || bytes.length > maxCacheEntryBytes || bytes.length > cacheBudgetBytes || FILE_CACHE.containsKey(key)) {
+        return bytes;
       }
+      FILE_CACHE.put(key, bytes);
+      cachedBytes += bytes.length;
+      evictToBudgetLocked();
     }
-    return bytes;
+    return bytes.clone();
   }
 
   public static FileData loadFileSync(final Path path) {
@@ -207,112 +224,79 @@ public final class Loader {
     return loadFileSync(resolve(name));
   }
 
-  public static CompletableFuture<FileData> loadFile(final Path path) {
+  // Keep the completion bookkeeping upstream of the public future. Cancelling
+  // that future must never suppress the decrement that lets gameplay resume.
+  private static <T> CompletableFuture<T> submit(final Object name, final Supplier<T> task) {
     final int total = LOADING_COUNT.incrementAndGet();
+    try {
+      LOGGER.info("Queueing %s (total queued: %d)", name, total);
+      return Async.run(task).whenComplete((result, error) -> {
+        final int remaining = LOADING_COUNT.decrementAndGet();
+        LOGGER.info("Finished %s (remaining queued: %d)", name, remaining);
+      });
+    } catch(final RuntimeException | Error e) {
+      LOADING_COUNT.decrementAndGet();
+      throw e;
+    }
+  }
+
+  public static CompletableFuture<FileData> loadFile(final Path path) {
     if(LOGGER.isDebugEnabled()) {
       final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
-      LOGGER.debug("Queueing file %s (total queued: %d) from %s.%s(%s:%d)", path, total, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
-    } else {
-      LOGGER.info("Queueing file %s (total queued: %d)", path, total);
+      LOGGER.debug("Queueing file %s from %s.%s(%s:%d)", path, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
     }
-
-    return Async
-      .run(() -> loadFileSync(path))
-      .exceptionally(t -> onFileLoadingException(t, path.toString()))
-      .whenComplete((result, exception) -> {
-        final int remaining = LOADING_COUNT.decrementAndGet();
-        LOGGER.info("File %s loaded (remaining queued: %d)", path, remaining);
-      })
-    ;
+    return submit(path, () -> loadFileSync(path)).exceptionally(t -> onFileLoadingException(t, path.toString()));
   }
 
   public static CompletableFuture<FileData> loadFile(final String name) {
-    final int total = LOADING_COUNT.incrementAndGet();
-    LOGGER.info("Queueing file %s (total queued: %d)", name, total);
-
-    return Async
-      .run(() -> loadFileSync(name))
-      .exceptionally(t -> onFileLoadingException(t, name))
-      .whenComplete((result, exception) -> {
-        final int remaining = LOADING_COUNT.decrementAndGet();
-        LOGGER.info("File %s loaded (remaining queued: %d)", name, remaining);
-      })
-    ;
+    return submit(name, () -> loadFileSync(name)).exceptionally(t -> onFileLoadingException(t, name));
   }
 
   public static CompletableFuture<List<FileData>> loadFiles(final String... files) {
-    final int total = LOADING_COUNT.updateAndGet(i -> i + files.length);
-    LOGGER.info("Queueing files %s (total queued: %d)", Arrays.toString(files), total);
-
-    final FileData[] data = new FileData[files.length];
-    final CompletableFuture<FileData>[] futures = new CompletableFuture[files.length];
-    for(int i = 0; i < files.length; i++) {
-      final int finalI = i;
-      futures[i] = Async.run(() -> data[finalI] = loadFileSync(files[finalI]));
-    }
-
-    return CompletableFuture.allOf(futures)
-      .thenApply(v -> List.of(data))
-      .exceptionally(t -> onFileLoadingException(t, Arrays.toString(files)))
-      .whenComplete((result, exception) -> {
-        final int remaining = LOADING_COUNT.updateAndGet(i -> i - files.length);
-        LOGGER.info("Files %s loaded (remaining queued: %d)", Arrays.toString(files), remaining);
-      })
-    ;
+    return loadFiles(files, Loader::loadFileSync);
   }
 
   public static CompletableFuture<List<FileData>> loadFiles(final Path... files) {
-    final int total = LOADING_COUNT.updateAndGet(i -> i + files.length);
-    LOGGER.info("Queueing files %s (total queued: %d)", Arrays.toString(files), total);
+    return loadFiles(files, Loader::loadFileSync);
+  }
 
+  private static <T> CompletableFuture<List<FileData>> loadFiles(final T[] files, final Function<T, FileData> load) {
     final FileData[] data = new FileData[files.length];
-    final CompletableFuture<FileData>[] futures = new CompletableFuture[files.length];
-    for(int i = 0; i < files.length; i++) {
-      final int finalI = i;
-      futures[i] = Async.run(() -> data[finalI] = loadFileSync(files[finalI]));
+    final CompletableFuture<?>[] futures = new CompletableFuture<?>[files.length];
+    // Reserve the whole batch before scheduling. A fast cache hit must
+    // not briefly drop the loading count to zero between submissions.
+    LOADING_COUNT.addAndGet(files.length);
+    int queued = 0;
+    try {
+      for(; queued < files.length; queued++) {
+        final int index = queued;
+        final T file = files[index];
+        futures[index] = Async.run(() -> data[index] = load.apply(file));
+      }
+    } catch(final RuntimeException | Error e) {
+      LOADING_COUNT.addAndGet(queued - files.length);
+      for(int i = 0; i < queued; i++) {
+        futures[i].whenComplete((result, error) -> LOADING_COUNT.decrementAndGet());
+      }
+      throw e;
     }
 
     return CompletableFuture.allOf(futures)
       .thenApply(v -> List.of(data))
-      .exceptionally(t -> onFileLoadingException(t, Arrays.toString(files)))
-      .whenComplete((result, exception) -> {
-        final int remaining = LOADING_COUNT.updateAndGet(i -> i - files.length);
-        LOGGER.info("Files %s loaded (remaining queued: %d)", Arrays.toString(files), remaining);
-      })
-    ;
+      .whenComplete((result, error) -> LOADING_COUNT.addAndGet(-files.length))
+      .exceptionally(t -> onFileLoadingException(t, Arrays.toString(files)));
   }
 
   public static CompletableFuture<List<FileData>> loadDirectory(final String name) {
-    final int total = LOADING_COUNT.incrementAndGet();
-    LOGGER.info("Queueing directory %s (total queued: %d)", name, total);
-
-    return Async
-      .run(() -> loadDirectorySync(name))
-      .exceptionally(t -> onFileLoadingException(t, name))
-      .whenComplete((result, exception) -> {
-        final int remaining = LOADING_COUNT.decrementAndGet();
-        LOGGER.info("Directory %s loaded (remaining queued: %d)", name, remaining);
-      })
-    ;
+    return submit(name, () -> loadDirectorySync(name)).exceptionally(t -> onFileLoadingException(t, name));
   }
 
   public static CompletableFuture<List<FileData>> loadDirectory(final Path dir) {
-    final int total = LOADING_COUNT.incrementAndGet();
-
     if(LOGGER.isDebugEnabled()) {
       final StackWalker.StackFrame frame = DebugHelper.getCallerFrame();
-      LOGGER.debug("Queueing directory %s (total queued: %d) from %s.%s(%s:%d)", dir, total, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
-    } else {
-      LOGGER.info("Queueing directory %s (total queued: %d)", dir, total);
+      LOGGER.debug("Queueing directory %s from %s.%s(%s:%d)", dir, frame.getClassName(), frame.getMethodName(), frame.getFileName(), frame.getLineNumber());
     }
-
-    return Async.run(() -> loadDirectorySync(dir))
-      .exceptionally(t -> onFileLoadingException(t, dir.toString()))
-      .whenComplete((result, exception) -> {
-        final int remaining = LOADING_COUNT.decrementAndGet();
-        LOGGER.info("Directory %s loaded (remaining queued: %d)", dir, remaining);
-      })
-    ;
+    return submit(dir, () -> loadDirectorySync(dir)).exceptionally(t -> onFileLoadingException(t, dir.toString()));
   }
 
   private static <T> T onFileLoadingException(final Throwable t, final String path) {
@@ -446,17 +430,11 @@ public final class Loader {
 
       StreamSupport.stream(ds.spliterator(), false)
         .filter(Files::isRegularFile)
-        .sorted((path1, path2) -> {
-          final String filename1 = path1.getFileName().toString();
-          final String filename2 = path2.getFileName().toString();
-
-          try {
-            return Integer.compare(Integer.parseInt(filename1), Integer.parseInt(filename2));
-          } catch(final NumberFormatException ignored) {
-          }
-
-          return String.CASE_INSENSITIVE_ORDER.compare(filename1, filename2);
-        })
+        // Numeric assets precede named files. Falling back to lexical
+        // comparison for mixed pairs creates cycles such as 2 < 10 < 1a < 2.
+        .sorted(Comparator.comparing(Loader::numericFilename, Comparator.nullsLast(Integer::compare))
+          .thenComparing(path -> path.getFileName().toString(), String.CASE_INSENSITIVE_ORDER)
+          .thenComparing(Path::toString))
         .forEach(child -> {
           try {
             files.add(new FileData(readBytesCached(child)));
@@ -468,6 +446,14 @@ public final class Loader {
       return files;
     } catch(final IOException e) {
       throw new RuntimeException("Failed to load directory " + dir, e);
+    }
+  }
+
+  private static Integer numericFilename(final Path path) {
+    try {
+      return Integer.parseInt(path.getFileName().toString());
+    } catch(final NumberFormatException ignored) {
+      return null;
     }
   }
 

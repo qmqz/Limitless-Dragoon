@@ -5,6 +5,7 @@ import legend.core.audio.InterpolationPrecision;
 import legend.core.audio.PitchResolution;
 
 import static legend.core.audio.Constants.PITCH_BIT_SHIFT;
+import static legend.core.audio.Constants.PITCH_MAX_VALUE;
 import static legend.core.audio.Constants.SAMPLE_RATE_RATIO;
 
 final public class LookupTables {
@@ -74,8 +75,13 @@ final public class LookupTables {
 
     if(scaledOffset >= 0) {
       final int octaveOffset = scaledOffset / this.sampleRates.length;
+      // The decoder advances at most one 28-sample block per output sample.
+      // Saturate extreme notes and bends before the shift can overflow.
+      if(octaveOffset >= 5) {
+        return PITCH_MAX_VALUE;
+      }
       final int sampleRateOffset = scaledOffset - octaveOffset * this.sampleRates.length;
-      return (this.sampleRates[sampleRateOffset] & 0xFFFF_FFFFL) << octaveOffset;
+      return Math.min(PITCH_MAX_VALUE, (this.sampleRates[sampleRateOffset] & 0xFFFF_FFFFL) << octaveOffset);
     }
 
     final int octaveOffset = (scaledOffset + 1) / -this.sampleRates.length + 1;

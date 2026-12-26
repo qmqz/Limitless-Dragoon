@@ -92,6 +92,13 @@ public class ZeroRunLengthAc {
     }
   }
 
+  /** Decode a normal table entry without allocating copies of the same MDEC code. */
+  void copyTo(final VariableLengthCode target) {
+    if(this._mdecCode == null) throw new IllegalStateException("Missing MDEC code");
+    target.zeroes = this._mdecCode.getTop6Bits();
+    target.coefficient = this._mdecCode.getBottom10Bits();
+  }
+
   public @Nonnull BitStreamCode getBitStreamCode() {
     return this._bitStreamCode;
   }

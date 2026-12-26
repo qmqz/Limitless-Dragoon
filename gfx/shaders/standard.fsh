@@ -65,9 +65,11 @@ void main() {
     vec4 texColour;
     if(vertBpp == 0 || vertBpp == 1) {
       // Calculate CLUT index
-      ivec2 uv = ivec2(vertTpage.x + (vertUv.x + uvOffset.x) * widthMultiplier, vertTpage.y + vertUv.y + uvOffset.y);
-      ivec4 indexVec = ivec4(texelFetch(tex15, uv, 0));
-      int p = (indexVec.r >> ((int(vertTpage.x + vertUv.x) & widthMask) << indexShift)) & indexMask;
+      // Both the VRAM word and its 4/8-bit lane come from the offset texel.
+      float texelX = floor(vertUv.x + uvOffset.x);
+      ivec2 uv = ivec2(vertTpage.x + texelX * widthMultiplier, vertTpage.y + vertUv.y + uvOffset.y);
+      uint indexWord = texelFetch(tex15, uv, 0).r;
+      int p = (int(indexWord) >> ((int(texelX) & widthMask) << indexShift)) & indexMask;
 
       // Pull actual pixel colour from CLUT
       uint pixel = texelFetch(tex15, ivec2(vertClut.x + p, vertClut.y), 0).r;
@@ -106,21 +108,19 @@ void main() {
 
   outColour.rgb *= recolour;
 
-  if(alpha != -1) {
-    if(useTextureAlpha == 0) {
-      outColour.a = alpha;
-    } else {
+  if(useTextureAlpha != 0) {
+    if(alpha != -1) {
       outColour.a *= alpha;
+    }
 
-      if(translucencyMode == 2 || translucencyMode == 3) {
-        outColour.rgb *= outColour.a;
-      }
+    // Add, subtract and quarter-add all use GL_ONE for the source.
+    // Apply texture coverage even when the caller didn't set a global alpha.
+    if(translucencyMode == 2 || translucencyMode == 3 || translucencyMode == 4) {
+      outColour.rgb *= outColour.a;
     }
-  } else if(useTextureAlpha == 0) {
-    if(translucent && translucencyMode == 1) { // (B+F)/2 translucency
-      outColour.a = 0.5;
-    } else {
-      outColour.a = 1.0;
-    }
+  } else if(alpha != -1) {
+    outColour.a = alpha;
+  } else {
+    outColour.a = translucent && translucencyMode == 1 ? 0.5 : 1.0;
   }
 }

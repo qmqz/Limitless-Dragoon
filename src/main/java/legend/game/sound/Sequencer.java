@@ -1018,7 +1018,8 @@ public class Sequencer {
                 //LAB_80049578
                 playingNote.portamentoChanging_44 = true;
                 playingNote.newPortamento_60 = (byte)sequenceData.sssqReader_010.readByte(3);
-                playingNote.portamentoTimeTotal_64 = sequenceData.sssqReader_010.readByte(2) * 4 * soundEnv.ticksPerSecond_42 / 60;
+                // The effects pass decrements before interpolating, so one tick applies an instant change.
+                playingNote.portamentoTimeTotal_64 = Math.max(1, sequenceData.sssqReader_010.readByte(2) * 4 * soundEnv.ticksPerSecond_42 / 60);
                 playingNote.portamentoTimeRemaining_62 = playingNote.portamentoTimeTotal_64;
               }
             }

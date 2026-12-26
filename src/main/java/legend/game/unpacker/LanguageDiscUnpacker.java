@@ -71,12 +71,23 @@ public final class LanguageDiscUnpacker {
   }
 
   public static boolean isUnpacked(final LanguageDisc language) {
-    final Path version = getRoot(language).resolve(VERSION_FILE);
+    return isUnpacked(language, getRoot(language));
+  }
 
+  /** Setup can check a candidate language folder before the game data location is fixed. */
+  public static boolean isUnpacked(final LanguageDisc language, final Path root) {
     try {
-      return Files.isRegularFile(version) && Integer.toString(VERSION).equals(Files.readString(version).strip());
+      final Path version = root.resolve(VERSION_FILE);
+      final Path text = root.resolve(TEXT_FILE);
+      final Path names = root.resolve(NAMES_FILE);
+      final Path font = root.resolve("font.bin");
+      // The marker can survive a lost file. Even empty maps need their count headers.
+      return Files.isRegularFile(version) && Integer.toString(VERSION).equals(Files.readString(version).strip())
+        && Files.isRegularFile(text) && Files.size(text) >= 2 * Integer.BYTES
+        && Files.isRegularFile(names) && Files.size(names) >= Integer.BYTES
+        && (language != LanguageDisc.JAPANESE || Files.isRegularFile(font) && Files.size(font) == LodString.JAPANESE_GLYPHS * 12L * 12L);
     } catch(final IOException e) {
-      LOGGER.warn("Failed to read %s", version, e);
+      LOGGER.warn("Failed to check language files in %s", root, e);
       return false;
     }
   }
@@ -574,7 +585,11 @@ public final class LanguageDiscUnpacker {
     reader.read(sector);
 
     final ByteBuffer buffer = ByteBuffer.wrap(sector);
-    if(buffer.get() != 1 || !"CD001".equals(IoHelper.readString(buffer, 5)) || buffer.get() != 1 || !"PLAYSTATION".equals(IoHelper.readString(buffer, 32).trim())) {
+    if(buffer.get() != 1 || !"CD001".equals(IoHelper.readString(buffer, 5)) || buffer.get() != 1) {
+      return null;
+    }
+    buffer.position(8); // Byte 7 is reserved. The system and volume IDs start at 8 and 40.
+    if(!"PLAYSTATION".equals(IoHelper.readString(buffer, 32).trim())) {
       return null;
     }
 

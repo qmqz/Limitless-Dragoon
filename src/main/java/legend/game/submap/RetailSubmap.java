@@ -196,6 +196,7 @@ public class RetailSubmap extends Submap {
   private Obj backgroundObj;
   private final MV backgroundTransforms = new MV();
   private Texture[] foregroundTextures;
+  private SubmapEnvironmentTextureEvent.ForegroundRegion[] foregroundRegions;
   private final Rect4i[] foregroundRects = new Rect4i[32];
   private final boolean[] foregroundOwnedByManifest = new boolean[32];
   private final float[] lastEnvZs = new float[32];
@@ -276,21 +277,12 @@ public class RetailSubmap extends Submap {
 
       final CompletableFuture<Void> future = CompletableFuture
         .allOf(assetsFuture, scriptsFuture, texturesFuture)
-        .thenAccept(v -> this.prepareSobjs(assets, scripts, textures))
-        .exceptionally(t -> {
-          LOGGER.error("", t);
-          return null;
-        })
-      ;
+        .thenAccept(v -> this.prepareSobjs(assets, scripts, textures));
 
       if(cutFileIndex == 0) {
         future
           .thenRun(onLoaded)
-          .exceptionally(t -> {
-            LOGGER.error("", t);
-            return null;
-          })
-        ;
+          .exceptionally(this.smap::reportSubmapLoadFailure);
 
         return;
       }
@@ -332,11 +324,9 @@ public class RetailSubmap extends Submap {
         .allOf(overlayFutures)
         .thenAccept(v -> this.prepareMap(submapCutTexture[0], submapCutMatrix[0]))
         .runAfterBoth(future, onLoaded)
-        .exceptionally(t -> {
-          LOGGER.error("", t);
-          return null;
-        })
-      ;
+        .exceptionally(this.smap::reportSubmapLoadFailure);
+    } else {
+      throw new IllegalStateException("Invalid DRGN disc " + drgnIndex.get() + " for submap cut " + this.cut);
     }
   }
 
@@ -535,6 +525,7 @@ public class RetailSubmap extends Submap {
       }
 
       this.foregroundTextures = null;
+      this.foregroundRegions = null;
     }
     Arrays.fill(this.foregroundRects, null);
     Arrays.fill(this.foregroundOwnedByManifest, false);
@@ -862,7 +853,7 @@ public class RetailSubmap extends Submap {
     //LAB_800e671c
   }
 
-  /** We stitch all the backgrounds together and make every foreground the full size of the background so that no lines appear between pieces */
+  /** Stitch background tiles to avoid seams and position foreground cutouts in the same coordinate space. */
   @Override
   public void prepareEnv() {
     LOGGER.info("Submap cut %d preparing environment", this.cut);
@@ -902,8 +893,6 @@ public class RetailSubmap extends Submap {
     Arrays.fill(this.foregroundOwnedByManifest, false);
     this.baseTextureOwnedByManifest = false;
 
-    // Lazily allocate the blank canvas only if a retail background or foreground actually needs it
-    final IntBuffer[] emptyCanvas = new IntBuffer[1];
     final Map<Tim, VramTextureSingle> timTextureCache = new IdentityHashMap<>();
     final Map<Tim, VramTextureSingle> timPaletteCache = new IdentityHashMap<>();
 
@@ -920,14 +909,7 @@ public class RetailSubmap extends Submap {
     }
 
     if(this.backgroundTexture == null) {
-      final IntBuffer empty = getOrCreateEmptyCanvas(emptyCanvas, this.backgroundRect);
-      this.backgroundTexture = Texture.create("Submap background", builder -> {
-        builder.data(empty, this.backgroundRect.w, this.backgroundRect.h);
-        builder.internalFormat(TextureInternalFormat.RGBA_8);
-        builder.dataFormat(TextureDataFormat.RGBA);
-        builder.dataType(TextureDataType.UBYTE);
-      });
-
+      final IntBuffer canvas = BufferUtils.createIntBuffer(Math.max(1, this.backgroundRect.w * this.backgroundRect.h));
       // Arrange the segments of the background textures into one texture
       for(int i = 0; i < this.envBackgroundTextureCount_800cb57c; i++) {
         final Tim tim = tims[i];
@@ -946,12 +928,26 @@ public class RetailSubmap extends Submap {
             }
           }
 
-          this.backgroundTexture.data(metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, rect.w, rect.h, TextureDataType.UBYTE, data);
+          final int startX = metrics.offsetX_1c - this.backgroundRect.x;
+          final int startY = metrics.offsetY_1e - this.backgroundRect.y;
+          for(int y = 0; y < rect.h; y++) {
+            canvas.position((startY + y) * this.backgroundRect.w + startX);
+            canvas.put(data, y * rect.w, rect.w);
+          }
         }
       }
+
+      canvas.rewind();
+      this.backgroundTexture = Texture.create("Submap background", builder -> {
+        builder.data(canvas, this.backgroundRect.w, this.backgroundRect.h);
+        builder.internalFormat(TextureInternalFormat.RGBA_8);
+        builder.dataFormat(TextureDataFormat.RGBA);
+        builder.dataType(TextureDataType.UBYTE);
+      });
     }
 
     this.foregroundTextures = event.foregrounds;
+    this.foregroundRegions = event.foregroundRegions;
 
     if(this.layerManifest != null) {
       for(final SubmapLayerManifest.ForegroundCutout cutout : this.layerManifest.foregrounds()) {
@@ -995,35 +991,33 @@ public class RetailSubmap extends Submap {
           appliedRect.h = texture.rect.h - appliedRect.y;
         }
 
-        final int[] data = texture.applyPalette(palette, appliedRect);
+        if(appliedRect.w <= 0 || appliedRect.h <= 0) {
+          continue;
+        }
+
+        final IntBuffer data = BufferUtils.createIntBuffer(appliedRect.w * appliedRect.h);
+        texture.applyPalette(palette, appliedRect, data);
 
         // Set alpha so the fragments don't get culled
-        for(int n = 0; n < data.length; n++) {
-          if(data[n] != 0) {
-            data[n] |= 0xff << 24;
+        for(int n = 0; n < data.capacity(); n++) {
+          final int pixel = data.get(n);
+          if(pixel != 0) {
+            data.put(n, pixel | 0xff << 24);
           }
         }
 
-        final IntBuffer empty = getOrCreateEmptyCanvas(emptyCanvas, this.backgroundRect);
+        // backgroundRect bounds every original rect. TIM clipping only shortens its right and bottom edges.
+        this.foregroundRects[i] = new Rect4i(rect.x, rect.y, appliedRect.w, appliedRect.h);
         this.foregroundTextures[i] = Texture.create("Submap foreground " + i, builder -> {
-          builder.data(empty, this.backgroundRect.w, this.backgroundRect.h);
+          builder.data(data, appliedRect.w, appliedRect.h);
           builder.internalFormat(TextureInternalFormat.RGBA_8);
           builder.dataFormat(TextureDataFormat.RGBA);
           builder.dataType(TextureDataType.UBYTE);
         });
-
-        this.foregroundTextures[i].data(metrics.offsetX_1c - this.backgroundRect.x, metrics.offsetY_1e - this.backgroundRect.y, appliedRect.w, appliedRect.h, TextureDataType.UBYTE, data);
       }
     }
 
     this.envTextures = null;
-  }
-
-  private static IntBuffer getOrCreateEmptyCanvas(final IntBuffer[] holder, final Rect4i bounds) {
-    if(holder[0] == null) {
-      holder[0] = BufferUtils.createIntBuffer(Math.max(1, bounds.w * bounds.h));
-    }
-    return holder[0];
   }
 
   private static Texture loadManifestTexture(final String name, final Path path) {
@@ -1500,8 +1494,6 @@ public class RetailSubmap extends Submap {
     }
     final float[] sobjScreenZs = this.sobjScreenZsScratch;
     final float[] envZs = this.envZsScratch;
-    java.util.Arrays.fill(sobjScreenZs, 0, sobjMatrices.length, 0.0f);
-    java.util.Arrays.fill(envZs, 0, this.envForegroundTextureCount_800cb580, 0.0f);
 
     //LAB_800e79b8
     // Render background
@@ -1524,16 +1516,9 @@ public class RetailSubmap extends Submap {
 
     //LAB_800e7a60
     //LAB_800e7a7c
-    for(int i = 0; i < sobjMatrices.length; i++) {
-      if(sobjMatrices[i] == null) {
-        sobjScreenZs[i] = 0xfffb;
-        continue;
-      }
-
-      sobjScreenZs[i] = (worldToScreenMatrix_800c3548.m02 * sobjMatrices[i].transfer.x +
-        worldToScreenMatrix_800c3548.m12 * sobjMatrices[i].transfer.y +
-        worldToScreenMatrix_800c3548.m22 * sobjMatrices[i].transfer.z + worldToScreenMatrix_800c3548.transfer.z) / (1 << 16 - orderingTableBits_1f8003c0);
-    }
+    final int maxSobj = Math.min(this.maxSobj_800cbd64, sobjMatrices.length);
+    final int minSobj = Math.max(0, this.minSobj_800cbd60);
+    boolean projected = false;
 
     //LAB_800e7b08
     //LAB_800e7b40
@@ -1564,8 +1549,17 @@ public class RetailSubmap extends Submap {
         int negativeZCount = 0;
 
         //LAB_800e7c0c
-        final int maxSobj = Math.min(this.maxSobj_800cbd64, sobjMatrices.length);
-        final int minSobj = Math.max(0, this.minSobj_800cbd60);
+        if(!projected) {
+          for(int j = minSobj; j < maxSobj; j++) {
+            final MV m = sobjMatrices[j];
+            if(m != null) {
+              sobjScreenZs[j] = (worldToScreenMatrix_800c3548.m02 * m.transfer.x +
+                worldToScreenMatrix_800c3548.m12 * m.transfer.y +
+                worldToScreenMatrix_800c3548.m22 * m.transfer.z + worldToScreenMatrix_800c3548.transfer.z) / (1 << 16 - orderingTableBits_1f8003c0);
+            }
+          }
+          projected = true;
+        }
         for(int sobjIndex = maxSobj - 1; sobjIndex >= minSobj; sobjIndex--) {
           final MV sobjMatrix = sobjMatrices[sobjIndex];
           if(sobjMatrix == null) {
@@ -1643,10 +1637,15 @@ public class RetailSubmap extends Submap {
 
         if(metrics.obj == null) {
           final Rect4i cutoutRect = i < this.foregroundRects.length && this.foregroundRects[i] != null ? this.foregroundRects[i] : this.backgroundRect;
+          final var region = this.foregroundRegions[i];
+          final Texture texture = this.foregroundTextures[i];
+          final boolean cropped = region != null && region.texture() == texture;
+          final float scaleX = cropped ? (float)cutoutRect.w / region.canvasWidth() : 1.0f;
+          final float scaleY = cropped ? (float)cutoutRect.h / region.canvasHeight() : 1.0f;
           metrics.obj = new QuadBuilder("CutoutTexture (index " + i + ')')
             .bpp(Bpp.BITS_24)
-            .pos(cutoutRect.x, cutoutRect.y, 0.0f)
-            .posSize(cutoutRect.w, cutoutRect.h)
+            .pos(cropped ? cutoutRect.x + region.x() * scaleX : cutoutRect.x, cropped ? cutoutRect.y + region.y() * scaleY : cutoutRect.y, 0.0f)
+            .posSize(cropped ? texture.width * scaleX : cutoutRect.w, cropped ? texture.height * scaleY : cutoutRect.h)
             .uvSize(1.0f, 1.0f)
             .build();
         }

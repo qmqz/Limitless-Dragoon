@@ -5,6 +5,7 @@ import legend.core.gte.ModelPart10;
 import legend.game.combat.deff.Cmb;
 import legend.game.combat.deff.Lmb;
 import legend.game.tmd.UvAdjustmentMetrics14;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.Arrays;
@@ -44,6 +45,8 @@ public class Model124 {
   /** short */
   public int remainingFrames_9e;
   public int subFrameIndex;
+  /** Per-model scratch so interpolating a part never overwrites its starting rotation. */
+  public final Quaternionf interpolatedRotation = new Quaternionf();
   /** short */
   public int zOffset_a0;
   /** Always 0 except sometimes on submaps (ubyte) */

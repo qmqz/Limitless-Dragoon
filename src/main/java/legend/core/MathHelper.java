@@ -20,7 +20,7 @@ public final class MathHelper {
   }
 
   public static boolean inBox(final int x, final int y, final int left, final int top, final int width, final int height) {
-    return x >= left && x < left + width && y >= top && y < top + height;
+    return x >= left && x < (long)left + width && y >= top && y < (long)top + height;
   }
 
   public static boolean contains(final int value, final int min, final int max) {
@@ -45,7 +45,7 @@ public final class MathHelper {
     final byte r = (byte)((colour        & 0b1_1111) * 8);
     final byte g = (byte)((colour >>>  5 & 0b1_1111) * 8);
     final byte b = (byte)((colour >>> 10 & 0b1_1111) * 8);
-    final byte a = (byte)((colour >>> 15) * 255);
+    final byte a = (byte)((colour >>> 15 & 1) * 255);
 
     return (a & 0xff) << 24 | (b & 0xff) << 16 | (g & 0xff) << 8 | r & 0xff;
   }
@@ -54,7 +54,7 @@ public final class MathHelper {
     final byte r = (byte)((colour        & 0b1_1111) * 8);
     final byte g = (byte)((colour >>>  5 & 0b1_1111) * 8);
     final byte b = (byte)((colour >>> 10 & 0b1_1111) * 8);
-    final byte a = (byte)((colour >>> 15) * 255);
+    final byte a = (byte)((colour >>> 15 & 1) * 255);
 
     return (a & 0xff) << 24 | (r & 0xff) << 16 | (g & 0xff) << 8 | b & 0xff;
   }
@@ -99,7 +99,7 @@ public final class MathHelper {
   }
 
   public static int nextMultiple(final int number, final int multiple) {
-    return (number + multiple - 1) / multiple * multiple;
+    return roundUpNpot(number, multiple);
   }
 
   public static int assertPositive(final int val) {
@@ -164,6 +164,10 @@ public final class MathHelper {
   }
 
   public static long sign(final long value, final int numberOfBytes) {
+    if(numberOfBytes == Long.BYTES) {
+      return value;
+    }
+
     if((value & 1L << numberOfBytes * 8 - 1) != 0) {
       return value | -(1L << numberOfBytes * 8);
     }
@@ -172,7 +176,7 @@ public final class MathHelper {
   }
 
   public static long unsign(final long value, final int numberOfBytes) {
-    return value & (1L << numberOfBytes * 8) - 1;
+    return numberOfBytes == Long.BYTES ? value : value & (1L << numberOfBytes * 8) - 1;
   }
 
   public static final float PI = (float)Math.PI;
@@ -249,7 +253,8 @@ public final class MathHelper {
 
   /** Slower version of {@link #roundUp} but works with non-power-of-two numbers */
   public static int roundUpNpot(final int val, final int step) {
-    return (val + step - 1) / step * step;
+    final int remainder = val % step;
+    return remainder > 0 ? val + (step - remainder) : val - remainder;
   }
 
   public static long roundUp(final long val, final long step) {

@@ -181,6 +181,10 @@ public class Ttle extends EngineState<Ttle> {
   private int memcardFoundIconIndex;
   private Obj copyrightObj;
   private final Matrix4f flashTransforms = new Matrix4f();
+  private final Matrix4f logoTransforms = new Matrix4f();
+  private final MV fireRotation = new MV().rotationXYZ(new Vector3f(0.0f, -MathHelper.TWO_PI / 2.0f, 0.0f));
+  private final Vector3f fireScale = new Vector3f(0.8544922f, 1.0f, 1.0f);
+  private final MV fireTransforms = new MV();
 
   private VramTexture backgroundTexture;
   private VramTexture[] backgroundPalettes;
@@ -1268,7 +1272,7 @@ public class Ttle extends EngineState<Ttle> {
       this.copyrightFadeInAmount = 1.0f;
     }
 
-    final Matrix4f transforms = new Matrix4f().translation(RENDERER.getWidescreenOrthoOffsetX(), 0.0f, 200.0f);
+    final Matrix4f transforms = this.logoTransforms.translation(RENDERER.getWidescreenOrthoOffsetX(), 0.0f, 200.0f);
 
     //LAB_800cabb8
     //LAB_800cabcc
@@ -1289,7 +1293,7 @@ public class Ttle extends EngineState<Ttle> {
     //LAB_800cae18
     //LAB_800cae2c
     //LAB_800cae48
-    final Matrix4f transforms = new Matrix4f()
+    final Matrix4f transforms = this.logoTransforms
       .scaling(1.06f, 0.82f, 1.0f)
       .translate(-4.0f + RENDERER.getWidescreenOrthoOffsetX(), -4.0f, 10000.0f)
     ;
@@ -1412,9 +1416,6 @@ public class Ttle extends EngineState<Ttle> {
 
   @Method(0x800cb728L)
   private void renderMenuLogoFire() {
-    final Vector3f rotation = new Vector3f(0.0f, -MathHelper.TWO_PI / 2.0f, 0.0f);
-    final Vector3f scale = new Vector3f(0.8544922f, 1.0f, 1.0f);
-
     if(!this.logoFireInitialized) {
       this.logoFireInitialized = true;
       this.flameColour = 0;
@@ -1431,14 +1432,14 @@ public class Ttle extends EngineState<Ttle> {
 
     final ModelPart10[] dobj2s = this._800c66d0.dobj2s_00;
     final GsCOORDINATE2[] coord2s = this._800c66d0.coord2s_04;
-    final MV lw = new MV();
+    final MV lw = this.fireTransforms;
 
     //LAB_800cb834
     for(int i = 0; i < this._800c66d0.count_08; i++) {
       //LAB_800cb85c
-      this.FUN_800cc26c(rotation, coord2s[i]);
+      this.FUN_800cc26c(coord2s[i]);
       GsGetLw(dobj2s[i].coord2_04, lw);
-      lw.scaleLocal(scale);
+      lw.scaleLocal(this.fireScale);
       lw.transfer.y -= 250.0f;
 
       RENDERER.queueModel(this._800c66d0.dobj2s_00[i].tmd_08.getObj(), lw, QueuedModelTmd.class)
@@ -1555,11 +1556,9 @@ public class Ttle extends EngineState<Ttle> {
   }
 
   @Method(0x800cc26cL)
-  private void FUN_800cc26c(final Vector3f rotation, final GsCOORDINATE2 a1) {
-    final MV m = new MV();
-    m.transfer.set(a1.coord.transfer);
-    m.rotationXYZ(rotation);
-    a1.coord.set(m);
+  private void FUN_800cc26c(final GsCOORDINATE2 a1) {
+    this.fireRotation.transfer.set(a1.coord.transfer);
+    a1.coord.set(this.fireRotation);
     a1.flg = 0;
   }
 

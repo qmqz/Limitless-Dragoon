@@ -111,11 +111,17 @@ public final class FireFX {
         int rows=pit?8:ROWS;
         try(var file=FireFX.class.getResourceAsStream(pit?"pit194.rgba":"flame.rgba")){
             if(file==null) throw new IOException("Missing emission data");
-            byte[] raw=file.readAllBytes();
-            if(raw.length!=W*H*COLS*rows*4) throw new IOException("Bad emission data");
-            var bytes=MemoryUtil.memAlloc(raw.length);
+            var bytes=MemoryUtil.memAlloc(W*H*COLS*rows*4);
             try {
-                bytes.put(raw).flip();
+                byte[] chunk=new byte[65536];
+                var input=new java.io.DataInputStream(file);
+                while(bytes.hasRemaining()){
+                    int n=Math.min(chunk.length,bytes.remaining());
+                    input.readFully(chunk,0,n);
+                    bytes.put(chunk,0,n);
+                }
+                if(input.read()!=-1)throw new IOException("Bad emission data");
+                bytes.flip();
                 return Texture.create("Field flame",t->{
                     t.data(bytes,W*COLS,H*rows);
                     t.minFilter(true); t.magFilter(true);

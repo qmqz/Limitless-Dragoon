@@ -220,19 +220,35 @@ public final class ParticleFX {
             return 0;
         }
         private static byte channel(double value) {return (byte)round(max(0,min(31,value))*255/31);}
+        // Each 4x sample repeats one of four fractional offsets from the lower texel.
+        private static final double[][] WEIGHTS=new double[4][4];
+        static {
+            for(int phase=0;phase<4;phase++) {
+                double u=(phase+.5)/4-.5;
+                for(int tap=0;tap<4;tap++)WEIGHTS[phase][tap]=kernel(u-floor(u)+1-tap);
+            }
+        }
         private void resample() {
             int width=(w+2*PAD)*scale,height=(h+2*PAD)*scale;
             if(buffer==null)buffer=ByteBuffer.allocateDirect(width*height*4);
             buffer.clear();
+            if(scale==1) {
+                // Native-size tiles only need a palette lookup and black padding.
+                for(int y=-PAD;y<h+PAD;y++)for(int x=-PAD;x<w+PAD;x++) {
+                    int c=x<0 || x>=w || y<0 || y>=h?0:palette[words[(y*w+x)>>2]>>(4*(x&3))&15];
+                    buffer.put(channel(c&31)).put(channel(c>>5&31)).put(channel(c>>10&31)).put((byte)255);
+                }
+                upload(buffer,width,height);
+                return;
+            }
             for(int j=0;j<height;j++)for(int i=0;i<width;i++) {
-                double u=(i+.5)/scale-.5-PAD, v=(j+.5)/scale-.5-PAD;
-                int a=(int)floor(u),b=(int)floor(v);
+                int a=((i-2)>>2)-PAD,b=((j-2)>>2)-PAD;
+                double[] wx=WEIGHTS[i&3],wy=WEIGHTS[j&3];
                 double r=0,g=0,blue=0;
                 for(int yy=max(0,b-1);yy<=min(h-1,b+2);yy++) {
-                    double wy=scale==1?(yy==b?1:0):kernel(v-yy);
-                    if(wy==0)continue;
+                    double rowWeight=wy[yy-b+1];
                     for(int xx=max(0,a-1);xx<=min(w-1,a+2);xx++) {
-                        double weight=wy*(scale==1?(xx==a?1:0):kernel(u-xx));
+                        double weight=rowWeight*wx[xx-a+1];
                         int c=palette[words[(yy*w+xx)>>2]>>(4*(xx&3))&15];
                         r+=(c&31)*weight;g+=(c>>5&31)*weight;blue+=(c>>10&31)*weight;
                     }

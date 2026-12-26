@@ -389,6 +389,10 @@ public abstract class GlCommonBase implements RenderApi {
   }
 
   public static int computeUnpackAlignment(final int width, final TextureDataFormat format, final TextureDataType type) {
+    return computeUnpackAlignment(rowBytes(width, format, type));
+  }
+
+  private static long rowBytes(final int width, final TextureDataFormat format, final TextureDataType type) {
     final int components = switch(format) {
       case RGB -> 3;
       case RGBA -> 4;
@@ -398,7 +402,16 @@ public abstract class GlCommonBase implements RenderApi {
       case UBYTE -> 1;
       case UINT, FLOAT -> 4;
     };
-    return computeUnpackAlignment((long)width * components * bytesPerComponent);
+    return (long)width * components * bytesPerComponent;
+  }
+
+  /** Our native upload paths receive a pointer and cannot check the source buffer's limit. */
+  public static int validateUpload(final int width, final int height, final TextureDataFormat format, final TextureDataType type, final boolean r16ui, final long availableBytes) {
+    final long stride = r16ui ? (long)width * Short.BYTES : rowBytes(width, format, type);
+    if(width < 0 || height < 0 || height > 0 && stride > availableBytes / height) {
+      throw new IllegalArgumentException("Invalid texture upload " + width + "x" + height + " with " + availableBytes + " bytes");
+    }
+    return computeUnpackAlignment(stride);
   }
 
   public static int computeUnpackAlignment(final long rowBytes) {

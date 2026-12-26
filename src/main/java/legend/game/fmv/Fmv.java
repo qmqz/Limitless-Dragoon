@@ -311,7 +311,8 @@ public final class Fmv {
       return;
     }
 
-    rumbleData = RumbleData.load(Loader.loadFileSync("SECT/DRGN0.BIN/5721/" + fmvIndex));
+    final RumbleData[] movieRumble = RumbleData.load(Loader.loadFileSync("SECT/DRGN0.BIN/5721/" + fmvIndex));
+    rumbleData = movieRumble;
     rumbleFrames = 0;
 
     final String retailFile = diskFmvs_80052d7c[fmvIndex];
@@ -327,6 +328,9 @@ public final class Fmv {
       } catch(final Exception | LinkageError e) {
         LOGGER.warn("Failed to play HD FMV %s, falling back to retail %s", hdVideo, retailFile, e);
         cleanupHdState();
+        // Cleanup resets the shared playback state too. Retail is still about to start.
+        rumbleData = movieRumble;
+        isPlaying = true;
       }
     }
 
@@ -412,28 +416,23 @@ public final class Fmv {
 
     registerSkipListeners();
 
-    try {
-      VideoPlayer.play(hdVideo, () -> {
-        if(shouldStop) {
-          VideoPlayer.requestStop();
-          return;
-        }
+    VideoPlayer.play(hdVideo, () -> {
+      if(shouldStop) {
+        VideoPlayer.requestStop();
+        return;
+      }
 
-        final int audioFmvFrame = Math.max(0, (int)(VideoPlayer.getPlaybackTimeSeconds() * 15.0));
-        if(audioFmvFrame > lastHdRumbleFrame) {
-          for(int f = lastHdRumbleFrame + 1; f <= audioFmvFrame; f++) {
-            tickRumble(f);
-          }
-          lastHdRumbleFrame = audioFmvFrame;
+      final int audioFmvFrame = Math.max(0, (int)(VideoPlayer.getPlaybackTimeSeconds() * 15.0));
+      if(audioFmvFrame > lastHdRumbleFrame) {
+        for(int f = lastHdRumbleFrame + 1; f <= audioFmvFrame; f++) {
+          tickRumble(f);
         }
+        lastHdRumbleFrame = audioFmvFrame;
+      }
 
-        handleSkipText();
-        displaySkipText();
-      }, Fmv::cleanupHdState, false);
-    } catch(final Exception e) {
-      cleanupHdState();
-      throw e;
-    }
+      handleSkipText();
+      displaySkipText();
+    }, Fmv::cleanupHdState, false);
   }
 
   private static void cleanupHdState() {
@@ -815,13 +814,8 @@ public final class Fmv {
             final int dc = initialCode << 22 >> 22; // 10-bit signed
             final int blockQuant = initialCode >>> 10; // 6-bit unsigned
 
-            int nonZeroCount;
-            if(dc != 0) {
-              coefficientsScratch[0] = dc * quantizationMatrix[0];
-              nonZeroCount = 1;
-            } else {
-              nonZeroCount = 0;
-            }
+            coefficientsScratch[0] = dc * quantizationMatrix[0];
+            boolean hasAc = false;
 
             while(getNextVlc(vlcScratch, bitReader)) {
               vectorPos += vlcScratch.zeroes + 1;
@@ -832,7 +826,7 @@ public final class Fmv {
               if(vlcScratch.coefficient != 0) {
                 final int zigzagPos = reverseZigzag[vectorPos];
                 coefficientsScratch[zigzagPos] = vlcScratch.coefficient * quantizationMatrix[zigzagPos] * blockQuant + 4 >> 3; // (int)Math.round(i / 8.0)
-                nonZeroCount++;
+                hasAc = true;
               }
             }
 
@@ -857,17 +851,14 @@ public final class Fmv {
               }
             }
 
-            if(nonZeroCount == 0) {
+            if(!hasAc) {
+              // The first cosine row is constant. DC-only blocks produce 64 identical samples.
+              final int sample = (int)MathHelper.shrRound((long)coefficientsScratch[0] * PSX_DEFAULT_COSINE_MATRIX[0] * PSX_DEFAULT_COSINE_MATRIX[0], 32);
               for(int i = 0; i < 8; i++, iOutOffset += iOutWidth) {
-                Arrays.fill(outputBuffer, iOutOffset, iOutOffset + 8, 0);
+                Arrays.fill(outputBuffer, iOutOffset, iOutOffset + 8, sample);
               }
             } else {
-              idct(coefficientsScratch, 0, coefficientsScratch);
-
-              // TODO: have IDCT write to the destination location directly
-              for(int i = 0, iSrcOfs = 0; i < 8; i++, iSrcOfs += 8, iOutOffset += iOutWidth) {
-                System.arraycopy(coefficientsScratch, iSrcOfs, outputBuffer, iOutOffset, 8);
-              }
+              idct(coefficientsScratch, iOutOffset, iOutWidth, outputBuffer);
             }
           }
         }
@@ -1085,13 +1076,12 @@ public final class Fmv {
       return true;
     }
 
-    vlc.zeroes = ac.getMdecCodeCopy().getTop6Bits();
-    vlc.coefficient = ac.getMdecCodeCopy().getBottom10Bits();
+    ac.copyTo(vlc);
     return true;
   }
 
   private static final long[] _aTemp = new long[64];
-  private static void idct(final int[] idctMatrix, final int iOutputOffset, final int[] output) {
+  private static void idct(final int[] idctMatrix, final int iOutputOffset, final int stride, final int[] output) {
     long tempSum;
     int x;
     int y;
@@ -1117,7 +1107,7 @@ public final class Fmv {
           tempSum += _aTemp[i + y * 8] * PSX_DEFAULT_COSINE_MATRIX[x + i * 8];
         }
 
-        output[iOutputOffset + x + y * 8] = (int)MathHelper.shrRound(tempSum, 32);
+        output[iOutputOffset + x + y * stride] = (int)MathHelper.shrRound(tempSum, 32);
       }
     }
   }

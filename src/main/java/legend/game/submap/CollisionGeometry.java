@@ -1,6 +1,5 @@
 package legend.game.submap;
 
-import it.unimi.dsi.fastutil.ints.IntArrayList;
 import legend.core.IoHelper;
 import legend.core.MathHelper;
 import legend.core.gte.GsCOORDINATE2;
@@ -45,8 +44,6 @@ public class CollisionGeometry {
   private final Vector3f cachedPlayerMovement_800cbd98 = new Vector3f();
 
   private boolean playerCollisionLatch_800cbe34;
-
-  private final IntArrayList collisionPrimitiveIndices_800cbe48 = new IntArrayList();
 
   public float playerRotationAfterCollision_800d1a84;
   /** Converted to an int so we can count how many frames it should be active for 60 FPS */
@@ -115,7 +112,7 @@ public class CollisionGeometry {
   }
 
   public void addDoor(final int index, final int cut, final int scene) {
-    this.setCollisionAndTransitionInfo(index, this.getCollisionAndTransitionInfo(index) | 0x10 | scene << 16 | cut << 22);
+    this.setCollisionAndTransitionInfo(index, this.getCollisionAndTransitionInfo(index) & 0xffff | 0x10 | (scene & 0x3f) << 16 | cut << 22);
   }
 
   public void removeDoor(final int index) {
@@ -269,7 +266,10 @@ public class CollisionGeometry {
 
   @Method(0x800e9018L)
   public int getCollisionPrimitiveAtPoint(final float x, final float y, final float z, final boolean checkSteepness, final boolean checkY) {
-    this.collisionPrimitiveIndices_800cbe48.clear();
+    int candidateCount = 0;
+    int lastIndex = -1;
+    int minIndex = -1;
+    float minY = Float.MAX_VALUE;
 
     //LAB_800e9040
     for(int collisionPrimitiveIndex = 0; collisionPrimitiveIndex < this.primitiveCount_0c; collisionPrimitiveIndex++) {
@@ -292,30 +292,44 @@ public class CollisionGeometry {
         // encounters were broken because they jump too high over the collision geometry and their
         // collision primitives weren't getting set as expected.
 
-        final float primitiveY;
-        if(checkY && this.normals_08[collisionPrimitiveIndex].y != 0.0f) {
-          primitiveY = -(this.normals_08[collisionPrimitiveIndex].x * x + this.normals_08[collisionPrimitiveIndex].z * z + collisionInfo._08) / this.normals_08[collisionPrimitiveIndex].y;
-        } else {
-          primitiveY = y;
-        }
+        final Vector3f normal = this.normals_08[collisionPrimitiveIndex];
+        final boolean filterHeight = checkY && normal.y != 0.0f;
+        final float primitiveY = filterHeight ? -(normal.x * x + normal.z * z + collisionInfo._08) / normal.y : y;
 
         if(Math.abs(primitiveY - y) < 50.0f) {
           //LAB_800e9078
           //LAB_800e90a0
-          boolean found = false;
+          boolean outside = false;
           for(int vertexIndex = 0; vertexIndex < collisionInfo.vertexCount_00; vertexIndex++) {
             final CollisionVertexInfo0c vertexInfo = this.vertexInfo_18[collisionInfo.vertexInfoOffset_02 + vertexIndex];
 
             if(vertexInfo.x_00 * x + vertexInfo.z_02 * z + vertexInfo._04 < 0) {
               //LAB_800e910c
-              found = true;
+              outside = true;
               break;
             }
           }
 
           //LAB_800e90f0
-          if(!found) {
-            this.collisionPrimitiveIndices_800cbe48.add(collisionPrimitiveIndex);
+          if(!outside) {
+            candidateCount++;
+            lastIndex = collisionPrimitiveIndex;
+
+            // Rank overlapping surfaces as we go, reusing the height from the player check.
+            // Vertical primitives use zero only for ranking, never for the height filter.
+            final float surfaceY;
+            if(normal.y == 0.0f) {
+              surfaceY = 0.0f;
+            } else if(checkY) {
+              surfaceY = primitiveY;
+            } else {
+              surfaceY = -(normal.x * x + normal.z * z + collisionInfo._08) / normal.y;
+            }
+            final float delta = surfaceY - (y - 20);
+            if(delta > 0 && delta < minY) {
+              minIndex = collisionPrimitiveIndex;
+              minY = delta;
+            }
           }
         }
       }
@@ -323,50 +337,8 @@ public class CollisionGeometry {
       //LAB_800e9104
     }
 
-    //LAB_800e9114
-    final int collisionPrimitiveIndexCount = this.collisionPrimitiveIndices_800cbe48.size();
-    if(collisionPrimitiveIndexCount == 0) {
-      return -1;
-    }
-
-    if(collisionPrimitiveIndexCount == 1) {
-      return this.collisionPrimitiveIndices_800cbe48.getInt(0);
-    }
-
-    //LAB_800e9134
-    float minY = Float.MAX_VALUE;
-    int minIndex = -1;
-
-    //LAB_800e9164
-    for(int i = 0; i < collisionPrimitiveIndexCount; i++) {
-      final int collisionPrimitiveIndex = this.collisionPrimitiveIndices_800cbe48.getInt(i);
-      final CollisionPrimitiveInfo0c collisionInfo = this.primitiveInfo_14[collisionPrimitiveIndex];
-
-      float collisionY;
-      if(this.normals_08[collisionPrimitiveIndex].y != 0) {
-        collisionY = -(this.normals_08[collisionPrimitiveIndex].x * x + this.normals_08[collisionPrimitiveIndex].z * z + collisionInfo._08) / this.normals_08[collisionPrimitiveIndex].y;
-      } else {
-        collisionY = 0;
-      }
-
-      collisionY -= y - 20;
-      if(collisionY > 0 && collisionY < minY) {
-        minIndex = collisionPrimitiveIndex;
-        minY = collisionY;
-      }
-
-      //LAB_800e91ec
-    }
-
-    //LAB_800e91fc
-    if(minY == Float.MAX_VALUE) {
-      //LAB_800e920c
-      return -1;
-    }
-
-    //LAB_800e9210
-    //LAB_800e9214
-    return minIndex;
+    // A sole candidate always wins, including ladders and airborne NPCs.
+    return candidateCount == 1 ? lastIndex : minIndex;
   }
 
   @Method(0x800e92dcL)

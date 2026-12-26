@@ -43,6 +43,9 @@ public class MapTag implements Tag {
     this.tags.clear();
 
     final int size = data.readVarInt(offset);
+    if(size < 0) {
+      throw new IllegalArgumentException("Negative map tag size " + size);
+    }
 
     for(int i = 0; i < size; i++) {
       final int type = data.readVarInt(offset);

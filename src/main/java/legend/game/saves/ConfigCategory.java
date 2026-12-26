@@ -10,4 +10,5 @@ public enum ConfigCategory {
   AUDIO,
   CONTROLS,
   OTHER,
+  CHEATS,
 }

@@ -26,17 +26,17 @@ public class BasicCamera implements Camera {
 
   @Override
   public float getX() {
-    return 0;
+    return this.pos.x;
   }
 
   @Override
   public float getY() {
-    return 0;
+    return this.pos.y;
   }
 
   @Override
   public float getZ() {
-    return 0;
+    return this.pos.z;
   }
 
   @Override
@@ -71,7 +71,7 @@ public class BasicCamera implements Camera {
 
   @Override
   public void get(final int index, final FloatBuffer buffer) {
-
+    this.view.get(index, buffer);
   }
 
   @Override
@@ -81,6 +81,6 @@ public class BasicCamera implements Camera {
 
   @Override
   public Vector3fc getPos() {
-    return null;
+    return this.pos;
   }
 }

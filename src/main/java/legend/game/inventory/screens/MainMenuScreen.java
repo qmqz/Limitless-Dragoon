@@ -352,7 +352,7 @@ public class MainMenuScreen extends MenuScreen {
       }
 
       if(action == INPUT_ACTION_MENU_CONFIRM.get()) {
-        this.showStatusScreenForSelectedCharacter();
+        this.showStatusScreenForCharacter(slot);
         return InputPropagation.HANDLED;
       }
 
@@ -361,7 +361,7 @@ public class MainMenuScreen extends MenuScreen {
 
     this.charCards[slot].onMouseClick((x, y, button, mods) -> {
       if(this.charCards[slot].getCharacter() != null) {
-        this.showStatusScreenForSelectedCharacter();
+        this.showStatusScreenForCharacter(slot);
       }
 
       return InputPropagation.HANDLED;
@@ -381,9 +381,9 @@ public class MainMenuScreen extends MenuScreen {
     });
   }
 
-  private void showStatusScreenForSelectedCharacter() {
+  private void showStatusScreenForCharacter(final int slot) {
     for(int i = 0; i < characterIndices_800bdbb8.size(); i++) {
-      if(gameState_800babc8.charData_32c.get(characterIndices_800bdbb8.getInt(i)) == this.charCards[this.charIndex].getCharacter()) {
+      if(gameState_800babc8.charData_32c.get(characterIndices_800bdbb8.getInt(i)) == this.charCards[slot].getCharacter()) {
         playMenuSound(2);
         this.showStatusScreen(i);
         return;
@@ -395,7 +395,9 @@ public class MainMenuScreen extends MenuScreen {
   }
 
   private void scroll(final int scroll) {
-    this.charScroll = Math.max(0, scroll);
+    final int count = gameState_800babc8.charIds_88.size();
+    this.charScroll = Math.clamp(scroll, 0, Math.max(0, count - this.charCards.length));
+    this.charIndex = Math.min(this.charIndex, Math.max(0, count - 1));
 
     for(int slot = 0; slot < this.charCards.length; slot++) {
       if(this.charScroll + slot < gameState_800babc8.charIds_88.size()) {
@@ -426,13 +428,7 @@ public class MainMenuScreen extends MenuScreen {
         cacheCharacterSlots();
         startFadeEffect(2, 10);
 
-        for(int i = 0; i < this.charCards.length; i++) {
-          if(this.charScroll + i < gameState_800babc8.charIds_88.size()) {
-            this.charCards[i].setCharacter(gameState_800babc8.getCharacterBySlot(this.charScroll + i));
-          } else {
-            this.charCards[i].setCharacter(null);
-          }
-        }
+        this.scroll(this.charScroll);
 
         this.loadingStage++;
       }

@@ -447,15 +447,23 @@ public class AttachedSobjEffect {
     int countZ = 0;
     for(int i = 0; i < this.lawPodTrail_800d4f90.size(); i++) {
       final LawPodTrailSegment34 segment = this.lawPodTrail_800d4f90.get(i);
+      if(!segment.used()) {
+        continue;
+      }
+
       if(segment.tick_00 <= segment.trailData_2c.maxTicks_06) {
         averageZ += segment.z_20;
         countZ++;
+      } else {
+        segment.free();
+        segment.trailData_2c.countSegments_01--;
       }
     }
 
-    if(countZ > 0) {
-      averageZ /= countZ;
+    if(countZ == 0) {
+      return;
     }
+    averageZ /= countZ;
 
     final PolyBuilder builder = new PolyBuilder("Law pod trail", VertexOrder.TRIANGLES)
       .bufferUsage(BufferUsage.STREAMING);
@@ -463,8 +471,8 @@ public class AttachedSobjEffect {
     //LAB_800f09c0
     for(int i = 0; i < this.lawPodTrail_800d4f90.size(); i++) {
       final LawPodTrailSegment34 segment = this.lawPodTrail_800d4f90.get(i);
-      final LawPodTrailData18 trailData = segment.trailData_2c;
-      if(segment.tick_00 <= trailData.maxTicks_06) {
+      if(segment.used()) {
+        final LawPodTrailData18 trailData = segment.trailData_2c;
         //LAB_800f0b04
         if(segment.tick_00 > trailData.fadeDelay_02 - 1) {
           //LAB_800f0d0c
@@ -487,9 +495,6 @@ public class AttachedSobjEffect {
           .addVertex(segment.endpointVerts23_28.vert1_08.x, segment.endpointVerts23_28.vert1_08.y, segment.z_20 - averageZ);
 
         segment.tick_00++;
-      } else {
-        segment.free();
-        trailData.countSegments_01--;
       }
     }
 

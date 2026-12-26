@@ -63,6 +63,7 @@ public class MenuStack {
     }
 
     screen.setStack(this);
+    this.clearPendingPointerInput();
     this.screens.push(screen);
     return screen;
   }
@@ -72,6 +73,7 @@ public class MenuStack {
       return;
     }
 
+    this.clearPendingPointerInput();
     final MenuScreen screen = this.screens.pop();
     screen.setStack(null);
     screen.delete();
@@ -79,6 +81,13 @@ public class MenuStack {
     if(this.screens.isEmpty()) {
       this.removeInputHandlers();
     }
+  }
+
+  // Clicks and accumulated wheel steps belong to the screen that received the gesture.
+  private void clearPendingPointerInput() {
+    this.mousePressCoords.clear();
+    this.scrollAccumulatorX = 0;
+    this.scrollAccumulatorY = 0;
   }
 
   public void reset() {

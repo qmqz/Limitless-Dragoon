@@ -1153,14 +1153,18 @@ public final class Text {
 
       textboxText.charX_34++;
       textboxText.digitIndex_80++;
+      final boolean hasMoreDigits = textboxText.digitIndex_80 < textboxText.digits_46.length && textboxText.digits_46[textboxText.digitIndex_80] != -1;
+      if(!hasMoreDigits) {
+        textboxText.flags_08 &= ~TextboxText84.SHOW_VAR;
+      }
 
       if(textboxText.charX_34 < textboxText.chars_1c) {
-        //LAB_80027768
-        if(textboxText.digits_46[digitIndex + 1] == -1) {
-          textboxText.flags_08 ^= TextboxText84.SHOW_VAR;
-        }
-      } else if(textboxText.charY_36 >= textboxText.lines_1e - 1) {
-        if(textboxText.digits_46[digitIndex + 1] != -1) {
+        textboxText.state_00 = TextboxTextState.PROCESS_INPUT_ADVANCED_7;
+        return;
+      }
+
+      if(textboxText.charY_36 >= textboxText.lines_1e - 1) {
+        if(hasMoreDigits) {
           textboxText.state_00 = TextboxTextState.SCROLL_TEXT_5;
           textboxText.charX_34 = 0;
           textboxText.charY_36++;
@@ -1178,8 +1182,6 @@ public final class Text {
           //LAB_80027704
           setTextboxArrowPosition(textboxIndex, true);
 
-          //LAB_80027740
-          textboxText.flags_08 ^= TextboxText84.SHOW_VAR;
           return;
         }
 
@@ -1194,12 +1196,13 @@ public final class Text {
 
         //LAB_80027704
         setTextboxArrowPosition(textboxIndex, true);
+        return;
       } else {
         //LAB_80027688
         textboxText.charX_34 = 0;
         textboxText.charY_36++;
 
-        if(textboxText.digits_46[digitIndex + 1] == -1) {
+        if(!hasMoreDigits) {
           final int control = str.charAt(textboxText.charIndex_30) >>> 8;
 
           if(control == TextboxText84.END) {
@@ -1218,8 +1221,6 @@ public final class Text {
             textboxText.state_00 = TextboxTextState.PROCESS_INPUT_ADVANCED_7;
           }
 
-          //LAB_80027740
-          textboxText.flags_08 ^= TextboxText84.SHOW_VAR;
           return;
         }
       }

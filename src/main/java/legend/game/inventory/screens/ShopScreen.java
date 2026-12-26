@@ -1,7 +1,6 @@
 package legend.game.inventory.screens;
 
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
-import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import legend.core.MathHelper;
 import legend.core.lang.I18nText;
 import legend.core.memory.Method;
@@ -89,7 +88,7 @@ public class ShopScreen extends MenuScreen {
 
   private final Shop shop;
   private final FontOptions sellHeaderFontOptions = new FontOptions().set(UI_TEXT).size(0.8f);
-  private final Object2IntMap<ShopExtension> extensions = new Object2IntOpenHashMap<>();
+  private final List<ShopExtension> extensions = new ArrayList<>();
   private final UnknownShopExtension unknownExtension = new UnknownShopExtension();
   private ShopExtension activeExtension;
   private ShopEntry<? extends InventoryEntry> selectedEntry;
@@ -136,8 +135,13 @@ public class ShopScreen extends MenuScreen {
         this.invScroll_8011e0e4 = 0;
 
         final GatherShopExtensionsEvent shopExtensionsEvent = EVENTS.postEvent(new GatherShopExtensionsEvent(this, this.shop));
-        this.extensions.putAll(shopExtensionsEvent.extensions);
-        this.extensions.keySet().forEach(extension -> extension.attach(this, this.shop, gameState_800babc8));
+        // Priorities are fixed for this shop, but accepts() can change between frames.
+        this.extensions.clear();
+        shopExtensionsEvent.extensions.object2IntEntrySet().stream()
+          .sorted(Comparator.comparingInt(Object2IntMap.Entry::getIntValue))
+          .map(Object2IntMap.Entry::getKey)
+          .forEachOrdered(this.extensions::add);
+        this.extensions.forEach(extension -> extension.attach(this, this.shop, gameState_800babc8));
 
         this.menuState = MenuState.LOAD_ITEMS_1;
       }
@@ -283,13 +287,13 @@ public class ShopScreen extends MenuScreen {
       return this.unknownExtension;
     }
 
-    return this.extensions.object2IntEntrySet().stream()
-      .sorted(Comparator.comparingInt(Object2IntMap.Entry::getIntValue))
-      .map(Object2IntMap.Entry::getKey)
-      .filter(extension -> extension.accepts(shopEntry))
-      .findFirst()
-      .orElse(this.unknownExtension)
-    ;
+    for(int i = 0; i < this.extensions.size(); i++) {
+      final ShopExtension extension = this.extensions.get(i);
+      if(extension.accepts(shopEntry)) {
+        return extension;
+      }
+    }
+    return this.unknownExtension;
   }
 
   private void setSelectedEntry(@Nullable final ShopEntry<? extends InventoryEntry<?>> shopEntry) {
@@ -401,12 +405,13 @@ public class ShopScreen extends MenuScreen {
 
   @Nullable
   private ShopExtension findAttachedExtension(final Class<? extends ShopExtension> type) {
-    return this.extensions.object2IntEntrySet().stream()
-      .sorted(Comparator.comparingInt(Object2IntMap.Entry::getIntValue))
-      .map(Object2IntMap.Entry::getKey)
-      .filter(type::isInstance)
-      .findFirst()
-      .orElse(null);
+    for(int i = 0; i < this.extensions.size(); i++) {
+      final ShopExtension extension = this.extensions.get(i);
+      if(type.isInstance(extension)) {
+        return extension;
+      }
+    }
+    return null;
   }
 
   private void drawSellHeader(final boolean isItemShop) {
@@ -566,7 +571,7 @@ public class ShopScreen extends MenuScreen {
       }
     } else if(this.menuState == MenuState.BUY_4) {
       for(int i = 0; i < Math.min(6, this.inv.size() - this.invScroll_8011e0e4); i++) {
-        if(MathHelper.inBox((int)this.mouseX, (int)this.mouseY, 138, this.menuEntryY(i) - 2, 220, 17)) {
+        if(MathHelper.inBox((int)x, (int)y, 138, this.menuEntryY(i) - 2, 220, 17)) {
           this.invIndex_8011e0e0 = i;
           this.selectedInventoryRowRenderable_800bdbe4.y_44 = this.menuEntryY(i);
           this.setSelectedEntry(this.inv.get(this.invScroll_8011e0e4 + this.invIndex_8011e0e0));
@@ -581,7 +586,7 @@ public class ShopScreen extends MenuScreen {
       final int count = this.sellType != 0 ? gameState_800babc8.items_2e9.getSize() : gameState_800babc8.equipment_1e8.size();
 
       for(int i = 0; i < Math.min(count - this.invScroll_8011e0e4, 6); i++) {
-        if(MathHelper.inBox((int)this.mouseX, (int)this.mouseY, 138, this.menuEntryY(i), 220, 17)) {
+        if(MathHelper.inBox((int)x, (int)y, 138, this.menuEntryY(i), 220, 17)) {
           this.invIndex_8011e0e0 = i;
           this.selectedInventoryRowRenderable_800bdbe4.y_44 = this.menuEntryY(i);
           this.menuSell10Select();

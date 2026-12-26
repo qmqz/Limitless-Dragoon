@@ -91,6 +91,7 @@ public final class WeatherFX {
         for(var t:atlas.values())t.delete();
         atlas.clear();
         logged.clear();
+        sliding.clear();
     }
     @EventListener public void frame(RenderEvent e){
         SMap m=currentEngineState_8004dd04 instanceof SMap state?state:null;

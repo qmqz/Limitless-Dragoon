@@ -96,11 +96,23 @@ public class FileData {
   }
 
   public void read(final int srcOffset, final FileData dest, final int destOffset, final int size) {
-    this.read(srcOffset, dest.data, dest.offset + destOffset, size);
+    // Grow the source before capturing a destination array shared by sibling slices.
+    this.checkBounds(srcOffset, size);
+    dest.checkBounds(destOffset, size);
+    if(dest instanceof final FileBackedFileData fileDest) {
+      if(this instanceof final FileBackedFileData fileSrc) {
+        fileSrc.copyTo(srcOffset, fileDest, destOffset, size);
+      } else {
+        dest.write(this.offset + srcOffset, this.data, destOffset, size);
+      }
+    } else {
+      this.read(srcOffset, dest.data, dest.offset + destOffset, size);
+    }
   }
 
   public void read(final IntRef srcOffset, final FileData dest, final int destOffset, final int size) {
-    this.read(srcOffset, dest.data, dest.offset + destOffset, size);
+    this.read(srcOffset.get(), dest, destOffset, size);
+    srcOffset.add(size);
   }
 
   public void read(final byte[] dest) {
@@ -128,16 +140,17 @@ public class FileData {
   }
 
   public void write(final int srcOffset, final FileData src, final int destOffset, final int size) {
-    this.write(srcOffset + src.offset, src.data, destOffset, size);
+    src.read(srcOffset, this, destOffset, size);
   }
 
   public void write(final IntRef srcOffset, final FileData src, final int destOffset, final int size) {
-    this.write(srcOffset.get() + src.offset, src.data, destOffset, size);
+    this.write(srcOffset.get(), src, destOffset, size);
     srcOffset.add(size);
   }
 
   public void write(final int srcOffset, final FileData src, final IntRef destOffset, final int size) {
-    this.write(srcOffset + src.offset, src.data, destOffset, size);
+    this.write(srcOffset, src, destOffset.get(), size);
+    destOffset.add(size);
   }
 
   public byte readByte(final int offset) {
@@ -567,11 +580,10 @@ public class FileData {
     final int length = this.readVarInt(offset);
     this.checkBounds(offset.get(), length);
 
-    final byte[] bytes = new byte[length];
-    System.arraycopy(this.data, this.offset + offset.get(), bytes, 0, length);
+    final String value = new String(this.data, this.offset + offset.get(), length, StandardCharsets.UTF_8);
     offset.add(length);
 
-    return new String(bytes, StandardCharsets.UTF_8);
+    return value;
   }
 
   public void writeRegistryId(final int offset, @Nullable final RegistryId id) {
@@ -714,10 +726,17 @@ public class FileData {
 
   public boolean isZero16(final int offset) {
     this.checkBounds(offset, 16);
-    final long a =  MathHelper.getLong(this.data, this.offset + offset);
-    final long b =  MathHelper.getLong(this.data, this.offset + offset + 8);
+    if(this.data == null) {
+      // File-backed slices supply their own reads instead of a byte array.
+      return this.readInt(offset) == 0 && this.readInt(offset + 4) == 0
+        && this.readInt(offset + 8) == 0 && this.readInt(offset + 12) == 0;
+    }
 
-    return (a | b) == 0;
+    // Most ADPCM frames have a nonzero header. On Android getLong is
+    // assembled from eight individual byte reads, so reject those up front.
+    final int start = this.offset + offset;
+    return this.data[start] == 0 && this.data[start + 1] == 0
+      && MathHelper.getLong(this.data, start) == 0 && MathHelper.getLong(this.data, start + 8) == 0;
   }
 
   protected void checkBounds(final int offset, final int size) {

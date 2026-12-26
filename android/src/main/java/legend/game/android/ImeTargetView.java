@@ -75,15 +75,33 @@ public final class ImeTargetView extends View {
 
     @Override
     public boolean deleteSurroundingText(final int beforeLength, final int afterLength) {
-      if(this.composing.length() > 0) {
-        // Backspaces inside a composition just shrink it; don't emit game keys yet
-        final int remove = Math.min(beforeLength, this.composing.length());
-        this.composing = this.composing.subSequence(0, this.composing.length() - remove);
-        return true;
+      return this.deleteText(beforeLength, afterLength, false);
+    }
+
+    @Override
+    public boolean deleteSurroundingTextInCodePoints(final int beforeLength, final int afterLength) {
+      return this.deleteText(beforeLength, afterLength, true);
+    }
+
+    private boolean deleteText(final int beforeLength, final int afterLength, final boolean codePoints) {
+      if(beforeLength < 0 || afterLength < 0) {
+        return false;
       }
 
-      for(int i = 0; i < beforeLength; i++) {
-        AndroidInput.keyPressRelease(KeyEvent.KEYCODE_DEL);
+      int backspaces = beforeLength;
+      if(backspaces > 0 && this.composing.length() > 0) {
+        final int length = this.composing.length();
+        final int remove = Math.min(backspaces, codePoints ? Character.codePointCount(this.composing, 0, length) : length);
+        int end = codePoints ? Character.offsetByCodePoints(this.composing, length, -remove) : length - remove;
+        if(end > 0 && Character.isSurrogatePair(this.composing.charAt(end - 1), this.composing.charAt(end))) {
+          end--;
+        }
+        this.composing = this.composing.subSequence(0, end);
+        backspaces -= remove;
+      }
+
+      if(backspaces != 0 || afterLength != 0) {
+        AndroidInput.deleteSurroundingText(backspaces, afterLength, codePoints);
       }
       return true;
     }

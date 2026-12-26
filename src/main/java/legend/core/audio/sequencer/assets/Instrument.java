@@ -39,7 +39,10 @@ public final class Instrument {
     final List<InstrumentLayer> layers = new ArrayList<>();
 
     if(this.type == Type.SFX) {
-      layers.add(this.layers[note - this.startingNote]);
+      final int index = note - this.startingNote;
+      if(index >= 0 && index < this.layers.length) {
+        layers.add(this.layers[index]);
+      }
       return layers;
     }
 

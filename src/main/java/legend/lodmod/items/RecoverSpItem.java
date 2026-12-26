@@ -55,8 +55,11 @@ public class RecoverSpItem extends BattleItem {
   @Override
   @Method(0x80022d88L)
   public void useInMenu(final ItemStack stack, final UseItemResponse response, final int charId) {
-    addSp(charId, this.amount);
-    response.success();
+    if(!gameState_800babc8.charData_32c.get(charId).hasDragoon() || addSp(charId, this.amount) == -2) {
+      response.failure();
+    } else {
+      response.success();
+    }
   }
 
   @Override

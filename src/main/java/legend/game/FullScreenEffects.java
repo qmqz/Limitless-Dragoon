@@ -120,11 +120,11 @@ public final class FullScreenEffects {
         colour = 0;
       } else if(a1 == 1) {
         //LAB_80013818
-        colour = v1 * 255 / fullScreenEffect_800bb140.totalFrames_08;
+        colour = (int)(v1 * 255L / fullScreenEffect_800bb140.totalFrames_08);
         //LAB_80013808
       } else if(a1 == 2) {
         //LAB_8001383c
-        colour = v1 * 255 / fullScreenEffect_800bb140.totalFrames_08 ^ 0xff;
+        colour = (int)(v1 * 255L / fullScreenEffect_800bb140.totalFrames_08) ^ 0xff;
 
         if(colour == 0) {
           //LAB_80013874
@@ -150,7 +150,7 @@ public final class FullScreenEffects {
 
         case 5, 6 -> {
           final float fullWidth = Math.max(RENDERER.getNativeWidth(), RENDERER.getRenderAspectRatio() * displayHeight_1f8003e4);
-          final int maxX = Math.max(1, (int)((fullWidth + BOXAGON_TILE_SIZE - 1) / BOXAGON_TILE_SIZE));
+          final int maxX = Math.max(1, (int)Math.ceil(fullWidth / BOXAGON_TILE_SIZE));
           final int maxDiag = Math.max(1, (maxX - 1) + (BOXAGON_ROWS - 1));
           final boolean isOut = fullScreenEffect_800bb140.type_00 == 5;
 

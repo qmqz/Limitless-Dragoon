@@ -322,6 +322,10 @@ public class ScriptState<T extends ScriptedObject> {
   }
 
   public void deallocate() {
+    if(this.manager.getState(this.index) != this) {
+      return;
+    }
+
     LOGGER.info(SCRIPT_MARKER, "Deallocating script state %d", this.index);
 
     this.postLifecycleEvent(ScriptLifecycleEvent.Lifecycle.PRE_DEALLOCATE);
@@ -335,36 +339,60 @@ public class ScriptState<T extends ScriptedObject> {
       }
     }
 
+    // A targeted deallocation can remove a continuation directly. During
+    // consumeChild the owner has already adopted the next continuation.
+    if(this.hasFlag(FLAG_CHILD_SCRIPT)) {
+      final ScriptState<?> parent = this.manager.getState(this.getStor(5));
+      if(parent != null && parent.linkedChild() == this) {
+        parent.linkChild(null);
+      }
+    }
+
     //LAB_80015c70
-    this.manager.deallocate(this.index);
+    this.manager.deallocate(this);
 
     this.postLifecycleEvent(ScriptLifecycleEvent.Lifecycle.POST_DEALLOCATE);
   }
 
+  @Nullable
+  private ScriptState<?> linkedChild() {
+    if(!this.hasFlag(FLAG_PARENT_SCRIPT)) {
+      return null;
+    }
+
+    final ScriptState<?> child = this.manager.getState(this.getStor(6));
+    return child != null && child != this && child.hasFlag(FLAG_CHILD_SCRIPT) && child.getStor(5) == this.index ? child : null;
+  }
+
+  private void linkChild(@Nullable final ScriptState<?> child) {
+    if(child == null) {
+      this.setStor(6, -1);
+      this.clearFlag(FLAG_PARENT_SCRIPT);
+    } else {
+      this.setStor(6, child.index);
+      this.setFlag(FLAG_PARENT_SCRIPT);
+      child.setStor(5, this.index);
+    }
+  }
+
   public void deallocateChildren() {
+    if(this.manager.getState(this.index) != this) {
+      return;
+    }
+
     LOGGER.info(SCRIPT_MARKER, "Deallocating script %d children", this.index);
 
-    int childIndex = this.getStor(6);
+    ScriptState<?> childState = this.linkedChild();
 
     //LAB_80015cdc
-    while(childIndex >= 0) {
-      final ScriptState<?> childState = this.manager.getState(childIndex);
-      if(childState == null) {
-        LOGGER.warn(SCRIPT_MARKER, "Script %d referenced missing child script %d during deallocateChildren", this.index, childIndex);
-        break;
-      }
-      final int childChildIndex = childState.getStor(6);
+    while(childState != null && childState != this && this.manager.getState(childState.index) == childState) {
+      final ScriptState<?> next = childState.linkedChild();
       childState.deallocate();
-      if(childChildIndex == childIndex) {
-        LOGGER.warn(SCRIPT_MARKER, "Script %d encountered cyclic child link at %d during deallocateChildren", this.index, childIndex);
-        break;
-      }
-      childIndex = childChildIndex;
+      childState = next;
     }
 
     //LAB_80015d04
-    this.setStor(6, -1);
-    this.clearFlag(FLAG_PARENT_SCRIPT);
+    this.linkChild(null);
   }
 
   public void deallocateWithChildren() {
@@ -382,7 +410,6 @@ public class ScriptState<T extends ScriptedObject> {
 
     //LAB_80015ddc
     childScript.setStor(7, this.getStor(7) | FLAG_CHILD_SCRIPT); // Child
-    this.setFlag(FLAG_PARENT_SCRIPT); // Parent
 
     //LAB_80015e0c
     System.arraycopy(this.storage_44, 8, childScript.storage_44, 8, STORAGE_COUNT - 8);
@@ -390,9 +417,8 @@ public class ScriptState<T extends ScriptedObject> {
     System.arraycopy(this.isFloat, 8, childScript.isFloat, 8, STORAGE_COUNT - 8);
     System.arraycopy(this.registryIds, 0, childScript.registryIds, 0, REGISTRY_ID_COUNT);
 
-    childScript.setStor(5, this.index);
-    childScript.setStor(6, this.getStor(6));
-    this.setStor(6, childScript.index);
+    childScript.linkChild(this.linkedChild());
+    this.linkChild(childScript);
 
     childScript.callStack.clear();
     childScript.callStack.ensureCapacity(this.callStack.size());
@@ -413,25 +439,11 @@ public class ScriptState<T extends ScriptedObject> {
 
     LOGGER.info("Consuming script %d child %d", this.index, childIndex);
 
-    final ScriptState<?> child = this.manager.getState(childIndex);
+    final ScriptState<?> child = this.linkedChild();
     if(child == null) {
-      throw new IllegalStateException("Script %d child %d is null".formatted(this.index, childIndex));
+      throw new IllegalStateException("Script %d referenced invalid child %d".formatted(this.index, childIndex));
     }
-    if(child.hasFlag(FLAG_PARENT_SCRIPT)) { // Is parent
-      this.setFlag(FLAG_PARENT_SCRIPT);
-      final int grandChildIndex = child.getStor(6);
-      this.setStor(6, grandChildIndex);
-      final ScriptState<?> grandChild = this.manager.getState(grandChildIndex);
-      if(grandChild != null) {
-        grandChild.setStor(5, this.index);
-      } else {
-        LOGGER.warn(SCRIPT_MARKER, "Script %d child %d referenced missing grandchild %d", this.index, childIndex, grandChildIndex);
-      }
-    } else {
-      //LAB_80015ef0
-      this.setStor(6, -1);
-      this.clearFlag(FLAG_PARENT_SCRIPT);
-    }
+    this.linkChild(child.linkedChild());
 
     //LAB_80015f08
     //LAB_80015f14
@@ -537,8 +549,8 @@ public class ScriptState<T extends ScriptedObject> {
           LOGGER.info(SCRIPT_MARKER, "param[p] = %x", opCommand >>> 16);
         }
 
-        if(this.context.paramCount_14 > 10) {
-          throw new RuntimeException("Too many parameters!");
+        if(this.context.paramCount_14 > this.context.params_20.length) {
+          throw new IllegalArgumentException("Script command has %d parameters, maximum is %d".formatted(this.context.paramCount_14, this.context.params_20.length));
         }
 
         this.context.commandOffset_0c++;
@@ -1561,7 +1573,8 @@ public class ScriptState<T extends ScriptedObject> {
 
     LOGGER.error("Parameters:");
     LOGGER.error("  Op param: %#x", this.context.opParam_18);
-    for(int i = 0; i < this.context.paramCount_14; i++) {
+    // A malformed count can be the very reason we're dumping this state.
+    for(int i = 0; i < Math.min(this.context.paramCount_14, this.context.params_20.length); i++) {
       LOGGER.error("  %d: %s", i, this.context.params_20[i]);
     }
 

@@ -257,6 +257,17 @@ class FrameInterpolator {
     return blend;
   }
 
+  private void releaseUnusedBlends(final int previousCount) {
+    // Even rejected blends occupy pool slots. Don't keep their owners and meshes alive after a busy tick.
+    for(int i = this.blendPoolIndex; i < previousCount; i++) {
+      final Blend blend = this.blendPool.get(i);
+      blend.model = null;
+      blend.group = null;
+      blend.to = null;
+      blend.from = null;
+    }
+  }
+
   private Body acquireBody() {
     final Body body;
     if(this.bodyPoolIndex < this.bodyPool.size()) {
@@ -281,7 +292,10 @@ class FrameInterpolator {
     this.recycleSnapshotMap(this.current);
     this.recycleExtraSnapshots();
     this.blends.clear();
+    final int previousCount = this.blendPoolIndex;
     this.blendPoolIndex = 0;
+    this.releaseUnusedBlends(previousCount);
+    this.bodies.clear();
     this.blendedBatches.clear();
     this.geometries.clear();
     this.blendedGeometries.clear();
@@ -302,6 +316,7 @@ class FrameInterpolator {
     this.requestedFrames = 1;
     this.frame = 0;
     this.blends.clear();
+    final int previousCount = this.blendPoolIndex;
     this.blendPoolIndex = 0;
     this.blendedBatches.clear();
     this.geometries.clear();
@@ -331,6 +346,7 @@ class FrameInterpolator {
     }
 
     this.captureBatch(mainBatch);
+    this.releaseUnusedBlends(previousCount);
 
     for(final Blend blend : this.blends) {
       final Geometry geometry = blend.to.geometry;
@@ -416,9 +432,13 @@ class FrameInterpolator {
 
       // Objs that are already deleted were built just for this tick, so their vertices have to be blended as well. Unowned 2D models are the UI,
       // which has to show the actual state of the game.
+      if(model.interpolationMode == InterpolationMode.NONE || ortho && model.interpolationOwner == null) {
+        continue;
+      }
+
       final boolean scrolled = this.isScrolled(model, ortho);
       final Geometry geometry = this.getGeometry(model.obj);
-      if(model.interpolationMode == InterpolationMode.NONE || model.obj.deleted && geometry == null && !scrolled || ortho && model.interpolationOwner == null) {
+      if(model.obj.deleted && geometry == null && !scrolled) {
         continue;
       }
 
@@ -621,7 +641,10 @@ class FrameInterpolator {
 
     /** Gets the vertices to blend from. Primitives that turned into something else or that jumped start where they end. */
     private static float[] getStart(final float[] from, final float[] to, final float maxMotion) {
-      final float[] start = to.clone();
+      // Geometry snapshots are immutable. Most pairs have identical layout and
+      // don't need a third buffer unless a primitive is rejected.
+      final boolean equalLength = from.length == to.length;
+      float[] start = equalLength ? from : to.clone();
       final int vertexCount = to.length / VERTEX_SIZE;
       final int primitiveSize = vertexCount % VERTICES_PER_QUAD == 0 ? VERTICES_PER_QUAD : vertexCount % 4 == 0 ? 4 : Math.max(1, vertexCount);
       final int common = Math.min(from.length, to.length);
@@ -640,7 +663,13 @@ class FrameInterpolator {
           same = same && to[i + VERTEX_TPAGE] == from[i + VERTEX_TPAGE] && to[i + VERTEX_FLAGS] == from[i + VERTEX_FLAGS];
         }
 
-        if(same && Math.sqrt(x * x + y * y + z * z) / primitiveSize <= maxMotion) {
+        final boolean accepted = same && Math.sqrt(x * x + y * y + z * z) / primitiveSize <= maxMotion;
+        if(equalLength && !accepted) {
+          if(start == from) {
+            start = from.clone();
+          }
+          System.arraycopy(to, offset, start, offset, primitiveSize * VERTEX_SIZE);
+        } else if(!equalLength && accepted) {
           System.arraycopy(from, offset, start, offset, primitiveSize * VERTEX_SIZE);
         }
       }

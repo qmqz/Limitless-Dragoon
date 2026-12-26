@@ -26,8 +26,17 @@ public final class STBImage {
   }
 
   public static ByteBuffer stbi_load_from_memory(final ByteBuffer imageBuffer, final IntBuffer x, final IntBuffer y, final IntBuffer channels_in_file, final int desired_channels) {
-    final byte[] encoded = new byte[imageBuffer.remaining()];
-    imageBuffer.get(encoded);
+    final int length = imageBuffer.remaining();
+    final byte[] encoded;
+    final int offset;
+    if(imageBuffer.hasArray()) {
+      encoded = imageBuffer.array();
+      offset = imageBuffer.arrayOffset() + imageBuffer.position();
+    } else {
+      encoded = new byte[length];
+      imageBuffer.duplicate().get(encoded);
+      offset = 0;
+    }
 
     // The game's textures use alpha 0 as "opaque" (it is the PS1 translucency
     // flag), so colour under alpha 0 is real art. Android's default decode
@@ -38,7 +47,7 @@ public final class STBImage {
     options.inPremultiplied = false;
     options.inPreferredConfig = Bitmap.Config.ARGB_8888;
 
-    final Bitmap bitmap = BitmapFactory.decodeByteArray(encoded, 0, encoded.length, options);
+    final Bitmap bitmap = BitmapFactory.decodeByteArray(encoded, offset, length, options);
     if(bitmap == null) {
       failureReason = "BitmapFactory failed to decode image";
       return null;
@@ -48,10 +57,20 @@ public final class STBImage {
     final int h = bitmap.getHeight();
     final int stride = w * 4;
 
-    if(bitmap.getConfig() != Bitmap.Config.ARGB_8888 || bitmap.getRowBytes() != stride) {
-      failureReason = "Unexpected bitmap layout " + bitmap.getConfig();
+    final ByteBuffer out;
+    try {
+      if(bitmap.getConfig() != Bitmap.Config.ARGB_8888 || bitmap.getRowBytes() != stride) {
+        failureReason = "Unexpected bitmap layout " + bitmap.getConfig();
+        return null;
+      }
+
+      // ARGB_8888 is laid out as R, G, B, A bytes in memory. getPixels() isn't
+      // used because it would premultiply/unpremultiply on the way out.
+      out = BufferUtils.createByteBuffer(stride * h);
+      bitmap.copyPixelsToBuffer(out);
+      out.flip();
+    } finally {
       bitmap.recycle();
-      return null;
     }
 
     x.put(x.position(), w);
@@ -59,13 +78,6 @@ public final class STBImage {
     if(channels_in_file != null) {
       channels_in_file.put(channels_in_file.position(), 4);
     }
-
-    // ARGB_8888 is laid out as R, G, B, A bytes in memory. getPixels() isn't
-    // used because it would premultiply/unpremultiply on the way out.
-    final ByteBuffer out = BufferUtils.createByteBuffer(stride * h);
-    bitmap.copyPixelsToBuffer(out);
-    out.flip();
-    bitmap.recycle();
 
     if(flipVertically) {
       final byte[] top = new byte[stride];

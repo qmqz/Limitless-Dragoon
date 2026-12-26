@@ -2,6 +2,7 @@ package legend.core;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public class QueueType<T> {
@@ -26,5 +27,11 @@ public class QueueType<T> {
 
   public void reset() {
     this.index = 0;
+  }
+
+  void releaseAcquired(final Consumer<? super T> release) {
+    for(int i = 0; i < this.index; i++) {
+      release.accept(this.cache.get(i));
+    }
   }
 }

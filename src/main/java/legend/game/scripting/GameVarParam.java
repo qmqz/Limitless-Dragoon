@@ -69,7 +69,7 @@ public class GameVarParam extends Param {
       case 14 -> FullScreenEffects.fullScreenEffect_800bb140.red1_18;
       case 15 -> FullScreenEffects.fullScreenEffect_800bb140.green1_10;
       case 16 -> FullScreenEffects.fullScreenEffect_800bb140.blue1_0c;
-      case 17 -> Scus94491BpeSegment_800b.gameState_800babc8.charIds_88.getInt(0);
+      case 17 -> gameState_800babc8.charIds_88.isEmpty() ? -1 : gameState_800babc8.charIds_88.getInt(0);
       case 18 -> Scus94491BpeSegment_800b.gameState_800babc8.chapterIndex_98;
       case 19 -> Scus94491BpeSegment_800b.gameState_800babc8.stardust_9c;
       case 20 -> Scus94491BpeSegment_800b.gameState_800babc8.timestamp_a0;
@@ -83,9 +83,9 @@ public class GameVarParam extends Param {
       case 29 -> Scus94491BpeSegment_800b._800beea4;
       case 30 -> Scus94491BpeSegment_800b._800beeac;
       case 31 -> (int)(currentEngineState_8004dd04.getAnalogueMagnitude() * 0xff);
-      case 32 -> battleState_8006e398.allBents_e0c.getFirst() != null ? battleState_8006e398.allBents_e0c.getFirst().index : -1;
+      case 32 -> GameVarArrayParam.getBentIndex(battleState_8006e398.allBents_e0c, 0);
       case 33 -> battleState_8006e398.getAllBentCount();
-      case 34 -> battleState_8006e398.playerBents_e40.getFirst() != null ? battleState_8006e398.playerBents_e40.getFirst().index : -1;
+      case 34 -> GameVarArrayParam.getBentIndex(battleState_8006e398.playerBents_e40, 0);
       case 35 -> battleState_8006e398.getPlayerCount();
       case 36 -> battleState_8006e398.monsterBents_e50[0] != null ? battleState_8006e398.monsterBents_e50[0].index : -1;
       case 37 -> battleState_8006e398.getMonsterCount();
@@ -99,11 +99,11 @@ public class GameVarParam extends Param {
 //      case 45 -> Scus94491BpeSegment_8006._8006e398._180.get(0);
 //      case 46 -> Bttl_800c.intRef_800c6718.get();
       case 47 -> Scus94491BpeSegment_800b.battleStage_800bb0f4;
-      case 48 -> battleState_8006e398.aliveBents_e78.getFirst() != null ? battleState_8006e398.aliveBents_e78.getFirst().index : -1;
+      case 48 -> GameVarArrayParam.getBentIndex(battleState_8006e398.aliveBents_e78, 0);
       case 49 -> battleState_8006e398.getAliveBentCount();
-      case 50 -> battleState_8006e398.alivePlayerBents_eac.getFirst() != null ? battleState_8006e398.alivePlayerBents_eac.getFirst().index : -1;
+      case 50 -> GameVarArrayParam.getBentIndex(battleState_8006e398.alivePlayerBents_eac, 0);
       case 51 -> battleState_8006e398.getAlivePlayerCount();
-      case 52 -> battleState_8006e398.aliveMonsterBents_ebc.getFirst() != null ? battleState_8006e398.aliveMonsterBents_ebc.getFirst().index : -1;
+      case 52 -> GameVarArrayParam.getBentIndex(battleState_8006e398.aliveMonsterBents_ebc, 0);
       case 53 -> battleState_8006e398.getAliveMonsterCount();
       case 54 -> battleState_8006e398.cameraControllerScriptTicksParam_ef0;
       case 55 -> Scus94491BpeSegment_800b.gameState_800babc8.battleCount_b4;

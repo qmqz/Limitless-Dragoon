@@ -28,12 +28,17 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import legend.game.unpacker.IsoReader;
 import legend.game.unpacker.LanguageDisc;
 
+import java.io.DataInputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -408,6 +413,7 @@ public final class SetupView extends ScrollView {
 
   @Override
   protected void onDetachedFromWindow() {
+    this.cancelImport = true;
     this.removeCallbacks(this.rescanTick);
     this.removeCallbacks(this.hdTick);
     this.scanExecutor.shutdownNow();
@@ -836,6 +842,10 @@ public final class SetupView extends ScrollView {
   }
 
   private void launchPicker() {
+    if(this.importThread != null) {
+      return;
+    }
+
     final Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
       .addCategory(Intent.CATEGORY_OPENABLE)
       .setType("*/*")
@@ -919,56 +929,103 @@ public final class SetupView extends ScrollView {
     destDir.mkdirs();
 
     final File existing = new File(destDir, name);
-    if(size > 0 && existing.isFile() && existing.length() == size) {
-      this.updateProgress(index, count, name + " already imported", 1.0f);
-      return;
-    }
-
-    final File dest = existing.exists() ? this.uniqueName(destDir, name) : existing;
-    final File part = new File(destDir, dest.getName() + ".part");
-
-    try(final InputStream in = this.activity.getContentResolver().openInputStream(uri);
-        final FileOutputStream out = new FileOutputStream(part)) {
-      if(in == null) {
-        throw new IOException("Could not open picked file");
+    File part = null;
+    try {
+      // Patched discs often retain both the retail filename and byte count.
+      if(existing.isFile() && existing.length() > 0 && (size <= 0 || existing.length() == size)
+          && this.matchesPickedFile(uri, existing)) {
+        this.updateProgress(index, count, name + " already imported", 1.0f);
+        return;
+      }
+      if(this.cancelImport) {
+        return;
       }
 
-      final byte[] buffer = new byte[256 * 1024];
+      // Never truncate a user's existing .part file in shared storage.
+      part = File.createTempFile(".iso-", ".part", destDir);
       long copied = 0;
-      int read;
-      while((read = in.read(buffer)) >= 0) {
-        if(this.cancelImport) {
-          break;
+      try(final InputStream in = this.activity.getContentResolver().openInputStream(uri);
+          final FileOutputStream out = new FileOutputStream(part)) {
+        if(in == null) {
+          throw new IOException("Could not open picked file");
         }
-        out.write(buffer, 0, read);
-        copied += read;
-        if(size > 0) {
-          final float frac = copied / (float)size;
-          this.updateProgress(index, count, name, frac);
-        } else {
-          this.updateProgress(index, count, name + " (" + copied / 1_048_576 + " MB)", -1);
+
+        final byte[] buffer = new byte[256 * 1024];
+        long nextUpdate = 0;
+        int read;
+        while(!this.cancelImport && (read = in.read(buffer)) >= 0) {
+          out.write(buffer, 0, read);
+          copied += read;
+          final long now = android.os.SystemClock.uptimeMillis();
+          if(now >= nextUpdate) {
+            nextUpdate = now + 100;
+            if(size > 0) {
+              this.updateProgress(index, count, name, copied / (float)size);
+            } else {
+              this.updateProgress(index, count, name + " (" + copied / 1_048_576 + " MB)", -1);
+            }
+          }
         }
       }
 
-      if(this.cancelImport || (size > 0 && copied < size)) {
-        part.delete();
+      if(this.cancelImport || copied == 0 || (size > 0 ? copied != size : !hasCompleteDiscVolume(part, copied))) {
         this.updateProgress(index, count, this.cancelImport ? "Import cancelled" : "Import truncated — try again", -1);
         return;
       }
 
-      if(!part.renameTo(dest)) {
-        part.delete();
-        throw new IOException("Failed to move imported file into place");
-      }
+      final File dest = existing.exists() ? this.uniqueName(destDir, name) : existing;
+      Files.move(part.toPath(), dest.toPath());
+      part = null;
 
       final long total = copied;
       this.updateProgress(index, count, name + " (" + total / 1_048_576 + " MB) done", 1.0f);
       Log.i(TAG, "Imported " + dest);
     } catch(final IOException | RuntimeException e) {
       Log.e(TAG, "ISO import failed", e);
-      part.delete();
       final String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
       this.updateProgress(index, count, "Import failed: " + msg, -1);
+    } finally {
+      if(part != null && !part.delete()) {
+        Log.w(TAG, "Could not remove incomplete import " + part);
+      }
+    }
+  }
+
+  private boolean matchesPickedFile(final Uri uri, final File existing) throws IOException {
+    try(final InputStream picked = this.activity.getContentResolver().openInputStream(uri);
+        final DataInputStream saved = new DataInputStream(new FileInputStream(existing))) {
+      if(picked == null) {
+        throw new IOException("Could not open picked file");
+      }
+      final byte[] source = new byte[256 * 1024];
+      final byte[] target = new byte[source.length];
+      long remaining = existing.length();
+      int read;
+      while(!this.cancelImport && (read = picked.read(source)) >= 0) {
+        if(read > remaining) {
+          return false;
+        }
+        saved.readFully(target, 0, read);
+        for(int i = 0; i < read; i++) {
+          if(source[i] != target[i]) {
+            return false;
+          }
+        }
+        remaining -= read;
+      }
+      return !this.cancelImport && remaining == 0 && saved.read() == -1;
+    }
+  }
+
+  private static boolean hasCompleteDiscVolume(final File part, final long bytes) throws IOException {
+    if(bytes % IsoReader.SECTOR_SIZE != 0 || DiscImage.detect(part.toPath()).volumeId() == null) {
+      return false;
+    }
+    // ISO 9660's volume space size counts logical blocks, one per raw PS1 sector.
+    try(final RandomAccessFile disc = new RandomAccessFile(part, "r")) {
+      disc.seek(16L * IsoReader.SECTOR_SIZE + IsoReader.USER_DATA_OFFSET + 80);
+      final long sectors = Integer.toUnsignedLong(Integer.reverseBytes(disc.readInt()));
+      return sectors > 16 && sectors <= bytes / IsoReader.SECTOR_SIZE;
     }
   }
 

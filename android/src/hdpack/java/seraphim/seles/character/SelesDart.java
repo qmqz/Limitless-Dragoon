@@ -41,14 +41,12 @@ public final class SelesDart {
       if(image.length<24 || header.getLong()!=0x89504e470d0a1a0aL || header.getInt(16)!=1170 || header.getInt(20)!=2048)
         throw new IOException("Unexpected texture format");
       event.textures.put(DART, builder -> {
-        ByteBuffer data=java.nio.ByteBuffer.allocate(image.length);
-        try {
-          Art.pixels(builder,data.put(image).flip());
-          builder.minFilter(true);
-          builder.magFilter(true);
-          builder.wrapS(false);
-          builder.wrapT(false);
-        } finally {  }
+        ByteBuffer data=java.nio.ByteBuffer.wrap(image);
+        Art.pixels(builder,data);
+        builder.minFilter(true);
+        builder.magFilter(true);
+        builder.wrapS(false);
+        builder.wrapT(false);
       });
       LOG.info("Seles Dart v01 | cut 012 | object 0 | 1170x2048 | disk {}",event.disk);
     } catch(IOException ex) {

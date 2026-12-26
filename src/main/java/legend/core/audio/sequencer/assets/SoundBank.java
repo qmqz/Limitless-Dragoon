@@ -1,38 +1,45 @@
 package legend.core.audio.sequencer.assets;
 
-import it.unimi.dsi.fastutil.ints.IntArrayList;
-import it.unimi.dsi.fastutil.longs.Long2ObjectArrayMap;
 import legend.game.unpacker.FileData;
 
+import java.util.Arrays;
+
 final class SoundBank {
-  private final Long2ObjectArrayMap<byte[]> entries = new Long2ObjectArrayMap<>();
+  private final int[] offsets;
+  private final byte[][] entries;
 
   SoundBank(final FileData data) {
-    final IntArrayList offsets = findSounds(data);
+    this.offsets = findSounds(data);
+    this.entries = new byte[this.offsets.length][];
 
     int lastOffset = data.size();
-    for(int entry = offsets.size() - 1; entry >= 0; entry--) {
-      final int offset = offsets.getInt(entry);
+    for(int entry = this.offsets.length - 1; entry >= 0; entry--) {
+      final int offset = this.offsets[entry];
       final int size = lastOffset - offset;
-      this.entries.put(offset, data.slice(offset, size).getBytes());
+      this.entries[entry] = new byte[size];
+      data.read(offset, this.entries[entry], 0, size);
       lastOffset = offset;
     }
   }
 
   byte[] getEntry(final int offset) {
-    return this.entries.get(offset);
+    final int index = Arrays.binarySearch(this.offsets, offset);
+    return index < 0 ? null : this.entries[index];
   }
 
-  private static IntArrayList findSounds(final FileData haystack) {
-    final IntArrayList offsets = new IntArrayList();
+  // Sounds are discovered in ascending order and never inserted later.
+  private static int[] findSounds(final FileData haystack) {
+    int[] offsets = new int[16];
+    int count = 0;
     final int limit = haystack.size() - 16;
 
     for (int index = 0; index <= limit; index += 16) {
       if (haystack.isZero16(index)) {
-        offsets.add(index);
+        if(count == offsets.length) offsets = Arrays.copyOf(offsets, count * 2);
+        offsets[count++] = index;
       }
     }
 
-    return offsets;
+    return count == offsets.length ? offsets : Arrays.copyOf(offsets, count);
   }
 }

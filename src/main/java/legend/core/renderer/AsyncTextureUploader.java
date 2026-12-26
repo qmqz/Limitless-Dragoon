@@ -49,6 +49,7 @@ public final class AsyncTextureUploader {
   private final StagingBufferPool stagingPool = new StagingBufferPool(DEFAULT_POOL_BYTE_CAP);
   private final ConcurrentLinkedQueue<UploadRequest> queue = new ConcurrentLinkedQueue<>();
   private final AtomicInteger pendingCount = new AtomicInteger();
+  private volatile boolean shutdown;
 
   private volatile long frameBudgetNanos = DEFAULT_FRAME_BUDGET_NANOS;
   private volatile int lastFrameUploadCount;
@@ -101,8 +102,7 @@ public final class AsyncTextureUploader {
     final int byteLength
   ) {
     final CompletableFuture<Texture> future = new CompletableFuture<>();
-    this.pendingCount.incrementAndGet();
-    this.queue.add(new RgbaUploadRequest(
+    this.enqueue(new RgbaUploadRequest(
       future, name, width, height, minFilter, magFilter, wrapS, wrapT, generateMipmaps, maxAnisotropy, staging, byteLength
     ));
     return future;
@@ -118,8 +118,7 @@ public final class AsyncTextureUploader {
     final float maxAnisotropy
   ) {
     final CompletableFuture<Texture> future = new CompletableFuture<>();
-    this.pendingCount.incrementAndGet();
-    this.queue.add(new CompressedUploadRequest(
+    this.enqueue(new CompressedUploadRequest(
       future, name, compressed, minFilter, magFilter, wrapS, wrapT, maxAnisotropy
     ));
     return future;
@@ -136,9 +135,21 @@ public final class AsyncTextureUploader {
     final int byteLength
   ) {
     final CompletableFuture<Texture> future = new CompletableFuture<>();
-    this.pendingCount.incrementAndGet();
-    this.queue.add(new SubImageUploadRequest(future, target, x, y, width, height, dataType, staging, byteLength));
+    this.enqueue(new SubImageUploadRequest(future, target, x, y, width, height, dataType, staging, byteLength));
     return future;
+  }
+
+  private void enqueue(final UploadRequest request) {
+    // A decode may finish after shutdown has drained the queue.
+    synchronized(this.queue) {
+      if(!this.shutdown && !request.future.isDone()) {
+        this.pendingCount.incrementAndGet();
+        this.queue.add(request);
+        return;
+      }
+    }
+    request.release();
+    request.future.cancel(false);
   }
 
   /**
@@ -161,14 +172,7 @@ public final class AsyncTextureUploader {
       try {
         if(CompressedTextureLoader.isCompressedExtension(path)) {
           final CompressedTextureLoader.CompressedTexture compressed = CompressedTextureLoader.load(path);
-          this.enqueueCompressed(name, compressed, minFilter, magFilter, wrapS, wrapT, maxAnisotropy)
-            .whenComplete((tex, err) -> {
-              if(err != null) {
-                result.completeExceptionally(err);
-              } else {
-                result.complete(tex);
-              }
-            });
+          this.enqueue(new CompressedUploadRequest(result, name, compressed, minFilter, magFilter, wrapS, wrapT, maxAnisotropy));
           return;
         }
 
@@ -197,14 +201,7 @@ public final class AsyncTextureUploader {
           }
         }
 
-        this.enqueueRgba(name, width, height, minFilter, magFilter, wrapS, wrapT, generateMipmaps, maxAnisotropy, staging, byteLength)
-          .whenComplete((tex, err) -> {
-            if(err != null) {
-              result.completeExceptionally(err);
-            } else {
-              result.complete(tex);
-            }
-          });
+        this.enqueue(new RgbaUploadRequest(result, name, width, height, minFilter, magFilter, wrapS, wrapT, generateMipmaps, maxAnisotropy, staging, byteLength));
       } catch(final IOException | RuntimeException e) {
         result.completeExceptionally(e);
       }
@@ -230,8 +227,14 @@ public final class AsyncTextureUploader {
 
       this.pendingCount.decrementAndGet();
       try {
-        final Texture tex = request.execute();
-        request.future.complete(tex);
+        if(!request.future.isDone()) {
+          uploaded++;
+          final Texture tex = request.execute();
+          // Cancellation can win during creation. Sub-images borrow their target.
+          if(!request.future.complete(tex) && !(request instanceof SubImageUploadRequest)) {
+            tex.delete();
+          }
+        }
       } catch(final Throwable t) {
         LOGGER.error("Async texture upload failed", t);
         request.future.completeExceptionally(t);
@@ -239,8 +242,7 @@ public final class AsyncTextureUploader {
         request.release();
       }
 
-      uploaded++;
-      if(System.nanoTime() >= deadline) {
+      if(uploaded > 0 && System.nanoTime() >= deadline) {
         break;
       }
     }
@@ -260,6 +262,9 @@ public final class AsyncTextureUploader {
   }
 
   public void shutdown() {
+    synchronized(this.queue) {
+      this.shutdown = true;
+    }
     this.clear();
     this.stagingPool.freeAll();
   }
@@ -349,7 +354,7 @@ public final class AsyncTextureUploader {
     }
 
     synchronized void release(final ByteBuffer buffer, final int capacity) {
-      if(capacity > MAX_POOLED_BUFFER_SIZE || this.pooledBytes + capacity > this.maxPooledBytes) {
+      if(AsyncTextureUploader.this.shutdown || capacity > MAX_POOLED_BUFFER_SIZE || this.pooledBytes + capacity > this.maxPooledBytes) {
         memFree(buffer);
         return;
       }

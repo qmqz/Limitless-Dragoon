@@ -54,7 +54,7 @@ public class PerfOverlayView extends View {
   private final long[] frameTimes = new long[120];
   private PerfOverlayMode mode = PerfOverlayMode.OFF;
   private float cachedBatteryTempC = Float.NaN;
-  private long lastBatteryReadMs;
+  private long lastBatteryReadMs = -BATTERY_REFRESH_MS;
 
   private final Runnable ticker = new Runnable() {
     @Override
@@ -134,7 +134,7 @@ public class PerfOverlayView extends View {
     if(mode != PerfOverlayMode.OFF) {
       if(mode == PerfOverlayMode.FULL) {
         final long now = android.os.SystemClock.uptimeMillis();
-        if(now - this.lastBatteryReadMs >= BATTERY_REFRESH_MS || Float.isNaN(this.cachedBatteryTempC)) {
+        if(now - this.lastBatteryReadMs >= BATTERY_REFRESH_MS) {
           this.lastBatteryReadMs = now;
           this.cachedBatteryTempC = this.batteryTempC();
         }
@@ -148,7 +148,8 @@ public class PerfOverlayView extends View {
     if(battery == null) {
       return Float.NaN;
     }
-    return battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE) / 10.0f;
+    final int temperature = battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
+    return temperature == Integer.MIN_VALUE ? Float.NaN : temperature / 10.0f;
   }
 
   private int safeTopInsetPx() {

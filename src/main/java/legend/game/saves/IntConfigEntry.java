@@ -15,7 +15,7 @@ public class IntConfigEntry extends ConfigEntry<Integer> {
       storageLocation,
       category,
       IntConfigEntry::serialize,
-      bytes -> deserialize(bytes, defaultValue)
+      bytes -> deserialize(bytes, defaultValue, minValue, maxValue)
     );
 
     if(editable) {
@@ -33,9 +33,12 @@ public class IntConfigEntry extends ConfigEntry<Integer> {
     return out;
   }
 
-  private static int deserialize(final byte[] bytes, final int defaultValue) {
+  private static int deserialize(final byte[] bytes, final int defaultValue, final int minValue, final int maxValue) {
     if(bytes.length == 4) {
-      return MathHelper.getInt(bytes, 0);
+      final int value = MathHelper.getInt(bytes, 0);
+      if(value >= minValue && value <= maxValue) {
+        return value;
+      }
     }
 
     return defaultValue;

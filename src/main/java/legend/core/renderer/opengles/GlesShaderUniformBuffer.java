@@ -50,6 +50,11 @@ public class GlesShaderUniformBuffer implements ShaderUniformBuffer {
       glBindBuffer(GL_UNIFORM_BUFFER, this.id);
     }
     if(offset == 0L) {
+      if((long)buffer.remaining() * Float.BYTES == this.byteSize) {
+        // Replace the store and populate it in one driver call for a complete block.
+        glBufferData(GL_UNIFORM_BUFFER, buffer, GL_STREAM_DRAW);
+        return;
+      }
       glBufferData(GL_UNIFORM_BUFFER, this.byteSize, GL_STREAM_DRAW);
     }
     glBufferSubData(GL_UNIFORM_BUFFER, offset, buffer);

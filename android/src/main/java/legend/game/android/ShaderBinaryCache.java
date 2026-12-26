@@ -19,8 +19,8 @@ import org.lwjgl.opengles.GLES30;
 /**
  * Persists linked GL programs to files/shader-cache so later boots can skip
  * compile+link via glProgramBinary (GL_OES_get_program_binary). Keyed on the
- * transpiled stage sources plus the driver identity, so a driver update or
- * shader change invalidates entries automatically. Drivers may still refuse
+ * original stage sources, installed APK and driver identity, so a driver
+ * or transpiler update invalidates entries automatically. Drivers may still refuse
  * a binary (LINK_STATUS false) — callers fall back to normal compilation.
  * Must only be called on the GL thread.
  */
@@ -50,7 +50,10 @@ public final class ShaderBinaryCache {
 
   private static String key(final String name, final String material) {
     if(driverTag == null) {
-      driverTag = GLES20.glGetString(GLES20.GL_RENDERER) + "|" + GLES20.glGetString(GLES20.GL_VERSION) + "|" + GlesCompat.shaderSuffix();
+      // The same desktop sources can produce different packaged GLES assets.
+      final File apk = new File(AndroidEnv.context().getPackageCodePath());
+      driverTag = GLES20.glGetString(GLES20.GL_RENDERER) + "|" + GLES20.glGetString(GLES20.GL_VERSION)
+        + "|" + GlesCompat.shaderSuffix() + "|" + apk.getPath() + "|" + apk.lastModified();
     }
     try {
       final MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -77,7 +80,11 @@ public final class ShaderBinaryCache {
     final File file = new File(cacheDir(), key(name, material));
     final byte[] bytes;
     try(final FileInputStream in = new FileInputStream(file)) {
-      bytes = new byte[(int)file.length()];
+      final long size = file.length();
+      if(size <= 8 || size > Integer.MAX_VALUE) {
+        return 0;
+      }
+      bytes = new byte[(int)size];
       int read = 0;
       while(read < bytes.length) {
         final int n = in.read(bytes, read, bytes.length - read);
@@ -90,10 +97,6 @@ public final class ShaderBinaryCache {
         return 0;
       }
     } catch(final IOException e) {
-      return 0;
-    }
-
-    if(bytes.length < 8) {
       return 0;
     }
 
@@ -111,7 +114,9 @@ public final class ShaderBinaryCache {
     final int program = GLES20.glCreateProgram();
     GLES30.glProgramBinary(program, format, binary, length);
     if(GLES20.glGetProgrami(program, GLES20.GL_LINK_STATUS) == 0) {
-      Log.w(TAG, "Binary rejected for " + name + ": " + GLES20.glGetProgramInfoLog(program));
+      // A stale format can leave GL_INVALID_ENUM pending, making the next
+      // glGetProgramBinary discard the newly compiled replacement.
+      Log.w(TAG, "Binary rejected for " + name + " (GL error " + GLES20.glGetError() + "): " + GLES20.glGetProgramInfoLog(program));
       GLES20.glDeleteProgram(program);
       return 0;
     }

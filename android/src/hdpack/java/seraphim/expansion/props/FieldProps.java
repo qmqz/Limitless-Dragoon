@@ -2,7 +2,7 @@ package seraphim.expansion.props;
 import seraphim.pixel.Art;
 
 import legend.core.GameEngine;
-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import java.util.Map;
 import legend.core.gpu.Gpu;
 import legend.core.gpu.GpuCommandCopyVramToVram;
 import legend.core.renderer.Texture;
@@ -28,7 +28,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.legendofdragoon.modloader.Mod;
 import org.legendofdragoon.modloader.events.EventListener;
-import org.lwjgl.system.MemoryUtil;
 
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
@@ -66,7 +65,7 @@ public final class FieldProps {
             if (in == null) throw new IOException("Missing prop routes");
             obj = new Access(TmdObjTable1c.class, "obj", Obj.class);
             pxls = new Access(RetailSubmap.class, "pxls", List.class);
-            overrides = new Access(RetailSubmap.class, "sobjTextureOverrides", Int2ObjectMap.class);
+            overrides = new Access(RetailSubmap.class, "sobjTextureOverrides", Map.class);
             queues = new Access(Gpu.class, "zQueues", List[].class);
             var type = GpuCommandCopyVramToVram.class;
             
@@ -137,16 +136,11 @@ public final class FieldProps {
     }
 
     private static void upload(TextureBuilder builder, byte[] png, boolean smooth) {
-        var buffer = MemoryUtil.memAlloc(png.length);
-        try {
-            Art.pixels(builder,buffer.put(png).flip());
-            builder.minFilter(smooth);
-            builder.magFilter(smooth);
-            builder.wrapS(false);
-            builder.wrapT(false);
-        } finally {
-            
-        }
+        Art.pixels(builder, ByteBuffer.wrap(png));
+        builder.minFilter(smooth);
+        builder.magFilter(smooth);
+        builder.wrapS(false);
+        builder.wrapT(false);
     }
 
     // Keep the stock VRAM page, addresses and scripts. Only the polygon's
@@ -203,16 +197,15 @@ public final class FieldProps {
         // transparent RGB and STP alpha as independent, unpremultiplied bytes.
         void decode() {
             if (source != null) return;
-            ByteBuffer input = MemoryUtil.memAlloc(png.length);
             try (var stack = MemoryStack.stackPush()) {
-                var data = STBImage.stbi_load_from_memory(input.put(png).flip(),
+                var data = STBImage.stbi_load_from_memory(ByteBuffer.wrap(png),
                         stack.mallocInt(1), stack.mallocInt(1), stack.mallocInt(1), 4);
                 if (data == null) throw new IllegalStateException("Decode failed " + r.atlas);
                 try {
                     source = new byte[data.remaining()];
                     data.duplicate().get(source); // Leave STB positioned at its allocation base for stbi_image_free.
                 } finally { STBImage.stbi_image_free(data); }
-            } finally {  }
+            }
         }
 
         // Copy commands are in reverse execution order. Scrolling uses two
@@ -261,7 +254,7 @@ public final class FieldProps {
         if (entries == null) return;
         current = map;
         var originals = (List<Tim>) textures.get(map);
-        var bindings = (Int2ObjectMap<Consumer<TextureBuilder>>) overrides.get(map);
+        var bindings = (Map<Integer, Consumer<TextureBuilder>>) overrides.get(map);
         var skip = new HashSet<Long>();
         var images = new HashMap<String, byte[]>();
         for (var r : entries) {

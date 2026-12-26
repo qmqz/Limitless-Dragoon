@@ -251,11 +251,9 @@ public class PlayerBattleEntity extends BattleEntity27c {
 
   @Override
   public int applyElementalResistanceAndImmunity(final int damage, final Element element) {
-    if(this.equipmentElementalResistance_20.contains(element)) {
-      return damage / 2;
-    }
-
-    return super.applyElementalResistanceAndImmunity(damage, element);
+    // A matching stone must not weaken the immunity granted by Dragoon armour.
+    final int remaining = super.applyElementalResistanceAndImmunity(damage, element);
+    return this.equipmentElementalResistance_20.contains(element) ? remaining / 2 : remaining;
   }
 
   @Override

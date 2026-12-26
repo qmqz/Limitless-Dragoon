@@ -405,41 +405,35 @@ public final class EndinessScenery {
     private Texture load(String name)throws IOException {
         try(var stream=Art.open(EndinessScenery.class,"EndinessScenery",name+".png")) {
             if(stream==null)throw new IOException(name);
-            var bytes=stream.readAllBytes();
-            var direct=java.nio.ByteBuffer.allocate(bytes.length);
-            try {
-                direct.put(bytes).flip();
-                // A filtered black cutout becomes a dark, opaque rim in the PSX shader.
-                boolean linear=switch(name) {
-                    case "north-grove","props-0","props-2","props-3","props-4","props-6" -> false;
-                    default -> true;
-                };
-                var tex=Texture.create("Endiness "+name,b->{
-                    Art.pixels(b,direct);
-                    b.minFilter(linear);
-                    b.magFilter(linear);
-                    b.wrapS(false);
-                    b.wrapT(false);
-                });
-                if(name.startsWith("terrain-") && tex instanceof legend.core.renderer.opengles.GlesTexture) {
-                    // Few levels only. Keep samples close to their own tile in the folded map.
-                    int active=GLES20.glGetInteger(GLES20.GL_ACTIVE_TEXTURE);
-                    GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
-                    tex.use(0);
-                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES30.GL_TEXTURE_MAX_LEVEL,tex.width>=4096?2:1);
-                    GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D);
-                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR_MIPMAP_LINEAR);
-                    if(GLES.getCapabilities().GL_EXT_texture_filter_anisotropic) {
-                        float max=GLES20.glGetFloat(EXTTextureFilterAnisotropic.GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT);
-                        GLES20.glTexParameterf(GLES20.GL_TEXTURE_2D,EXTTextureFilterAnisotropic.GL_TEXTURE_MAX_ANISOTROPY_EXT,Math.min(max,4f));
-                    }
-                    GLES20.glActiveTexture(active);
+            var direct=java.nio.ByteBuffer.wrap(stream.readAllBytes());
+            // A filtered black cutout becomes a dark, opaque rim in the PSX shader.
+            boolean linear=switch(name) {
+                case "north-grove","props-0","props-2","props-3","props-4","props-6" -> false;
+                default -> true;
+            };
+            var tex=Texture.create("Endiness "+name,b->{
+                Art.pixels(b,direct);
+                b.minFilter(linear);
+                b.magFilter(linear);
+                b.wrapS(false);
+                b.wrapT(false);
+            });
+            if(name.startsWith("terrain-") && tex instanceof legend.core.renderer.opengles.GlesTexture) {
+                // Few levels only. Keep samples close to their own tile in the folded map.
+                int active=GLES20.glGetInteger(GLES20.GL_ACTIVE_TEXTURE);
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+                tex.use(0);
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES30.GL_TEXTURE_MAX_LEVEL,tex.width>=4096?2:1);
+                GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D);
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR_MIPMAP_LINEAR);
+                if(GLES.getCapabilities().GL_EXT_texture_filter_anisotropic) {
+                    float max=GLES20.glGetFloat(EXTTextureFilterAnisotropic.GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+                    GLES20.glTexParameterf(GLES20.GL_TEXTURE_2D,EXTTextureFilterAnisotropic.GL_TEXTURE_MAX_ANISOTROPY_EXT,Math.min(max,4f));
                 }
-                tex.persistent=true;
-                return tex;
-            } finally {
-                
+                GLES20.glActiveTexture(active);
             }
+            tex.persistent=true;
+            return tex;
         }
     }
 }

@@ -58,6 +58,11 @@ public abstract class AudioSource {
 
   protected void init() {
     this.sourceId = alGenSources();
+    if(this.sourceId == 0) {
+      LOGGER.warn("Failed to allocate an audio source");
+      return;
+    }
+
     this.tmp = MemoryUtil.memAllocInt(1);
 
     alGenBuffers(this.buffers);

@@ -192,6 +192,9 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
         stages[i] = this.compileShader(entry.getKey(), entry.getValue(), uniformIndex);
 
         if(stages[i] == 0) {
+          if(this.shader == -1) {
+            throw new IOException("Failed to compile shader " + this.name + " stage " + entry.getKey());
+          }
           return;
         }
 
@@ -205,6 +208,9 @@ public class GlesShader<Options extends ShaderOptions> implements Shader<Options
 
       final int newProgram = this.linkProgram(stages);
       if(newProgram == 0) {
+        if(this.shader == -1) {
+          throw new IOException("Failed to link shader " + this.name);
+        }
         return;
       }
 

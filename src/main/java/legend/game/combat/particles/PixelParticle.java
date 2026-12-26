@@ -19,6 +19,8 @@ import static legend.game.combat.SEffe.FUN_800cfc20;
 
 public class PixelParticle extends ParticleEffectData98 {
   private final MV mv = new MV();
+  private final Vector3f colour = new Vector3f();
+  private final Vector2f ref = new Vector2f();
 
   public PixelParticle(final ParticleManager manager, @Nullable final BattleObject parentBobj, final ParticleEffectData98Inner24 effectInner, final int type, final int count) {
     super(manager, parentBobj, effectInner, type, count);
@@ -46,12 +48,9 @@ public class PixelParticle extends ParticleEffectData98 {
       if(inst.tick(manager)) {
         inst.beforeRender(manager);
 
-        final Vector3f colour = new Vector3f();
-        inst.tickAttributes(manager, colour);
+        inst.tickAttributes(manager, this.colour);
 
-        final Vector2f ref = new Vector2f();
-
-        float z = FUN_800cfc20(inst.managerRotation_68, inst.managerTranslation_2c, inst.particlePosition_50, ref) / 4.0f;
+        float z = FUN_800cfc20(inst.managerRotation_68, inst.managerTranslation_2c, inst.particlePosition_50, this.ref) / 4.0f;
         final float zCombined = z + manager.params_10.z_22;
         if(zCombined >= 0xa0) {
           if(zCombined >= 0xffe) {
@@ -59,11 +58,11 @@ public class PixelParticle extends ParticleEffectData98 {
           }
 
           //LAB_800fdf44
-          this.mv.transfer.set(ref.x + centreScreenX_1f8003dc, ref.y + centreScreenY_1f8003de, (z + manager.params_10.z_22) * 4.0f);
+          this.mv.transfer.set(this.ref.x + centreScreenX_1f8003dc, this.ref.y + centreScreenY_1f8003de, (z + manager.params_10.z_22) * 4.0f);
           RENDERER.queueOrthoModel(RENDERER.opaqueQuad, this.mv, QueuedModelStandard.class)
             .interpolationKey(inst)
             .translucency(Translucency.B_PLUS_F)
-            .colour(colour);
+            .colour(this.colour);
         }
       }
     }

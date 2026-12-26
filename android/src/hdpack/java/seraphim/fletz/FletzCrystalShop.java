@@ -59,19 +59,14 @@ public final class FletzCrystalShop {
         try (InputStream stream = Art.open(FletzCrystalShop.class,"FletzCrystalShop",path)) {
             if (stream == null) throw new IOException("Missing " + path);
             byte[] compressed = stream.readAllBytes();
-            ByteBuffer bytes = java.nio.ByteBuffer.allocate(compressed.length);
-            try {
-                bytes.put(compressed).flip();
-                // The standard submap shader discards exactly 0,0,0,0. Keep nearest sampling.
-                Texture texture = Art.png("Fletz Crystal Shop " + name, bytes);
-                if (!Art.fits(texture, 3840, 2560)) {
-                    texture.delete();
-                    throw new IOException("Unexpected dimensions for " + name);
-                }
-                return texture;
-            } finally {
-                
+            ByteBuffer bytes = java.nio.ByteBuffer.wrap(compressed);
+            // The standard submap shader discards exactly 0,0,0,0. Keep nearest sampling.
+            Texture texture = Art.png("Fletz Crystal Shop " + name, bytes);
+            if (!Art.fits(texture, 3840, 2560)) {
+                texture.delete();
+                throw new IOException("Unexpected dimensions for " + name);
             }
+            return texture;
         }
     }
 }

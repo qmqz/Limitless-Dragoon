@@ -5,6 +5,7 @@ import legend.core.tags.ListTag;
 import legend.core.tags.MapTag;
 import legend.core.tags.RegistryIdTag;
 import legend.core.tags.Tag;
+import legend.game.saves.SaveMigrator;
 import legend.game.unpacker.FileData;
 import org.legendofdragoon.modloader.registries.RegistryEntry;
 import org.legendofdragoon.modloader.registries.RegistryId;
@@ -24,7 +25,7 @@ public abstract class StatType<StatClass extends Stat> extends RegistryEntry {
 
     for(int i = 0; i < modCount; i++) {
       final RegistryId modId = data.readRegistryId(offset);
-      final RegistryId modTypeId = data.readRegistryId(offset);
+      final RegistryId modTypeId = SaveMigrator.resolveId(REGISTRIES.statModTypes, data.readRegistryId(offset));
       final StatModType modType = REGISTRIES.statModTypes.getEntry(modTypeId).get();
       stat.mods.put(modId, modType.deserialize(data, offset));
     }
@@ -47,7 +48,11 @@ public abstract class StatType<StatClass extends Stat> extends RegistryEntry {
     for(final Tag tag : tags) {
       final MapTag modTag = tag.asMap();
       final RegistryId modId = modTag.get("modId").asRegistryId().get();
-      final RegistryId modTypeId = modTag.get("typeId").asRegistryId().get();
+      final RegistryId modTypeId = SaveMigrator.resolveId(REGISTRIES.statModTypes, modTag.get("typeId").asRegistryId().get());
+      if(!REGISTRIES.statModTypes.hasEntry(modTypeId)) {
+        // Tagged saves have an independent record for each modifier.
+        continue;
+      }
       final StatModType modType = REGISTRIES.statModTypes.getEntry(modTypeId).get();
       stat.mods.put(modId, modType.deserialize(modTag));
     }

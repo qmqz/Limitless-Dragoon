@@ -240,7 +240,7 @@ public class DabasScreen extends MenuScreen {
           this.specialItem = new MenuEntryStruct04<>(event.specialReward);
         }
 
-        this.gold = dabasData.gold_34;
+        this.gold = Math.max(0, Math.min(event.gold, 99999999));
 
         this.enableButtons();
         this.loadingStage = LoadingStage.DISPLAY_DATA_2;
@@ -379,7 +379,7 @@ public class DabasScreen extends MenuScreen {
       if(item != null) {
         if(item.item_00 instanceof Equipment) {
           equipmentCount++;
-        } else {
+        } else if(item.item_00 instanceof ItemStack) {
           itemCount++;
         }
       }
@@ -388,12 +388,12 @@ public class DabasScreen extends MenuScreen {
     if(this.specialItem != null) {
       if(this.specialItem.item_00 instanceof Equipment) {
         equipmentCount++;
-      } else {
+      } else if(this.specialItem.item_00 instanceof ItemStack) {
         itemCount++;
       }
     }
 
-    if(equipmentCount != 0 && gameState_800babc8.equipment_1e8.size() + equipmentCount >= 0x100 || itemCount != 0 && gameState_800babc8.items_2e9.getSize() + itemCount > CONFIG.getConfig(CoreMod.INVENTORY_SIZE_CONFIG.get())) {
+    if(equipmentCount != 0 && gameState_800babc8.equipment_1e8.size() + equipmentCount > CONFIG.getConfig(CoreMod.EQUIPMENT_SIZE_CONFIG.get()) || itemCount != 0 && gameState_800babc8.items_2e9.getSize() + itemCount > CONFIG.getConfig(CoreMod.INVENTORY_SIZE_CONFIG.get())) {
       menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod.ui.dabas.too_many_items"), MessageBoxType.ALERT, result -> {}));
       this.enableButtons();
       return;

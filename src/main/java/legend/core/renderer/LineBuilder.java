@@ -72,10 +72,10 @@ public class LineBuilder {
 
     final Mesh mesh = RENDERER.api().makeMesh(this.name, this.closed ? VertexOrder.LINE_LOOP : VertexOrder.LINE_STRIP, vertices, this.pos.size(), false, this.translucency != null, this.translucency, this.bufferUsage);
 
-    mesh.attribute(0, 0L, 3, vertexSize);
+    mesh.attribute(0, 0L, POS_SIZE, vertexSize);
 
     int meshIndex = 1;
-    int meshOffset = 3;
+    int meshOffset = POS_SIZE;
 
     mesh.attribute(meshIndex, meshOffset, NORM_SIZE, vertexSize);
     meshIndex++;

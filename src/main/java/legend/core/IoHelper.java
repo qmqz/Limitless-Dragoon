@@ -8,6 +8,8 @@ import org.joml.Vector3f;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.BufferOverflowException;
+import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.SeekableByteChannel;
@@ -44,8 +46,15 @@ public final class IoHelper {
     final ByteBuffer buffer;
 
     try(final SeekableByteChannel fc = Files.newByteChannel(path)) {
-      buffer = createByteBuffer((int)fc.size() + 1);
+      final long size = fc.size();
+      if(size >= Integer.MAX_VALUE) {
+        throw new IOException("Resource too large for a ByteBuffer: " + path);
+      }
+      buffer = createByteBuffer((int)size + 1);
       while(fc.read(buffer) != -1) {
+        if(!buffer.hasRemaining()) {
+          throw new IOException("Resource grew while reading: " + path);
+        }
       }
     }
 
@@ -181,21 +190,29 @@ public final class IoHelper {
 
   /** Write a 24-bit int */
   public static void write3(final ByteBuffer stream, final int value) {
-    stream.putInt(value << 8);
-    stream.position(stream.position() - 1);
+    if(stream.remaining() < 3) {
+      throw new BufferOverflowException();
+    }
+    if(stream.order() == ByteOrder.BIG_ENDIAN) {
+      stream.put((byte)(value >>> 16)).putShort((short)value);
+    } else {
+      stream.putShort((short)value).put((byte)(value >>> 16));
+    }
   }
 
   /** Read a 24-bit int */
   public static int read3(final ByteBuffer stream) {
-    final int val = stream.getInt() >>> 8;
-    stream.position(stream.position() - 1);
-    return val;
+    if(stream.remaining() < 3) {
+      throw new BufferUnderflowException();
+    }
+    if(stream.order() == ByteOrder.BIG_ENDIAN) {
+      return readUByte(stream) << 16 | readUShort(stream);
+    }
+    return readUShort(stream) | readUByte(stream) << 16;
   }
 
   public static String readAscii(final ByteBuffer stream, final int length) {
-    final byte[] chars = new byte[length];
-    stream.get(chars);
-    return new String(chars, StandardCharsets.UTF_8);
+    return readString(stream, length);
   }
 
   public static void write(final ByteBuffer stream, final long value) {
@@ -273,6 +290,9 @@ public final class IoHelper {
   }
 
   public static String readString(final ByteBuffer stream, final int length) {
+    if(length > stream.remaining()) {
+      throw new BufferUnderflowException();
+    }
     final byte[] data = new byte[length];
     stream.get(data);
     return new String(data, StandardCharsets.UTF_8);

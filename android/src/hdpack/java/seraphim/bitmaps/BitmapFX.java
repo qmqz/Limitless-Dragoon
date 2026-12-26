@@ -230,6 +230,7 @@ public final class BitmapFX {
                 high=max(high,c[i].a); low=min(low,c[i].a);
                 l[i]=dot(c[i].rgb,vec3(0.25,0.5,0.25));
             }
+            if(high==0.0 && low==0.0){result=vec4(0);return true;}
             // A mixed STP boundary must keep the correct depth and blend pass.
             if(high>0.0 && low<0.0)return false;
             bool mask=(mode<=1 || low<0.0);

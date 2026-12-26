@@ -261,6 +261,7 @@ public class NumberSpinner<T extends Number> extends Control {
     } else if(action == INPUT_ACTION_MENU_CONFIRM.get() && !repeat) {
       playMenuSound(2);
       this.showHighlight();
+      return InputPropagation.HANDLED;
     }
 
     return InputPropagation.PROPAGATE;

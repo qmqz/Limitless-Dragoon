@@ -151,6 +151,11 @@ public final class VideoPlayer {
         throw new IOException("Video file has no video stream: " + video);
       }
 
+      currentFrame = grabber.grabImage();
+      if(currentFrame == null) {
+        throw new IOException("Video contains no decodable frames: " + video);
+      }
+      // MediaCodec exposes the visible crop only after the first output image.
       videoWidth = grabber.getImageWidth();
       videoHeight = grabber.getImageHeight();
       if(videoWidth <= 0 || videoHeight <= 0) {
@@ -159,10 +164,6 @@ public final class VideoPlayer {
 
       LOGGER.info("Video size %dx%d", videoWidth, videoHeight);
 
-      currentFrame = grabber.grabImage();
-      if(currentFrame == null) {
-        throw new IOException("Video contains no decodable frames: " + video);
-      }
       frameNeedsUpload = true;
 
       initAudioStream(video);
@@ -441,7 +442,7 @@ public final class VideoPlayer {
       final Frame audioFrame;
       try {
         audioFrame = audioGrabber.grabSamples();
-      } catch(final IOException e) {
+      } catch(final IOException | RuntimeException e) {
         LOGGER.warn("Error while decoding FMV audio", e);
         audioEof = true;
         continue;

@@ -432,25 +432,27 @@ public class SdlPlatformManager extends PlatformManager {
                 this.lastIgnoredKeyNanos = 0;
               }
             } else if(ignoreSteamInputMode == IgnoreSteamInputMode.IGNORE_WHEN_GAMEPAD_USED) {
-              // Ignore keys if gamepad buttons are held. Workaround for Steam Input.
-              if(this.buttonsHeld != 0 || !this.axesHeld.isEmpty()) {
-                if(this.event.type() == SDL_EVENT_KEY_DOWN) {
+              // Pair each release with its original press, even if gamepad use changes mid-key.
+              if(key.down()) {
+                if(key.repeat() && this.ignoredKeys.contains(key.scancode())) {
+                  break;
+                }
+
+                if(this.buttonsHeld != 0 || !this.axesHeld.isEmpty()) {
                   if(LOGGER.isInfoEnabled(ACTIONS_MARKER)) {
                     LOGGER.info(ACTIONS_MARKER, "Ignoring key %s", SDL_GetKeyName(key.key()));
                   }
 
-                  this.ignoredKeys.add(key.scancode());
+                  if(!key.repeat()) {
+                    this.ignoredKeys.add(key.scancode());
+                  }
+                  break;
                 }
-
-                break;
-              }
-
-              if(this.event.type() == SDL_EVENT_KEY_UP && this.ignoredKeys.contains(key.scancode())) {
+              } else if(this.ignoredKeys.remove(key.scancode())) {
                 if(LOGGER.isInfoEnabled(ACTIONS_MARKER)) {
                   LOGGER.info(ACTIONS_MARKER, "Removing ignored key %s", SDL_GetKeyName(key.key()));
                 }
 
-                this.ignoredKeys.remove(key.scancode());
                 break;
               }
             }
@@ -829,7 +831,7 @@ public class SdlPlatformManager extends PlatformManager {
       final float ratio = this.rumbleLerpDuration <= 0 ? 1.0f : java.lang.Math.clamp(time / (float)this.rumbleLerpDuration, 0.0f, 1.0f);
       final float big = Math.lerp(this.rumbleBigStartingIntensity, this.rumbleBigEndingIntensity, ratio);
       final float small = Math.lerp(this.rumbleSmallStartingIntensity, this.rumbleSmallEndingIntensity, ratio);
-      this.rumble(big, small, 0);
+      this.applyRumble(big, small, 0);
 
       if(time >= this.rumbleLerpDuration) {
         this.rumbleLerpStart = 0;
@@ -876,6 +878,11 @@ public class SdlPlatformManager extends PlatformManager {
 
   @Override
   public void rumble(final float bigIntensity, final float smallIntensity, final int ms) {
+    this.rumbleLerpStart = 0;
+    this.applyRumble(bigIntensity, smallIntensity, ms);
+  }
+
+  private void applyRumble(final float bigIntensity, final float smallIntensity, final int ms) {
     this.rumbleBigCurrentIntensity = bigIntensity;
     this.rumbleSmallCurrentIntensity = smallIntensity;
 
@@ -911,7 +918,11 @@ public class SdlPlatformManager extends PlatformManager {
 
   @Override
   public void stopRumble() {
+    this.rumbleLerpStart = 0;
+    this.rumbleBigCurrentIntensity = 0.0f;
+    this.rumbleSmallCurrentIntensity = 0.0f;
     final SdlGamepadDevice rumbleGamepad = this.lastRumbleGamepad;
+    this.lastRumbleGamepad = null;
     if(rumbleGamepad != null) {
       rumbleGamepad.stopRumble();
     }

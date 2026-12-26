@@ -250,7 +250,18 @@ public final class CombatContact {
             int end=sweepEnd(life);
             var b=buffer("CombatContact - blade");
             Pose old=null;
-            Vector2f[] prev=null;
+            // strip copies coordinates into the builder, so only two rows need to stay live.
+            var prev=new Vector2f[ACROSS.length];
+            var edge=new Vector2f[ACROSS.length];
+            for(int j=0;j<ACROSS.length;j++){
+                prev[j]=new Vector2f();
+                edge[j]=new Vector2f();
+            }
+            var base=new Vector3f();
+            var dir=new Vector3f();
+            var inner=new Vector3f();
+            var a=new Vector2f();
+            var d=new Vector2f();
             float prevGain=0;
             int age=0;
             for(Pose next:history) {
@@ -262,22 +273,21 @@ public final class CombatContact {
                 int steps=Math.max(3,(int)Math.ceil(angle/.083));
                 for(int k=age==0?0:1;k<=steps;k++){
                     float f=(float)k/steps,at=age+f;
-                    var base=new Vector3f(old.grip).lerp(next.grip,f);
-                    var dir=new Vector3f(old.direction);
+                    base.set(old.grip).lerp(next.grip,f);
+                    dir.set(old.direction);
                     if(sine>1e-5)dir.mul((float)(Math.sin(angle*(1-f))/sine)).fma((float)(Math.sin(angle*f)/sine),next.direction);
                     else dir.lerp(next.direction,f);
                     dir.mul(old.length+(next.length-old.length)*f);
-                    var a=new Vector2f();var d=new Vector2f();
-                    transformWorldspaceToScreenspace(new Vector3f(base).fma(1-(float)Math.pow(.75,at+1),dir),a);
+                    transformWorldspaceToScreenspace(inner.set(base).fma(1-(float)Math.pow(.75,at+1),dir),a);
                     transformWorldspaceToScreenspace(base.add(dir),d);
                     if(!a.isFinite()||!d.isFinite()||Math.max(Math.abs(a.x),Math.abs(a.y))>5000 ||
                        Math.max(Math.abs(d.x),Math.abs(d.y))>5000)return false;
-                    var edge=new Vector2f[ACROSS.length];
-                    for(int j=0;j<edge.length;j++)edge[j]=new Vector2f(a).lerp(d,ACROSS[j]);
+                    for(int j=0;j<edge.length;j++)edge[j].set(a).lerp(d,ACROSS[j]);
                     float fade=Math.clamp((end-at)*1.85f,0,1);
                     float gain=Math.max(0,1-at/life)*fade*fade*(3-2*fade);
-                    if(prev!=null)strip(b,prev,edge,p.colour_1c,LIGHT,prevGain,gain);
-                    prev=edge;prevGain=gain;
+                    if(age!=0 || k!=0)strip(b,prev,edge,p.colour_1c,LIGHT,prevGain,gain);
+                    var swap=prev;prev=edge;edge=swap;
+                    prevGain=gain;
                 }
                 old=next;
                 age++;

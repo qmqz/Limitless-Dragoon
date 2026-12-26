@@ -2636,10 +2636,10 @@ public class BattleCamera {
           filteredIndices[filteredArrayIndex] = i;
           filteredArrayIndex++;
         }
+      }
 
-        if(filteredArrayIndex > 0) {
-          return filteredIndices[new Random().nextInt(filteredArrayIndex)];
-        }
+      if(filteredArrayIndex > 0) {
+        return filteredIndices[new Random().nextInt(filteredArrayIndex)];
       }
     }
 

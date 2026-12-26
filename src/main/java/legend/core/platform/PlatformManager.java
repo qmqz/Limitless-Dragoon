@@ -1,6 +1,5 @@
 package legend.core.platform;
 
-import legend.core.DebugHelper;
 import legend.core.platform.input.InputAction;
 import legend.core.platform.input.InputAxis;
 import legend.core.platform.input.InputButton;
@@ -126,7 +125,7 @@ public abstract class PlatformManager {
         }
       }
 
-      DebugHelper.sleep(Math.max(0, nextAction.nanosUntilNextRun() / 1_000_000));
+      java.util.concurrent.locks.LockSupport.parkNanos(nextAction.nanosUntilNextRun());
     }
   }
 

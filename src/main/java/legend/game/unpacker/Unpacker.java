@@ -241,7 +241,7 @@ public final class Unpacker {
 
         try(final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
           executor.execute(() -> {
-            while(!transformations.isEmpty() && transformationThrowable.get() == null) {
+            while(!transformations.isEmpty() && transformationThrowable.get() == null && !executor.isShutdown()) {
               statusListener.accept(I18n.translate("unpacker.transforming_files", transformations.getRemaining()));
               DebugHelper.sleep(50);
             }
@@ -255,11 +255,11 @@ public final class Unpacker {
                 try {
                   transform(nodeToTransform, transformations, flags);
                 } catch(final Throwable t) {
-                  transformationThrowable.set(t);
+                  transformationThrowable.compareAndSet(null, t);
                 }
               });
             } else {
-              DebugHelper.sleep(0);
+              DebugHelper.sleep(1);
             }
 
             // Won't catch everything since it's set async
@@ -305,24 +305,36 @@ public final class Unpacker {
 
         final long writeTime = System.nanoTime();
 
+        final java.util.concurrent.atomic.AtomicReference<Throwable> writeError = new java.util.concurrent.atomic.AtomicReference<>();
+
         try(final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
           final AtomicInteger remaining = new AtomicInteger(all.size());
 
           executor.execute(() -> {
-            while(remaining.get() > 0) {
+            while(remaining.get() > 0 && writeError.get() == null) {
               statusListener.accept(I18n.translate("unpacker.writing_files", remaining.get()));
               DebugHelper.sleep(50);
             }
           });
 
           PathNode node;
-          while((node = all.poll()) != null) {
+          while(writeError.get() == null && (node = all.poll()) != null) {
             final PathNode finalNode = node;
             executor.execute(() -> {
-              writeFile(ROOT, finalNode);
-              remaining.decrementAndGet();
+              try {
+                writeFile(ROOT, finalNode);
+              } catch(final Throwable t) {
+                writeError.compareAndSet(null, t);
+              } finally {
+                remaining.decrementAndGet();
+              }
             });
           }
+        }
+
+        final Throwable writeFailure = writeError.get();
+        if(writeFailure != null) {
+          throw writeFailure instanceof UnpackerException ? (UnpackerException)writeFailure : new UnpackerException(writeFailure);
         }
 
         LOGGER.info("Files written in %fs", (System.nanoTime() - writeTime) / 1_000_000_000.0f);
@@ -489,6 +501,10 @@ public final class Unpacker {
   }
 
   private static Tuple<IsoReader, Integer> getIsoReader(final Path path, final String[] errors) throws IOException {
+    // Interrupted Android imports can already contain a valid volume ID.
+    if(path.getFileName().toString().endsWith(".part") || !Files.isRegularFile(path)) {
+      return null;
+    }
     final long fileSize = Files.size(path);
 
     if(fileSize < (PVD_SECTOR + 1) * IsoReader.SECTOR_SIZE) {
@@ -513,7 +529,12 @@ public final class Unpacker {
       reader.advance(IsoReader.SYNC_PATTER_SIZE);
       reader.read(sectorData);
 
-      if(sectorBuffer.get() != 1 || !"CD001".equals(IoHelper.readString(sectorBuffer, 5)) || sectorBuffer.get() != 0x1 || !"PLAYSTATION".equals(IoHelper.readString(sectorBuffer, 32).trim())) {
+      if(sectorBuffer.get() != 1 || !"CD001".equals(IoHelper.readString(sectorBuffer, 5)) || sectorBuffer.get() != 0x1) {
+        reader.close();
+        return null;
+      }
+      sectorBuffer.position(8); // Byte 7 is reserved. The system and volume IDs start at 8 and 40.
+      if(!"PLAYSTATION".equals(IoHelper.readString(sectorBuffer, 32).trim())) {
         reader.close();
         return null;
       }

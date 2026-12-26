@@ -13,6 +13,8 @@ import legend.game.modding.events.gamestate.PrimaryPartyChangeEvent;
 import legend.game.submap.SMap;
 import legend.game.submap.SubmapObject210;
 
+import java.util.List;
+
 import static legend.core.GameEngine.EVENTS;
 import static legend.core.GameEngine.SCRIPTS;
 import static legend.game.EngineStates.currentEngineState_8004dd04;
@@ -28,21 +30,30 @@ public class GameVarArrayParam extends Param {
     this.arrIndex = arrIndex;
   }
 
+  static int getBentIndex(final List<? extends ScriptState<?>> bents, final int index) {
+    if(index < 0 || index >= bents.size()) {
+      return -1;
+    }
+
+    final ScriptState<?> bent = bents.get(index);
+    return bent != null ? bent.index : -1;
+  }
+
   @Override
   public int get() {
     return switch(this.varIndex) {
       case 6 -> Scus94491BpeSegment_800b.gameState_800babc8.scriptData_08[this.arrIndex];
-      case 17 -> this.arrIndex < Scus94491BpeSegment_800b.gameState_800babc8.charIds_88.size() ? Scus94491BpeSegment_800b.gameState_800babc8.charIds_88.getInt(this.arrIndex) : -1;
-      case 32 -> this.arrIndex < Scus94491BpeSegment_8006.battleState_8006e398.allBents_e0c.size() ? Scus94491BpeSegment_8006.battleState_8006e398.allBents_e0c.get(this.arrIndex).index : -1;
-      case 34 -> this.arrIndex < Scus94491BpeSegment_8006.battleState_8006e398.playerBents_e40.size() ? Scus94491BpeSegment_8006.battleState_8006e398.playerBents_e40.get(this.arrIndex).index : -1;
+      case 17 -> this.arrIndex >= 0 && this.arrIndex < Scus94491BpeSegment_800b.gameState_800babc8.charIds_88.size() ? Scus94491BpeSegment_800b.gameState_800babc8.charIds_88.getInt(this.arrIndex) : -1;
+      case 32 -> getBentIndex(Scus94491BpeSegment_8006.battleState_8006e398.allBents_e0c, this.arrIndex);
+      case 34 -> getBentIndex(Scus94491BpeSegment_8006.battleState_8006e398.playerBents_e40, this.arrIndex);
       case 36 -> Scus94491BpeSegment_8006.battleState_8006e398.monsterBents_e50[this.arrIndex] != null ? Scus94491BpeSegment_8006.battleState_8006e398.monsterBents_e50[this.arrIndex].index : -1;
       case 41 -> throw new RuntimeException("Not implemented"); //Scus94491BpeSegment_800b.itemsDroppedByEnemies_800bc928.get(this.arrIndex).get();
       case 45 -> this.readBattleVar(this.arrIndex);
       // Indices 6-9 are indices for the four camera positions in a battle
       case 46 -> encounter.get(this.arrIndex);
-      case 48 -> this.arrIndex < Scus94491BpeSegment_8006.battleState_8006e398.aliveBents_e78.size() ? Scus94491BpeSegment_8006.battleState_8006e398.aliveBents_e78.get(this.arrIndex).index : -1;
-      case 50 -> this.arrIndex < Scus94491BpeSegment_8006.battleState_8006e398.alivePlayerBents_eac.size() ? Scus94491BpeSegment_8006.battleState_8006e398.alivePlayerBents_eac.get(this.arrIndex).index : -1;
-      case 52 -> this.arrIndex < Scus94491BpeSegment_8006.battleState_8006e398.aliveMonsterBents_ebc.size() ? Scus94491BpeSegment_8006.battleState_8006e398.aliveMonsterBents_ebc.get(this.arrIndex).index : -1;
+      case 48 -> getBentIndex(Scus94491BpeSegment_8006.battleState_8006e398.aliveBents_e78, this.arrIndex);
+      case 50 -> getBentIndex(Scus94491BpeSegment_8006.battleState_8006e398.alivePlayerBents_eac, this.arrIndex);
+      case 52 -> getBentIndex(Scus94491BpeSegment_8006.battleState_8006e398.aliveMonsterBents_ebc, this.arrIndex);
       case 64 -> ((SMap)currentEngineState_8004dd04).sobjs_800c6880[this.arrIndex] != null ? ((SMap)currentEngineState_8004dd04).sobjs_800c6880[this.arrIndex].index : 0;
       case 73 -> ((SMap)currentEngineState_8004dd04).randomStuff_800c6970[this.arrIndex];
       case 112 -> Scus94491BpeSegment_800b.gameState_800babc8.wmapFlags_15c.getRaw(this.arrIndex);

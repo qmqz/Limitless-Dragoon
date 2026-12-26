@@ -26,6 +26,7 @@ import legend.game.modding.events.characters.PostCharacterDragoonLevelUpEvent;
 import legend.game.modding.events.characters.PostCharacterLevelUpEvent;
 import legend.game.modding.events.characters.PreCharacterDragoonLevelUpEvent;
 import legend.game.modding.events.characters.PreCharacterLevelUpEvent;
+import legend.game.saves.SaveMigrator;
 import legend.game.saves.SavedCharacter;
 import legend.game.saves.SeveredSavedCharacterV2;
 import legend.game.textures.Image;
@@ -107,13 +108,7 @@ public abstract class RetailCharacterTemplate extends CharacterTemplate {
     final int equipmentSlotCount = data.readInt(offset);
 
     for(int i = 0; i < equipmentSlotCount; i++) {
-      final String slotName = data.readAscii(offset);
-      final RegistryId equipmentId = data.readRegistryId(offset);
-
-      if(equipmentId != null) {
-        final EquipmentSlot slot = EquipmentSlot.valueOf(slotName);
-        character.equipmentIds.put(slot, equipmentId);
-      }
+      SaveMigrator.readEquipmentSlot(data, offset, character.equipmentIds);
     }
 
     character.selectedAddition = data.readRegistryId(offset);
@@ -219,7 +214,13 @@ public abstract class RetailCharacterTemplate extends CharacterTemplate {
     final ListTag equipsTag = tag.get("equipment").asList();
     for(final Tag tag1 : equipsTag) {
       final MapTag equipTag = tag1.asMap();
-      final EquipmentSlot slot = equipTag.get("slot").asEnum().get(EquipmentSlot.class);
+      final EquipmentSlot slot;
+      try {
+        slot = equipTag.get("slot").asEnum().get(EquipmentSlot.class);
+      } catch(final IllegalArgumentException ignored) {
+        // A fork-specific slot is self-contained in this equipment record.
+        continue;
+      }
       final RegistryId equipmentId = equipTag.get("equipmentId").asRegistryId().get();
       character.equipmentIds.put(slot, equipmentId);
     }

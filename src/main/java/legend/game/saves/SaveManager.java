@@ -25,6 +25,7 @@ import legend.lodmod.LodMod;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -48,7 +49,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static legend.core.GameEngine.CONFIG;
@@ -114,7 +114,7 @@ public final class SaveManager {
     writeFile(target, writer, true);
   }
 
-  private static void writeFile(final Path target, final FileWriterAction writer, final boolean replace) throws IOException {
+  static void writeFile(final Path target, final FileWriterAction writer, final boolean replace) throws IOException {
     final Path normalizedTarget = target.toAbsolutePath().normalize();
     final Path parent = normalizedTarget.getParent();
     if(parent != null) {
@@ -289,13 +289,17 @@ public final class SaveManager {
   private boolean isMemcard(final Path path) {
     final FileData data;
     try {
-      data = new FileData(Files.readAllBytes(path));
+      // This runs on every file in the save root when the title opens.
+      if(Files.size(path) != 0x2_0000) {
+        return false;
+      }
+      final byte[] directory = new byte[16 * 0x80];
+      try(final DataInputStream in = new DataInputStream(Files.newInputStream(path))) {
+        in.readFully(directory);
+      }
+      data = new FileData(directory);
     } catch(final IOException e) {
       LOGGER.warn("Failed to read file %s while checking for memcard", path, e);
-      return false;
-    }
-
-    if(data.size() != 0x2_0000) {
       return false;
     }
 
@@ -424,43 +428,55 @@ public final class SaveManager {
     }
   }
 
-  private List<Path> getCampaignPaths() {
-    try {
-      Files.createDirectories(this.dir);
-    } catch(final IOException e) {
-      throw new RuntimeException(e);
-    }
+  private Stream<Path> campaignDirectories() throws IOException {
+    Files.createDirectories(this.dir);
+    return Files.list(this.dir).filter(Files::isDirectory);
+  }
 
-    try(final Stream<Path> stream = Files.list(this.dir)) {
-      return stream
-        .filter(Files::isDirectory)
-        .filter(path -> {
-          try(final Stream<Path> children = Files.list(path)) {
-            return children.anyMatch(child -> !Files.isDirectory(child) && child.getFileName() != null && SAVE_MATCHER.matches(child.getFileName()));
-          } catch(final IOException e) {
-            LOGGER.warn("Skipping unreadable campaign directory %s", path, e);
-            return false;
-          }
-        })
-        .sorted(Comparator.comparingLong((final Path path) -> {
-          try(final Stream<Path> children = IoHelper.childrenSortedByDate(path, SAVE_MATCHER)) {
-            return children
-              .findFirst()
-              .map(IoHelper::getModifiedTime)
-              .orElse(0L);
-          } catch(final IOException | RuntimeException e) {
-            LOGGER.warn("Failed to read save timestamps in campaign directory %s", path, e);
-            return 0L;
-          }
-        }).reversed())
-        .collect(Collectors.toList());
+  private static Stream<Path> campaignSaves(final Path path) {
+    try {
+      return Files.list(path).filter(child -> SAVE_MATCHER.matches(child.getFileName()) && !Files.isDirectory(child));
     } catch(final IOException e) {
-      throw new RuntimeException("Failed to get save files", e);
+      LOGGER.warn("Skipping unreadable campaign directory %s", path, e);
+      return Stream.empty();
     }
   }
 
+  private List<Path> getCampaignPaths() {
+    // Read each timestamp once. Listing and sorting a folder inside the
+    // comparator is particularly expensive on shared Android storage.
+    record CampaignPath(Path path, long latest) { }
+    final List<CampaignPath> paths = new ArrayList<>();
+    try(final Stream<Path> dirs = this.campaignDirectories()) {
+      dirs.forEach(path -> {
+        try(final Stream<Path> saves = campaignSaves(path)) {
+          saves.mapToLong(save -> {
+            try {
+              return IoHelper.getModifiedTime(save);
+            } catch(final RuntimeException e) {
+              LOGGER.warn("Failed to read save timestamp for %s", save, e);
+              return 0L;
+            }
+          }).max().ifPresent(latest -> paths.add(new CampaignPath(path, latest)));
+        }
+      });
+    } catch(final IOException e) {
+      throw new RuntimeException("Failed to get save files", e);
+    }
+    paths.sort(Comparator.comparingLong(CampaignPath::latest).reversed());
+    return paths.stream().map(CampaignPath::path).toList();
+  }
+
   public boolean hasCampaigns() {
-    return !this.getCampaignPaths().isEmpty();
+    try(final Stream<Path> dirs = this.campaignDirectories()) {
+      return dirs.anyMatch(path -> {
+        try(final Stream<Path> saves = campaignSaves(path)) {
+          return saves.findAny().isPresent();
+        }
+      });
+    } catch(final IOException e) {
+      throw new RuntimeException("Failed to get save files", e);
+    }
   }
 
   public List<Campaign> loadAllCampaigns() {

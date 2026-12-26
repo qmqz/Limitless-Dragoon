@@ -107,7 +107,7 @@ public class IsoReader implements AutoCloseable {
     }
   }
 
-  public byte[] readSectors(int sector, final int length, final boolean raw) {
+  public byte[] readSectors(final int sector, final int length, final boolean raw) {
     if(length < 0) {
       throw new IllegalArgumentException("Negative read length: " + length);
     }
@@ -116,39 +116,33 @@ public class IsoReader implements AutoCloseable {
       return new byte[0];
     }
 
-    int sectorsRead = 0;
-    int dataRead = 0;
-    boolean endOfRecord = false;
-    final long sectorCount = ((long)length + 0x7ffL) / 0x800L;
-
     try {
-      final byte[] sectorData = new byte[SECTOR_SIZE];
-      byte[] data = raw ? new byte[Math.toIntExact(SECTOR_SIZE * sectorCount)] : new byte[length];
-
-      while(!endOfRecord) {
-        this.seekSectorRaw(sector);
-        this.read(sectorData);
-
-        final int sectorSize;
-        if(raw) {
-          sectorSize = SECTOR_SIZE;
-          System.arraycopy(sectorData, 0, data, dataRead, sectorSize);
-          dataRead += sectorSize;
-          sectorsRead++;
-          endOfRecord = sectorsRead >= sectorCount;
-        } else {
-          final boolean isForm2 = ((sectorData[16 + 2] >>> 5) & 1) != 0;
-          sectorSize = isForm2 ? FORM2_USER_DATA_SIZE : FORM1_USER_DATA_SIZE;
-          final int toCopy = Math.min(sectorSize, length - dataRead);
-          System.arraycopy(sectorData, USER_DATA_OFFSET, data, dataRead, toCopy);
-          dataRead += toCopy;
-          sectorsRead++;
-          endOfRecord = dataRead >= length;
+      this.seekSectorRaw(sector);
+      if(raw) {
+        // Movies and XA include entire consecutive sectors. Read straight into
+        // the result, bounding native I/O buffers for large movies.
+        final long sectorCount = ((long)length + FORM1_USER_DATA_SIZE - 1) / FORM1_USER_DATA_SIZE;
+        final byte[] data = new byte[Math.toIntExact(SECTOR_SIZE * sectorCount)];
+        int offset = 0;
+        while(offset < data.length) {
+          final int chunk = Math.min(256 * 1024, data.length - offset);
+          this.read(data, offset, chunk);
+          offset += chunk;
         }
-
-        sector++;
+        return data;
       }
 
+      final byte[] sectorData = new byte[SECTOR_SIZE];
+      final byte[] data = new byte[length];
+      int dataRead = 0;
+      while(dataRead < length) {
+        this.read(sectorData);
+        final boolean isForm2 = (sectorData[18] & 0x20) != 0;
+        final int sectorSize = isForm2 ? FORM2_USER_DATA_SIZE : FORM1_USER_DATA_SIZE;
+        final int toCopy = Math.min(sectorSize, length - dataRead);
+        System.arraycopy(sectorData, USER_DATA_OFFSET, data, dataRead, toCopy);
+        dataRead += toCopy;
+      }
       return data;
     } catch(final IOException e) {
       throw new RuntimeException(e);

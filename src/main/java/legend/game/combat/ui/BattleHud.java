@@ -2153,12 +2153,7 @@ public class BattleHud {
     }
 
     //LAB_800f7960
-    if(targetIndex == count) {
-      target = targets.get(this.battleMenu_800c6c34.targetedSlot_800c697c);
-      this.battleMenu_800c6c34.targetedSlot_800c697c = 0;
-    }
-
-    if(target == null) {
+    if(targetIndex == count || target == null) {
       this.battleMenu_800c6c34.targetedSlot_800c697c = 0;
       this.battleMenu_800c6c34.target_48 = -1;
       this.battleMenu_800c6c34.displayTargetArrowAndName_4c = false;

@@ -95,7 +95,7 @@ public final class RetailSerializer {
     for(int i = 0; i < 2; i++) {
       final int packed = data.readInt(0x19c + i * 0x4);
 
-      for(int bit = 0; bit < 32; bit++) {
+      for(int bit = 0; bit < 32 && i * 32 + bit < LodMod.GOODS_IDS.length; bit++) {
         if((packed & (1 << bit)) != 0) {
           savedGame.goodsIds.add(LodMod.id(LodMod.GOODS_IDS[i * 32 + bit]));
         }
@@ -117,7 +117,7 @@ public final class RetailSerializer {
         break;
       }
 
-      final String idStr = LodMod.EQUIPMENT_IDS[id];
+      final String idStr = id < LodMod.EQUIPMENT_IDS.length ? LodMod.EQUIPMENT_IDS[id] : "";
 
       if(idStr.isBlank()) {
         LOGGER.warn("Skipping unknown equipment ID %#x", id);
@@ -134,7 +134,7 @@ public final class RetailSerializer {
         break;
       }
 
-      final String idStr = LodMod.ITEM_IDS[id - 192];
+      final String idStr = id >= 192 && id - 192 < LodMod.ITEM_IDS.length ? LodMod.ITEM_IDS[id - 192] : "";
 
       if(idStr.isBlank()) {
         LOGGER.warn("Skipping unknown item ID %#x", id);
@@ -160,7 +160,7 @@ public final class RetailSerializer {
 
       for(int i = 0; i < 5; i++) {
         final int equipIndex = charSlice.readUByte(0x14 + i);
-        if(equipIndex < LodMod.EQUIPMENT_IDS.length) {
+        if(equipIndex < LodMod.EQUIPMENT_IDS.length && !LodMod.EQUIPMENT_IDS[equipIndex].isBlank()) {
           charData.equipmentIds.put(EquipmentSlot.fromLegacy(i), LodMod.id(LodMod.EQUIPMENT_IDS[equipIndex]));
         }
       }

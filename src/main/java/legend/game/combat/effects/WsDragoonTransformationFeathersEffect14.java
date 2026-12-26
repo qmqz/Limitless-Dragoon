@@ -71,9 +71,10 @@ public class WsDragoonTransformationFeathersEffect14 implements Effect<EffectMan
         spriteEffect.angle_20 = feather.spriteAngle_6e;
         translation.set(feather.translation_08).add(manager.params_10.trans_04);
         spriteEffect.render(translation);
-        spriteEffect.delete();
       }
     }
+
+    spriteEffect.delete();
   }
 
   @Override

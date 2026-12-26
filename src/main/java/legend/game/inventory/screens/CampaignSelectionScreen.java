@@ -92,14 +92,12 @@ public class CampaignSelectionScreen extends MenuScreen {
     return this.selectedSave;
   }
 
-  private boolean selectLock;
-
   private void onSelection(final Campaign campaign) {
-    if(this.selectLock) {
+    if(this.campaignList.isDisabled() || campaign == null) {
       return;
     }
 
-    this.selectLock = true;
+    this.campaignList.disable();
     playMenuSound(2);
 
     CONFIG.clearConfig(ConfigStorageLocation.CAMPAIGN);
@@ -172,7 +170,7 @@ public class CampaignSelectionScreen extends MenuScreen {
           this.loadSaves(campaign);
         } else {
           bootMods(MODS.getAllModIds());
-          this.selectLock = false;
+          this.campaignList.enable();
         }
       }));
     }
@@ -195,7 +193,7 @@ public class CampaignSelectionScreen extends MenuScreen {
       startFadeEffect(2, 5);
       menuStack.popScreen();
       bootMods(MODS.getAllModIds());
-      this.selectLock = false;
+      this.campaignList.enable();
     }, this.selectedCampaign));
   }
 
@@ -219,6 +217,10 @@ public class CampaignSelectionScreen extends MenuScreen {
   }
 
   private void menuMods() {
+    if(this.campaignList.isDisabled()) {
+      return;
+    }
+
     final Campaign campaign = this.campaignList.getSelected();
 
     if(campaign == null) {
@@ -256,14 +258,19 @@ public class CampaignSelectionScreen extends MenuScreen {
   }
 
   private void menuDelete() {
+    if(this.campaignList.isDisabled()) {
+      return;
+    }
+
     playMenuSound(40);
 
-    if(this.campaignList.getSelected() != null) {
+    final Campaign campaign = this.campaignList.getSelected();
+    if(campaign != null) {
       menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.campaign_selection.delete_campaign_confirm"), MessageBoxType.CONFIRMATION, result -> {
         if(result == MessageBoxResult.YES) {
           try {
-            this.campaignList.getSelected().delete();
-            this.campaignList.removeEntry(this.campaignList.getSelected());
+            campaign.delete();
+            this.campaignList.removeEntry(campaign);
 
             if(this.campaignList.size() == 0) {
               this.menuEscape();
@@ -278,6 +285,11 @@ public class CampaignSelectionScreen extends MenuScreen {
   }
 
   private void menuEscape() {
+    if(this.campaignList.isDisabled()) {
+      return;
+    }
+
+    this.campaignList.disable();
     playMenuSound(3);
     whichMenu_800bdc38 = WhichMenu.UNLOAD;
 

@@ -517,18 +517,20 @@ public final class SItem {
 
   @Method(0x800232dcL)
   public static boolean takeItemFromSlot(final int itemSlot) {
+    if(itemSlot < 0 || itemSlot >= gameState_800babc8.items_2e9.getSize()) {
+      return false;
+    }
     return takeItemFromSlot(itemSlot, gameState_800babc8.items_2e9.get(itemSlot).getSize());
   }
 
   @Method(0x800232dcL)
   public static boolean takeItemFromSlot(final int itemSlot, final int amount) {
-    if(itemSlot >= gameState_800babc8.items_2e9.getSize()) {
+    if(itemSlot < 0 || itemSlot >= gameState_800babc8.items_2e9.getSize()) {
       LOGGER.warn("Tried to take item index %d (out of bounds)", itemSlot);
       return false;
     }
 
-    gameState_800babc8.items_2e9.takeFromSlot(itemSlot, amount);
-    return true;
+    return amount > 0 && gameState_800babc8.items_2e9.takeFromSlot(itemSlot, amount).isEmpty();
   }
 
   public static boolean takeEquipmentId(final Equipment equipment) {
@@ -543,20 +545,27 @@ public final class SItem {
 
   @Method(0x800233d8L)
   public static boolean takeEquipment(final int equipmentIndex) {
-    if(equipmentIndex >= gameState_800babc8.equipment_1e8.size()) {
+    return removeEquipment(equipmentIndex) != null;
+  }
+
+  /** A mod may redirect the removal to a different slot. Keep the actual item for rollback. */
+  public record RemovedEquipment(int slot, Equipment equipment) { }
+
+  @Nullable
+  public static RemovedEquipment removeEquipment(final int equipmentIndex) {
+    if(equipmentIndex < 0 || equipmentIndex >= gameState_800babc8.equipment_1e8.size()) {
       LOGGER.warn("Tried to take equipment index %d (out of bounds)", equipmentIndex);
-      return false;
+      return null;
     }
 
     final Equipment equipment = gameState_800babc8.equipment_1e8.get(equipmentIndex);
     final TakeEquipmentEvent event = EVENTS.postEvent(new TakeEquipmentEvent(equipment, equipmentIndex));
 
-    if(event.isCanceled()) {
-      return false;
+    if(event.isCanceled() || event.equipmentSlot < 0 || event.equipmentSlot >= gameState_800babc8.equipment_1e8.size()) {
+      return null;
     }
 
-    gameState_800babc8.equipment_1e8.remove(equipmentIndex);
-    return true;
+    return new RemovedEquipment(event.equipmentSlot, gameState_800babc8.equipment_1e8.remove(event.equipmentSlot));
   }
 
   @Method(0x80023484L)
@@ -574,7 +583,8 @@ public final class SItem {
     }
 
     if(event.overflowMode == OverflowMode.TRUNCATE && overflowed) {
-      for(int i = 0; i < event.givenEquipment.size() && event.currentEquipment.size() <= event.maxInventorySize; i++) {
+      if(event.currentEquipment.size() >= event.maxInventorySize) return false;
+      for(int i = 0; i < event.givenEquipment.size() && event.currentEquipment.size() < event.maxInventorySize; i++) {
         gameState_800babc8.equipment_1e8.add(event.givenEquipment.get(i));
       }
 

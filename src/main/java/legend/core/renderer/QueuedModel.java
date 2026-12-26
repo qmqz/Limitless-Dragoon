@@ -228,6 +228,17 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
     this.startVertex = 0;
     this.vertexCount = 0;
     this.skipped = false;
+    this.worldScissor.set(this.batch.engine.scissorStack.top());
+    this.opaqueDepthComparator = DepthComparator.LESS;
+    this.translucentDepthComparator = DepthComparator.LESS_THAN_OR_EQUAL;
+    this.interpolationMode = InterpolationMode.INDIVIDUAL;
+    this.world = false;
+  }
+
+  void release() {
+    this.obj = null;
+    this.interpolationOwner = null;
+    this.interpolationKey = null;
     int mask = this.textureUnitMask;
     while(mask != 0) {
       final int unit = Integer.numberOfTrailingZeros(mask);
@@ -236,13 +247,6 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
     }
     this.textureUnitMask = 0;
     this.texturesUsed = false;
-    this.worldScissor.set(this.batch.engine.scissorStack.top());
-    this.opaqueDepthComparator = DepthComparator.LESS;
-    this.translucentDepthComparator = DepthComparator.LESS_THAN_OR_EQUAL;
-    this.interpolationOwner = null;
-    this.interpolationKey = null;
-    this.interpolationMode = InterpolationMode.INDIVIDUAL;
-    this.world = false;
   }
 
   /** The model-space light direction, or null if this model isn't lit */

@@ -4,5 +4,6 @@
     <!-- Lets Android Studio's profiler and Perfetto attach without making the
          build debuggable (which would slow it down) -->
     <profileable android:shell="true" />
+    <meta-data android:name="legend.game.android.PERF_LOG" android:value="true" />
   </application>
 </manifest>

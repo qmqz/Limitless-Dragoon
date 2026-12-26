@@ -357,7 +357,12 @@ public final class EncounterLoader {
         throw new IllegalArgumentException("Monster entry missing 'id' in encounter '" + id + "' (" + sourceName + ')');
       }
 
-      final int monsterId = m.get("id").getAsInt();
+      final int monsterId;
+      try {
+        monsterId = m.get("id").getAsJsonPrimitive().getAsBigDecimal().intValueExact();
+      } catch(final ArithmeticException | NumberFormatException | IllegalStateException e) {
+        throw new IllegalArgumentException("Invalid monster ID in encounter '" + id + "' (" + sourceName + ')', e);
+      }
       final float x;
       final float y;
       final float z;

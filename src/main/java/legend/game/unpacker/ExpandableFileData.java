@@ -1,16 +1,26 @@
 package legend.game.unpacker;
 
+import java.io.IOException;
+import java.io.OutputStream;
+import java.util.Arrays;
+
 public class ExpandableFileData extends FileData {
   private final ExpandableFileData parent;
+  private final ExpandableFileData root;
+  private int viewSize;
 
   public ExpandableFileData(final int startSize) {
     super(new byte[startSize]);
     this.parent = null;
+    this.root = this;
+    this.viewSize = startSize;
   }
 
   protected ExpandableFileData(final ExpandableFileData parent, final int offset, final int size) {
     super(parent.data, parent.offset + offset, size);
     this.parent = parent;
+    this.root = parent.root;
+    this.viewSize = size;
   }
 
   @Override
@@ -21,17 +31,18 @@ public class ExpandableFileData extends FileData {
 
   @Override
   public int size() {
-    return this.data.length;
+    return this.viewSize;
   }
 
-  private void updateArray(final byte[] data) {
-    this.data = data;
+  @Override
+  public byte[] getBytes() {
+    this.data = this.root.data;
+    return super.getBytes();
+  }
 
-    ExpandableFileData parent = this.parent;
-    while(parent != null) {
-      parent.updateArray(data);
-      parent = parent.parent;
-    }
+  @Override
+  public void write(final OutputStream out) throws IOException {
+    out.write(this.root.data, this.offset, this.size());
   }
 
   @Override
@@ -44,16 +55,25 @@ public class ExpandableFileData extends FileData {
       throw new IndexOutOfBoundsException("Negative size " + size);
     }
 
-    final int requiredSize = this.offset + offset + size;
-    if(requiredSize > this.size()) {
-      int newSize = this.size() * 2;
-      while(newSize < requiredSize) {
-        newSize *= 2;
-      }
+    final long requiredSize = (long)this.offset + offset + size;
+    if(requiredSize > Integer.MAX_VALUE) {
+      throw new IndexOutOfBoundsException("File end " + requiredSize + " exceeds array limit");
+    }
 
-      final byte[] newData = new byte[newSize];
-      System.arraycopy(this.data, 0, newData, 0, this.size());
-      this.updateArray(newData);
+    if(requiredSize > this.root.data.length) {
+      long grown = Math.max(1, this.root.data.length);
+      while(grown < requiredSize) {
+        grown *= 2;
+      }
+      final int capacity = (int)(grown > Integer.MAX_VALUE ? requiredSize : grown);
+      this.root.data = Arrays.copyOf(this.root.data, capacity);
+      this.root.viewSize = capacity;
+    }
+
+    // Other slices may have grown the backing array since this view was last used.
+    this.data = this.root.data;
+    for(ExpandableFileData view = this; view != this.root && requiredSize > (long)view.offset + view.viewSize; view = view.parent) {
+      view.viewSize = (int)requiredSize - view.offset;
     }
   }
 }

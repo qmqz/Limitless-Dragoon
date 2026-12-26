@@ -5,7 +5,6 @@ import legend.core.memory.Method;
 import legend.game.types.Model124;
 import legend.game.unpacker.FileData;
 import org.joml.Math;
-import org.joml.Vector3f;
 
 public class LmbType0 extends Lmb {
   public final PartInfo0c[] partAnimations_08;
@@ -47,11 +46,11 @@ public class LmbType0 extends Lmb {
     final int isInterpolationFrame;
     if(model.disableInterpolation_a2) {
       isInterpolationFrame = 0;
-      a0_0 = (animationTicks << 1) % model.totalFrames_9a >>> 1;
+      a0_0 = Integer.remainderUnsigned(animationTicks, model.totalFrames_9a >> 1);
       remainingFrames = (model.totalFrames_9a >> 1) - a0_0;
     } else {
       //LAB_800dd6dc
-      frame = animationTicks % model.totalFrames_9a;
+      frame = Integer.remainderUnsigned(animationTicks, model.totalFrames_9a);
       isInterpolationFrame = (animationTicks & 0x1) << 11; // Dunno why this is shifted, makes no difference
       a0_0 = frame >>> 1;
       remainingFrames = model.totalFrames_9a - frame;
@@ -63,32 +62,21 @@ public class LmbType0 extends Lmb {
 
     //LAB_800dd720
     for(int i = 0; i < count; i++) {
-      final LmbTransforms14 transforms = this.partAnimations_08[i].keyframes_08[a0_0];
+      final LmbTransforms14[] keyframes = this.partAnimations_08[i].keyframes_08;
+      final int index = a0_0 % keyframes.length;
+      final LmbTransforms14 transforms = keyframes[index];
       final MV matrix = model.modelParts_00[i].coord2_04.coord;
 
-      final Vector3f trans = new Vector3f();
-      trans.set(transforms.trans_06);
-
       if(isInterpolationFrame != 0) { // Interpolation frame
-        final LmbTransforms14 nextFrame;
-        if(animationTicks == model.totalFrames_9a - 1) {
-          nextFrame = this.partAnimations_08[i].keyframes_08[0]; // Wrap around to frame 0
-        } else {
-          //LAB_800dd7cc
-          nextFrame = this.partAnimations_08[i].keyframes_08[a0_0 + 1];
-        }
-
-        //LAB_800dd7d0
-        trans.set(
-          (trans.x + nextFrame.trans_06.x) / 2,
-          (trans.y + nextFrame.trans_06.y) / 2,
-          (trans.z + nextFrame.trans_06.z) / 2
-        );
+        // Wrap at the last keyframe on every loop, even after a script seeks.
+        final LmbTransforms14 nextFrame = keyframes[index + 1 == keyframes.length ? 0 : index + 1];
+        transforms.trans_06.lerp(nextFrame.trans_06, 0.5f, matrix.transfer);
+      } else {
+        matrix.transfer.set(transforms.trans_06);
       }
 
       //LAB_800dd818
       matrix.rotationZYX(transforms.rot_0c);
-      matrix.transfer.set(trans);
       matrix.scaleLocal(transforms.scale_00);
     }
 

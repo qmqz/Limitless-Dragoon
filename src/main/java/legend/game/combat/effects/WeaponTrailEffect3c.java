@@ -140,12 +140,12 @@ public class WeaponTrailEffect3c implements Effect<EffectManagerParams.WeaponTra
       final PolyBuilder builder = new PolyBuilder("Weapon trail", VertexOrder.TRIANGLES)
         .bufferUsage(BufferUsage.STREAMING);
 
+      final Vector2f v1 = new Vector2f();
+      final Vector2f v3 = new Vector2f();
       segment = segment.previousSegmentRef_24;
       for(int i = 0; i < this.segmentCount_0e && segment != null; i++) {
-        final Vector2f v1 = new Vector2f();
         transformWorldspaceToScreenspace(segment.endpointCoords_04[0], v1);
         renderCoordThresholdExceeded = renderCoordThresholdExceeded || Math.abs(v1.x) > renderCoordThreshold || Math.abs(v1.y) > renderCoordThreshold;
-        final Vector2f v3 = new Vector2f();
         transformWorldspaceToScreenspace(segment.endpointCoords_04[1], v3);
         renderCoordThresholdExceeded = renderCoordThresholdExceeded || Math.abs(v3.x) > renderCoordThreshold || Math.abs(v3.y) > renderCoordThreshold;
 
@@ -313,24 +313,10 @@ public class WeaponTrailEffect3c implements Effect<EffectManagerParams.WeaponTra
 
   @Method(0x800ce880L)
   public void applyWeaponTrailScaling(final Vector3f largestVertex, final Vector3f smallestVertex, final float largestVertexDiffScale, final float smallestVertexDiffScale) {
-    final Vector3f vertexDiff = new Vector3f();
-    final Vector3f scaledVertexDiff = new Vector3f();
-    vertexDiff.set(largestVertex).sub(smallestVertex);
-
-    scaledVertexDiff.set(
-      vertexDiff.x * largestVertexDiffScale,
-      vertexDiff.y * largestVertexDiffScale,
-      vertexDiff.z * largestVertexDiffScale
-    );
-
-    largestVertex.set(smallestVertex).add(scaledVertexDiff);
-
-    scaledVertexDiff.set(
-      vertexDiff.x * smallestVertexDiffScale,
-      vertexDiff.y * smallestVertexDiffScale,
-      vertexDiff.z * smallestVertexDiffScale
-    );
-
-    smallestVertex.add(scaledVertexDiff);
+    final float dx = largestVertex.x - smallestVertex.x;
+    final float dy = largestVertex.y - smallestVertex.y;
+    final float dz = largestVertex.z - smallestVertex.z;
+    largestVertex.set(smallestVertex).add(dx * largestVertexDiffScale, dy * largestVertexDiffScale, dz * largestVertexDiffScale);
+    smallestVertex.add(dx * smallestVertexDiffScale, dy * smallestVertexDiffScale, dz * smallestVertexDiffScale);
   }
 }

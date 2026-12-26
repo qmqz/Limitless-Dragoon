@@ -16,7 +16,9 @@ final class ConfigPresetState {
   private static final Logger LOGGER = LogManager.getFormatterLogger(ConfigPresetState.class);
 
   final TextComponent name;
-  private final Map<RegistryId, byte[]> values = new HashMap<>();
+  private record Value(ConfigStorageLocation location, String type, int schema, byte[] data) {}
+
+  private final Map<RegistryId, Value> values = new HashMap<>();
   private long checkedRevision;
   private boolean modified;
 
@@ -25,10 +27,9 @@ final class ConfigPresetState {
     this.checkedRevision = revision;
 
     for(final RegistryId id : REGISTRIES.config) {
-      final ConfigEntry<?> entry = REGISTRIES.config.getEntry(id).get();
-
       try {
-        this.values.put(id, serialize(config, entry).clone());
+        final ConfigEntry<?> entry = REGISTRIES.config.getEntry(id).get();
+        this.values.put(id, new Value(entry.storageLocation, entry.getPresetValueType(), entry.getPresetSchemaVersion(), serialize(config, entry).clone()));
       } catch(final RuntimeException exception) {
         // An unreadable setting cannot establish an exact preset match.
         this.values.put(id, null);
@@ -51,11 +52,14 @@ final class ConfigPresetState {
     if(this.values.size() != REGISTRIES.config.size()) return false;
 
     for(final RegistryId id : REGISTRIES.config) {
-      final byte[] original = this.values.get(id);
+      final Value original = this.values.get(id);
       if(original == null) return false;
 
       try {
-        if(!Arrays.equals(original, serialize(config, REGISTRIES.config.getEntry(id).get()))) return false;
+        final ConfigEntry<?> entry = REGISTRIES.config.getEntry(id).get();
+        // A reloaded mod can reuse an ID and the same bytes for an incompatible setting.
+        if(original.location != entry.storageLocation || !original.type.equals(entry.getPresetValueType()) || original.schema != entry.getPresetSchemaVersion()) return false;
+        if(!Arrays.equals(original.data, serialize(config, entry))) return false;
       } catch(final RuntimeException exception) {
         return false;
       }

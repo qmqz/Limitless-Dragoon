@@ -295,7 +295,11 @@ public final class GameInspector {
           // Single aborted client must not kill the inspector accept loop.
         }
       }
-    } catch(final IOException ignored) { }
+    } catch(final IOException ignored) {
+      // The inspector is optional. A later startup can retry after a bind failure.
+    } finally {
+      serverStarted = false;
+    }
   }
 
   /** Last frame's text, top-to-bottom left-to-right, "x,y: text" lines. */

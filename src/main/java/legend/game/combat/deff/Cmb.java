@@ -21,7 +21,7 @@ public class Cmb extends TmdAnimationFile {
   public final SubTransforms08[][] subTransforms;
 
   public Cmb(final FileData data) {
-    super(data);
+    super(data, true);
 
     if(data.readInt(0) != MAGIC) {
       throw new RuntimeException("Not a CMB! Magic: %x".formatted(data.readInt(0)));
@@ -92,23 +92,18 @@ public class Cmb extends TmdAnimationFile {
     final int isInterpolationFrame;
     if(model.disableInterpolation_a2) {
       isInterpolationFrame = 0;
-      a1_0 = (animationTicks * 2) % model.totalFrames_9a / 2;
-      frameIndex = (cmbAnim.animationTicks_00 * 2) % model.totalFrames_9a / 2;
+      a1_0 = Integer.remainderUnsigned(animationTicks, model.totalFrames_9a / 2);
+      frameIndex = Integer.remainderUnsigned(cmbAnim.animationTicks_00, model.totalFrames_9a / 2);
       model.remainingFrames_9e = model.totalFrames_9a / 2 - a1_0 - 1;
     } else {
       //LAB_800dde1c
       // This modulo has to be unsigned due to a bug causing the number of ticks
       // to go negative. This matches the retail behaviour (it uses divu).
-      final int frame = (int)((animationTicks & 0xffff_ffffL) % model.totalFrames_9a);
+      final int frame = Integer.remainderUnsigned(animationTicks, model.totalFrames_9a);
       isInterpolationFrame = animationTicks & 0x1;
       a1_0 = frame >>> 1;
-      frameIndex = cmbAnim.animationTicks_00 % model.totalFrames_9a >> 1;
+      frameIndex = Integer.remainderUnsigned(cmbAnim.animationTicks_00, model.totalFrames_9a) >> 1;
       model.remainingFrames_9e = model.totalFrames_9a - frame - 1;
-
-      // This is another retail bug - it's possible for the frame index to go negative
-      if(frameIndex < 0) {
-        frameIndex = 0;
-      }
     }
 
     model.subFrameIndex = 0;

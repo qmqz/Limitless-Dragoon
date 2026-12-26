@@ -126,7 +126,9 @@ public class GLES30 extends GLES20 {
   public static int glGetProgramBinary(final int program, final Buffer binary) {
     final int[] length = TMP_INT.get();
     final int[] format = TMP_INT2.get();
-    final int capacity = remaining(binary);
+    final int capacity = remaining(binary) * elementSize(binary);
+    // The native bridge can return without writing the reused output array.
+    length[0] = 0;
     legend.game.android.GlNative.glGetProgramBinary(program, capacity, length, 0, format, 0, binary, byteOff(binary));
     if(length[0] <= 0 || length[0] > capacity || GLES20.glGetError() != GLES20.GL_NO_ERROR) {
       return -1;

@@ -321,6 +321,7 @@ public class WMap extends EngineState<WMap> {
   private boolean startLocationLabelsActive_800c68a8;
 
   public int encounterAccumulator_800c6ae8;
+  private double exactEncounterAccumulator;
 
   private int placeCount_800c86cc;
 
@@ -329,6 +330,8 @@ public class WMap extends EngineState<WMap> {
   private int destinationLabelStage_800c86f0;
 
   private WmapSmokeInstance60[] smokeInstances_800c86f8;
+  // Two UV frames for each blend mode. Particles borrow these meshes for this map only.
+  private final Obj[] smokeQuads = new Obj[4];
 
   private final Rect4i storedEffectsRect_800c8700 = new Rect4i(576, 256, 128, 256);
 
@@ -538,6 +541,7 @@ public class WMap extends EngineState<WMap> {
     }
 
     this.encounterAccumulator_800c6ae8 = 0;
+    this.exactEncounterAccumulator = 0;
   }
 
   @Override
@@ -2818,7 +2822,7 @@ public class WMap extends EngineState<WMap> {
         //LAB_800db0f0
         modelAndAnimData.models_0c[2].coord2_14.transforms.scale.set(modelAndAnimData.models_0c[2].coord2_14.transforms.scale.x);
 
-        this.renderCoolonMapSymbols(true, false);
+        this.renderCoolonMapSymbols(modelAndAnimData.coolonWarpState_220 == CoolonWarpState.MAIN_LOOP_3, false);
         break;
 
       case INIT_PROMPT_4:
@@ -2845,6 +2849,7 @@ public class WMap extends EngineState<WMap> {
           playMenuSound(3);
           setTextAndTextboxesToUninitialized(6, 1);
           modelAndAnimData.coolonWarpState_220 = CoolonWarpState.MAIN_LOOP_3;
+          break;
         }
 
         //LAB_800db39c
@@ -3482,25 +3487,12 @@ public class WMap extends EngineState<WMap> {
       final boolean autoRun = CONFIG.getConfig(RUN_BY_DEFAULT.get());
       final boolean runHeld = PLATFORM.isActionHeld(INPUT_ACTION_GENERAL_RUN.get());
       final float mag = this.getAnalogueMagnitude();
-      if(mag == 0.0f && autoRun != runHeld || mag >= 0.75f) { // World Map Running
-        //LAB_800e11d0
-        modelAndAnimData.currAnimIndex_b0 = 4;
+      final boolean running = mag == 0.0f ? autoRun != runHeld : mag >= 0.75f;
+      modelAndAnimData.currAnimIndex_b0 = running ? 4 : 3;
 
-        if(mag != 0.0f) {
-          this.handleEncounters(mode.worldMapRunModifier * mag);
-        } else {
-          this.handleEncounters(mode.worldMapRunModifier);
-        }
-      } else {
-        //LAB_800e11f4
-        modelAndAnimData.currAnimIndex_b0 = 3;
-
-        if(mag != 0.0f) {
-          this.handleEncounters(mode.worldMapWalkModifier * mag);
-        } else {
-          this.handleEncounters(mode.worldMapWalkModifier);
-        }
-      }
+      // Analogue movement always travels at mag * run speed, even with the walk animation.
+      final float digitalRate = running ? mode.worldMapRunModifier : mode.worldMapWalkModifier;
+      this.handleEncounters(mag != 0.0f ? mode.worldMapRunModifier * mag : digitalRate);
 
       //LAB_800e1210
       if(modelIndex == 1) {
@@ -3848,7 +3840,7 @@ public class WMap extends EngineState<WMap> {
       return;
     }
 
-    final float userEncounterMultiplier = SMap.effectiveEncounterRateMultiplier(SMap.isEncountersEnabled(), SMap.getEncounterRateMultiplier());
+    final float userEncounterMultiplier = SMap.effectiveEncounterRateMultiplier(SMap.isEncountersEnabled() && !CONFIG.getConfig(CoreMod.NO_RANDOM_BATTLES.get()), SMap.getEncounterRateMultiplier());
     if(userEncounterMultiplier <= 0.0f) {
       return;
     }
@@ -3856,10 +3848,17 @@ public class WMap extends EngineState<WMap> {
     //LAB_800e3780
     //LAB_800e3794
     final DirectionalPathSegmentData08 directionalPathSegment = directionalPathSegmentData_800f2248[this.mapState_800c6798.directionalPathIndex_12];
-    this.encounterAccumulator_800c6ae8 += Math.round(directionalPathSegment.encounterRate_03 * encounterRateMultiplier * userEncounterMultiplier * 70 / (3.0f / vsyncMode_8007a3b8));
+    // Keep the public integer counter writable by Charm Potion and mods. Rounding each
+    // frame separately made low rates depend on the frame cap and sometimes round to zero.
+    if(this.encounterAccumulator_800c6ae8 != (int)this.exactEncounterAccumulator) {
+      this.exactEncounterAccumulator = this.encounterAccumulator_800c6ae8;
+    }
+    this.exactEncounterAccumulator += directionalPathSegment.encounterRate_03 * encounterRateMultiplier * userEncounterMultiplier * 70.0 * vsyncMode_8007a3b8 / 3.0;
+    this.encounterAccumulator_800c6ae8 = (int)this.exactEncounterAccumulator;
 
     if(this.encounterAccumulator_800c6ae8 >= 5120) {
       this.encounterAccumulator_800c6ae8 = 0;
+      this.exactEncounterAccumulator = 0;
 
       final int battleStageId;
       if(directionalPathSegment.battleStage_04 == -1) {
@@ -5273,9 +5272,9 @@ public class WMap extends EngineState<WMap> {
       PLATFORM.isActionHeld(INPUT_ACTION_GENERAL_MOVE_LEFT.get()) ||
       PLATFORM.isActionHeld(INPUT_ACTION_GENERAL_MOVE_RIGHT.get())
     ) {
-      final int directionMaskIndex = MathHelper.radToPsxDeg(MathHelper.floorMod(this.wmapCameraAndLights19c0_800c66b0.currMapRotation_70.y - this.mapState_800c6798.previousPlayerRotation_c2 - 0.875f * MathHelper.PI, MathHelper.TWO_PI)) >> 9;
-      final boolean positiveDirection = Arrays.stream(positiveDirectionMovementMask_800f0204[directionMaskIndex]).anyMatch(action -> PLATFORM.isActionHeld((InputAction)action.get()));
-      final boolean negativeDirection = Arrays.stream(negativeDirectionMovementMask_800f0210[directionMaskIndex]).anyMatch(action -> PLATFORM.isActionHeld((InputAction)action.get()));
+      final int directionMaskIndex = (MathHelper.radToPsxDeg(MathHelper.floorMod(this.wmapCameraAndLights19c0_800c66b0.currMapRotation_70.y - this.mapState_800c6798.previousPlayerRotation_c2 - 0.875f * MathHelper.PI, MathHelper.TWO_PI)) & 0xfff) >> 9;
+      final boolean positiveDirection = isDirectionHeld(positiveDirectionMovementMask_800f0204[directionMaskIndex]);
+      final boolean negativeDirection = isDirectionHeld(negativeDirectionMovementMask_800f0210[directionMaskIndex]);
 
       float movement;
       if(positiveDirection && !negativeDirection) {
@@ -5316,6 +5315,15 @@ public class WMap extends EngineState<WMap> {
       }
     }
     //LAB_800e9408
+  }
+
+  private static boolean isDirectionHeld(final RegistryDelegate<?>[] actions) {
+    for(final RegistryDelegate<?> action : actions) {
+      if(PLATFORM.isActionHeld((InputAction)action.get())) {
+        return true;
+      }
+    }
+    return false;
   }
 
   @Method(0x800e9418L)
@@ -5470,13 +5478,13 @@ public class WMap extends EngineState<WMap> {
       movementX++;
     }
 
-    final float angle = MathHelper.atan2(movementX, movementY);
+    // The movement masks count counter-clockwise from north, so left is positive.
+    final float angle = MathHelper.atan2(-movementX, movementY);
 
     //LAB_800e9e90
     final Vector3f playerOffsetFromPathStart = new Vector3f();
-    int newPathIndex = 0;
-    boolean newPathSelected = false;
-    float currentMovementToPathAngle = MathHelper.TWO_PI;
+    int newPathIndex = -1;
+    float smallestMovementToPathAngle = MathHelper.TWO_PI;
     for(int i = 0; i < 7; i++) {
       //LAB_800e9eac
       if(this.mapState_800c6798.tempPathSegmentIndices_dc[i] < 0) {
@@ -5489,28 +5497,18 @@ public class WMap extends EngineState<WMap> {
       final float playerAngleRelativeToPath = (this.wmapCameraAndLights19c0_800c66b0.currMapRotation_70.y - MathHelper.atan2(playerOffsetFromPathStart.x, playerOffsetFromPathStart.z) + MathHelper.PI) % MathHelper.TWO_PI;
 
       final int movementMaskIndex = (MathHelper.radToPsxDeg(playerAngleRelativeToPath) + 0x100 & 0xfff) >> 9;
-      if(Arrays.stream(positiveDirectionMovementMask_800f0204[movementMaskIndex]).anyMatch(action -> PLATFORM.isActionHeld((InputAction)action.get()))) {
-        final float smallestMovementToPathAngle = currentMovementToPathAngle;
-        final float pathAngleCwFromMovement = Math.abs(playerAngleRelativeToPath - angle);
-        final float pathAngleCcwFromMovement = Math.abs(playerAngleRelativeToPath - angle - MathHelper.TWO_PI);
-
-        currentMovementToPathAngle = Math.min(pathAngleCcwFromMovement, pathAngleCwFromMovement);
-
-        //LAB_800ea118
-        // If new angle currentMovementToPathAngle < smallestMovementToPathAngle (previous currentMovementToPathAngle),
-        // then this is now the closest path to the movement direction
-        if(smallestMovementToPathAngle >= currentMovementToPathAngle) {
+      if(isDirectionHeld(positiveDirectionMovementMask_800f0204[movementMaskIndex])) {
+        final float distance = Math.abs(MathHelper.closestAngle(playerAngleRelativeToPath, angle));
+        if(distance <= smallestMovementToPathAngle) {
+          smallestMovementToPathAngle = distance;
           newPathIndex = i;
         }
-
-        //LAB_800ea13c
-        newPathSelected = true;
       }
       //LAB_800ea144
     }
 
     //LAB_800ea15c
-    if(!newPathSelected) {
+    if(newPathIndex < 0) {
       return;
     }
 
@@ -6368,9 +6366,10 @@ public class WMap extends EngineState<WMap> {
                   //LAB_800ee9b0
                   //LAB_800eea34
                   final int index = (int)(smoke.scaleAndColourFade_50 / 0x40);
+                  final int quadIndex = index + (translucency == Translucency.B_MINUS_F ? 2 : 0);
 
-                  if(smoke.objs[index] == null) {
-                    smoke.objs[index] = new QuadBuilder("Smoke sprite " + index + " (index " + smokeIndex + ')')
+                  if(this.smokeQuads[quadIndex] == null) {
+                    this.smokeQuads[quadIndex] = new QuadBuilder("Smoke sprite " + index + " (" + translucency + ')')
                       .bpp(Bpp.BITS_4)
                       .vramPos(640, 256)
                       .pos(0.0f, 0.0f, 0.0f)
@@ -6382,6 +6381,7 @@ public class WMap extends EngineState<WMap> {
                       .build();
                   }
 
+                  smoke.objs[index] = this.smokeQuads[quadIndex];
                   smoke.transforms.scaling(transformedSize);
                   smoke.transforms.transfer.set(centreScreenX_1f8003dc + sx0, centreScreenY_1f8003de + sy0, z * 4.0f);
                   RENDERER.queueOrthoModel(smoke.objs[index], smoke.transforms, QueuedModelStandard.class)
@@ -6421,15 +6421,14 @@ public class WMap extends EngineState<WMap> {
 
     for(final WmapSmokeInstance60 smoke : this.smokeInstances_800c86f8) {
       if(smoke != null) {
-        if(smoke.objs[0] != null) {
-          smoke.objs[0].delete();
-          smoke.objs[0] = null;
-        }
+        Arrays.fill(smoke.objs, null);
+      }
+    }
 
-        if(smoke.objs[1] != null) {
-          smoke.objs[1].delete();
-          smoke.objs[1] = null;
-        }
+    for(int i = 0; i < this.smokeQuads.length; i++) {
+      if(this.smokeQuads[i] != null) {
+        this.smokeQuads[i].delete();
+        this.smokeQuads[i] = null;
       }
     }
 

@@ -204,15 +204,28 @@ public final class ArcLight {
     private static final float[] OUT={0,.072f,.245f,.54f,.75f,.93f,.75f,.54f,.245f,.072f,0};
     private static final float[] IN={0,0,.015f,.068f,.34f,1,.34f,.068f,.015f,0,0};
     private static float mix(float a,float b,float t){return a+t*(b-a);}
-    private static MeshObj ribbon(float[] input,int run,int skip){
+    // Only the vertex data changes between frames of a bolt. Keep one immutable
+    // index layout so a change in segment count cannot grow a cache indefinitely.
+    private int[] ribbonIndices;
+    private MeshObj ribbon(float[] input,int run,int skip){
         int stride=(24+skip)*S;
         if(run<1 || run>512 || input.length==0 || input.length%(run*stride)!=0)return null;
         int segments=input.length/stride;
         if(segments>4096)return null;
         int bands=X.length,rows=4;
         float[] vertices=new float[segments*rows*bands*S];
-        int[] indices=new int[segments*(rows-1)*(bands-1)*6];
-        int pos=0,n=0;
+        int indexCount=segments*(rows-1)*(bands-1)*6;
+        if(ribbonIndices==null || ribbonIndices.length!=indexCount){
+            int[] indices=new int[indexCount];
+            int n=0;
+            for(int k=0;k<segments;k++)for(int j=1;j<rows;j++)for(int m=1;m<bands;m++){
+                int r=(k*rows+j)*bands+m;
+                indices[n++]=r-bands-1; indices[n++]=r-bands; indices[n++]=r-1;
+                indices[n++]=r-1; indices[n++]=r-bands; indices[n++]=r;
+            }
+            ribbonIndices=indices;
+        }
+        int pos=0;
         for(int k=0;k<segments;k++){
             int v=k*stride+skip*S;
             // Two complete gradients on either side of the same centreline.
@@ -226,7 +239,6 @@ public final class ArcLight {
             int colA=v+5*S+11,colB=v+S+11;
             float half=Math.min(.28f,4f/Math.max(1f,length));
             boolean root=k%run==0,tip=k%run==run-1;
-            int rowStart=pos/S;
             for(int j=0;j<rows;j++){
                 float t=j==0?0:j==1?half:j==2?1-half:1;
                 float px=mix(ax,bx,t),py=mix(ay,by,t);
@@ -245,15 +257,10 @@ public final class ArcLight {
                         vertices[p+11+f]=gain*(OUT[m]*glow+IN[m]*core);
                     }
                     pos+=S;
-                    if(j>0 && m>0){
-                        int r=rowStart+j*bands+m;
-                        indices[n++]=r-bands-1; indices[n++]=r-bands; indices[n++]=r-1;
-                        indices[n++]=r-1; indices[n++]=r-bands; indices[n++]=r;
-                    }
                 }
             }
         }
-        var mesh=RENDERER.api().makeMesh("Arc Light",VertexOrder.TRIANGLES,vertices,indices,false,true,Translucency.B_PLUS_F,BufferUsage.STREAMING);
+        var mesh=RENDERER.api().makeMesh("Arc Light",VertexOrder.TRIANGLES,vertices,ribbonIndices,false,true,Translucency.B_PLUS_F,BufferUsage.STREAMING);
         int[] widths={4,3,2,1,1,4,1};
         for(int i=0,offset=0;i<widths.length;offset+=widths[i++])mesh.attribute(i,offset,widths[i],S);
         return new MeshObj("Arc Light",new Mesh[]{mesh},false);

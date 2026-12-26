@@ -2,6 +2,7 @@ package legend.game.android;
 
 import android.util.Log;
 
+import java.io.DataInputStream;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -63,13 +64,17 @@ public final class DataMigration {
     final String move = src.toAbsolutePath().normalize() + "\n" + dst.toAbsolutePath().normalize();
     final String verified = marker.get();
 
-    if(isComplete(dst) && (!isComplete(src) || move.equals(verified) || containsAll(src, dst))) {
+    final boolean sourceComplete = isComplete(src);
+    final boolean destinationComplete = isComplete(dst);
+    // A different card may have its own version file. For unmarked legacy
+    // moves, verify every surviving file even if the version was deleted.
+    if(destinationComplete && (move.equals(verified) || (verified == null || sourceComplete) && containsAll(src, dst))) {
       Log.i(TAG, "Copy at " + dst + " is already complete, removing what is left of " + src);
       return deleteSource(src);
     }
 
-    if(verified != null && !isComplete(src)) {
-      Log.w(TAG, "Copy at " + dst + " is missing and " + src + " is incomplete, leaving both alone");
+    if(!sourceComplete) {
+      Log.w(TAG, "Verified copy is missing and " + src + " is incomplete, leaving both alone");
       return Result.COPY_MISSING;
     }
 
@@ -94,8 +99,10 @@ public final class DataMigration {
 
     try {
       final Path version = src.resolve(VERSION_FILE);
-      final long[] copied = {0};
       Files.walkFileTree(src, new SimpleFileVisitor<>() {
+        private long copied;
+        private long lastUpdate = System.nanoTime();
+
         @Override
         public FileVisitResult preVisitDirectory(final Path dir, final BasicFileAttributes attrs) throws IOException {
           Files.createDirectories(dst.resolve(src.relativize(dir).toString()));
@@ -109,9 +116,12 @@ public final class DataMigration {
           }
 
           Files.copy(file, dst.resolve(src.relativize(file).toString()), StandardCopyOption.REPLACE_EXISTING);
-          copied[0] += attrs.size();
-          if(progress != null) {
-            progress.update(copied[0], total[1]);
+          this.copied += attrs.size();
+          // Each update queues a UI task. Coalesce bursts of small files.
+          final long now = System.nanoTime();
+          if(progress != null && now - this.lastUpdate >= 50_000_000L && this.copied < total[1]) {
+            this.lastUpdate = now;
+            progress.update(this.copied, total[1]);
           }
           return FileVisitResult.CONTINUE;
         }
@@ -127,6 +137,9 @@ public final class DataMigration {
       if(!Arrays.equals(result, total)) {
         throw new IOException("Verification failed: copied " + result[0] + "/" + total[0]
           + " files, " + result[1] + "/" + total[1] + " bytes");
+      }
+      if(progress != null) {
+        progress.update(result[1], total[1]);
       }
     } catch(final IOException | RuntimeException e) {
       deleteTreeQuietly(dst);
@@ -162,16 +175,31 @@ public final class DataMigration {
 
   /** Version 2.0 kept no marker and deleted in any order. If the copy has every file the source has, the source is leftovers. */
   private static boolean containsAll(final Path src, final Path dst) throws IOException {
-    if(!Arrays.equals(Files.readAllBytes(src.resolve(VERSION_FILE)), Files.readAllBytes(dst.resolve(VERSION_FILE)))) {
-      return false;
-    }
-
     final boolean[] same = {true};
     Files.walkFileTree(src, new SimpleFileVisitor<>() {
+      private final byte[] original = new byte[32768];
+      private final byte[] replica = new byte[32768];
+
       @Override
       public FileVisitResult visitFile(final Path file, final BasicFileAttributes attrs) throws IOException {
         final Path copy = dst.resolve(src.relativize(file).toString());
-        same[0] = Files.isRegularFile(copy) && Files.size(copy) == attrs.size();
+        same[0] = attrs.isRegularFile() && Files.isRegularFile(copy) && Files.size(copy) == attrs.size();
+        if(same[0]) {
+          try(final DataInputStream in = new DataInputStream(Files.newInputStream(file));
+              final DataInputStream out = new DataInputStream(Files.newInputStream(copy))) {
+            long remaining = attrs.size();
+            while(remaining > 0) {
+              final int count = (int)Math.min(remaining, this.original.length);
+              in.readFully(this.original, 0, count);
+              out.readFully(this.replica, 0, count);
+              if(!Arrays.equals(this.original, this.replica)) {
+                same[0] = false;
+                break;
+              }
+              remaining -= count;
+            }
+          }
+        }
         return same[0] ? FileVisitResult.CONTINUE : FileVisitResult.TERMINATE;
       }
     });

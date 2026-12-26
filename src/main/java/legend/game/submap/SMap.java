@@ -405,7 +405,9 @@ public class SMap extends EngineState<SMap> {
 
   public Submap submap;
 
-  private SubmapMediaState mediaLoadingStage_800c68e4;
+  // The loader publishes completed environment and object data to the game thread.
+  private volatile SubmapMediaState mediaLoadingStage_800c68e4;
+  private volatile Throwable submapLoadFailure;
   private final SubmapCaches80 caches_800c68e8 = new SubmapCaches80();
 
   /**
@@ -437,10 +439,35 @@ public class SMap extends EngineState<SMap> {
   private final MapTransitionData4c mapTransitionData_800cab24 = new MapTransitionData4c();
   private int mapTransitionTicks_800cab28;
 
-  public SubmapState smapLoadingStage_800cb430 = SubmapState.INIT_0;
+  public volatile SubmapState smapLoadingStage_800cb430 = SubmapState.INIT_0;
   public Runnable menuTransition;
 
   private boolean startingAdditionTrainer;
+  private legend.game.wmap.Location14 pendingTeleport;
+
+  /** Use only an entrance the player has visited and can still enter in the current chapter. */
+  public boolean canTeleportTo(final int index) {
+    final var locations = legend.game.wmap.WmapStatics.locations_800f0e34;
+    if(index < 0 || index >= locations.length || !(this.submap instanceof RetailSubmap) ||
+      this.smapLoadingStage_800cb430 != SubmapState.RENDER_MENU_14 || gameState_800babc8.indicatorsDisabled_4e3 ||
+      !gameState_800babc8.visitedLocations_17c.get(index) || !gameState_800babc8.wmapFlags_15c.get(index)) {
+      return false;
+    }
+    final var entry = locations[index];
+    return entry.placeIndex_02 >= 0 && entry.placeIndex_02 < legend.game.wmap.WmapStatics.places_800f0234.length &&
+      entry.directionalPathIndex_00 >= 0 && entry.submapCutTo_08 >= 2 && entry.submapCutTo_08 < 1024 &&
+      entry.submapSceneTo_0a >= 0 && entry.submapSceneTo_0a < 64;
+  }
+
+  public boolean requestTeleport(final int index) {
+    if(index == -1) {
+      this.pendingTeleport = null;
+      return true;
+    }
+    if(!this.canTeleportTo(index)) return false;
+    this.pendingTeleport = legend.game.wmap.WmapStatics.locations_800f0e34[index];
+    return true;
+  }
   private boolean returnedToSameSubmapAfterBattle_800cb448;
 
   private final Vector2f screenOffset_800cb568 = new Vector2f();
@@ -738,6 +765,7 @@ public class SMap extends EngineState<SMap> {
 
   @Override
   public void loadSaveFromMenu(final SavedGame save) {
+    this.pendingTeleport = null;
     final RegistryDelegate<EngineStateType<?>> entry = REGISTRIES.engineStateTypes.getEntry(save.engineState);
     if(!entry.isValid()) {
       LOGGER.error("Cannot load save: unknown engine state %s", save.engineState);
@@ -1342,11 +1370,15 @@ public class SMap extends EngineState<SMap> {
         this.renderEnvironment();
 
       case CHECK_TRANSITIONS_1_2:
-        if((this.submapFlags_800f7e54 & 0x1) == 0) {
-          if(this.canEncounter()) {
-            this.submap.prepareEncounter(false);
-            this.mapTransition(-1, 0);
-          }
+        if((this.submapFlags_800f7e54 & 0x1) == 0 && this.canEncounter()) {
+          this.submap.prepareEncounter(false);
+          this.mapTransition(-1, 0);
+        }
+
+        // Don't count movement during load, cutscenes, or encounter grace periods
+        // as a step on the first eligible frame when Dart is standing still.
+        if(this.isScriptLoaded(0)) {
+          this.prevPlayerPos_800c6ab0.set(this.sobjs_800c6880[0].innerStruct_00.model_00.coord2_14.coord.transfer);
         }
 
         //LAB_8002abdc
@@ -3913,13 +3945,18 @@ public class SMap extends EngineState<SMap> {
     }
 
     //LAB_800e4aa0
-    this.prevPlayerPos_800c6ab0.set(mat.transfer);
     return moved;
   }
 
   @Method(0x800e4b20L)
   private boolean canEncounter() {
-    if(this.smapTicks_800c6ae0 < 15 * vsyncFrameScale() || Loader.getLoadingFileCount() != 0 || gameState_800babc8.indicatorsDisabled_4e3) {
+    // prepareEncounter changes battle state immediately, even if mapTransition would
+    // reject it because a scripted battle, menu, or another transition already won.
+    if(this.smapLoadingStage_800cb430 != SubmapState.RENDER_SUBMAP_12 && this.smapLoadingStage_800cb430 != SubmapState.WAIT_FOR_FADE_IN) {
+      return false;
+    }
+
+    if(this.smapTicks_800c6ae0 < 15 * vsyncFrameScale() || Loader.getLoadingFileCount() != 0 || gameState_800babc8.indicatorsDisabled_4e3 || (getLoadedAudioFiles() & 0x82) != 0) {
       return false;
     }
 
@@ -3945,7 +3982,7 @@ public class SMap extends EngineState<SMap> {
       return false;
     }
 
-    final float effectiveMultiplier = effectiveEncounterRateMultiplier(encountersEnabled, encounterRateMultiplier);
+    final float effectiveMultiplier = effectiveEncounterRateMultiplier(encountersEnabled && !CONFIG.getConfig(CoreMod.NO_RANDOM_BATTLES.get()), encounterRateMultiplier);
     if(effectiveMultiplier <= 0.0f) {
       return false;
     }
@@ -4345,9 +4382,18 @@ public class SMap extends EngineState<SMap> {
 
   }
 
+  Void reportSubmapLoadFailure(final Throwable error) {
+    this.submapLoadFailure = error;
+    return null;
+  }
+
   @Override
   @Method(0x800e5914L)
   public void tick() {
+    if(this.submapLoadFailure != null) {
+      throw new IllegalStateException("Failed to load submap cut " + submapCut_80052c30 + " at " + this.smapLoadingStage_800cb430 + "/" + this.mediaLoadingStage_800c68e4, this.submapLoadFailure);
+    }
+
     super.tick();
     if(encounterToastTicks > 0) {
       encounterToastTicks--;
@@ -4407,7 +4453,9 @@ public class SMap extends EngineState<SMap> {
         this.submap = this.submapLoader.make(this, this.newrootPtr_800cab04, this.screenOffset_800cb568, this.collisionGeometry_800cbe08);
 
         this.smapLoadingStage_800cb430 = SubmapState.WAIT_FOR_ENVIRONMENT;
-        this.submap.loadEnv().thenAccept(v -> this.smapLoadingStage_800cb430 = SubmapState.START_LOADING_MEDIA_10);
+        this.submap.loadEnv()
+          .thenAccept(v -> this.smapLoadingStage_800cb430 = SubmapState.START_LOADING_MEDIA_10)
+          .exceptionally(this::reportSubmapLoadFailure);
       }
 
       case CHANGE_SUBMAP_4 -> {
@@ -4535,6 +4583,13 @@ public class SMap extends EngineState<SMap> {
         SCRIPTS.resume();
         this.transitioning_800f7e4c = false;
         this.smapLoadingStage_800cb430 = SubmapState.RENDER_SUBMAP_12;
+        if(this.pendingTeleport != null) {
+          final var destination = this.pendingTeleport;
+          this.pendingTeleport = null;
+          if(!this.startingAdditionTrainer) {
+            this.mapTransition(destination.submapCutTo_08, destination.submapSceneTo_0a);
+          }
+        }
       }
 
       case TRANSITION_TO_SUBMAP_17 -> {
@@ -4804,7 +4859,11 @@ public class SMap extends EngineState<SMap> {
   @ScriptParam(direction = ScriptParam.Direction.IN, type = ScriptParam.Type.INT, name = "collisionPrimitiveIndex", description = "The index")
   @Method(0x800e69f0L)
   private FlowControl scriptBlockCollisionPrimitive(final RunningScript<?> script) {
-    this.collisionGeometry_800cbe08.setCollisionAndTransitionInfo(this.collisionGeometry_800cbe08.getCollisionAndTransitionInfo(script.params_20[0].get()) | 0x8);
+    // Empty slots have no packed index. Reusing that value would block primitive zero.
+    final int index = script.params_20[0].get();
+    if(index >= 0 && index < 0x40) {
+      this.collisionGeometry_800cbe08.addBlocker(index);
+    }
     return FlowControl.CONTINUE;
   }
 
@@ -4812,7 +4871,10 @@ public class SMap extends EngineState<SMap> {
   @ScriptParam(direction = ScriptParam.Direction.IN, type = ScriptParam.Type.INT, name = "collisionPrimitiveIndex", description = "The index")
   @Method(0x800e6a28L)
   private FlowControl scriptUnblockCollisionPrimitive(final RunningScript<?> script) {
-    this.collisionGeometry_800cbe08.setCollisionAndTransitionInfo(this.collisionGeometry_800cbe08.getCollisionAndTransitionInfo(script.params_20[0].get()) & 0xffff_fff7);
+    final int index = script.params_20[0].get();
+    if((this.collisionGeometry_800cbe08.getCollisionAndTransitionInfo(index) & 0x8) != 0) {
+      this.collisionGeometry_800cbe08.removeBlocker(index);
+    }
     return FlowControl.CONTINUE;
   }
 

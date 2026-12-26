@@ -43,14 +43,23 @@ public final class ConfigStorage {
   static void loadConfig(final ConfigCollection configs, final ConfigStorageLocation location, final Path file, final Registry<ConfigEntry<?>> registry, final boolean postEvents) {
     LOGGER.info("Loading config %s from %s", location, file);
 
-    if(!Files.exists(file)) {
+    if(location == ConfigStorageLocation.GLOBAL) {
+      configs.globalFileLoaded(false);
+    }
+    if(Files.notExists(file)) {
       configs.clearConfig(location, registry);
+      if(location == ConfigStorageLocation.GLOBAL) {
+        configs.globalFileLoaded(true);
+      }
       return;
     }
 
     try {
       final FileData data = new FileData(Files.readAllBytes(file));
       loadConfig(configs, location, data, registry, postEvents);
+      if(location == ConfigStorageLocation.GLOBAL) {
+        configs.globalFileLoaded(true);
+      }
     } catch(final Throwable e) {
       LOGGER.warn("Failed to load config file %s", file, e);
     }
@@ -72,6 +81,9 @@ public final class ConfigStorage {
 
     try {
       SaveManager.writeFileAtomically(file, out);
+      if(location == ConfigStorageLocation.GLOBAL) {
+        configs.globalFileSaved();
+      }
     } catch(final IOException e) {
       LOGGER.warn("Failed to save config file %s", file, e);
     }
@@ -134,11 +146,18 @@ public final class ConfigStorage {
           if(configEntry.storageLocation == storageLocation) {
             try {
               //noinspection unchecked
-              parsedKnown.put(configEntry, configEntry.deserializer.apply(configValueRaw));
+              parsedKnown.put(configEntry, Objects.requireNonNull(configEntry.deserializer.apply(
+                storageLocation == ConfigStorageLocation.GLOBAL ? configValueRaw.clone() : configValueRaw)));
+              parsedUnknown.remove(configId);
             } catch(final RuntimeException e) {
               // This one goes back to its default, the other settings are still fine
+              if(storageLocation == ConfigStorageLocation.GLOBAL && !parsedKnown.containsKey(configEntry)) {
+                parsedUnknown.put(configId, configValueRaw);
+              }
               LOGGER.warn("Skipping unreadable config %s", configId, e);
             }
+          } else if(storageLocation == ConfigStorageLocation.GLOBAL) {
+            parsedUnknown.put(configId, configValueRaw);
           }
         } else {
           LOGGER.warn("Unknown config ID %s", configId);
@@ -179,12 +198,14 @@ public final class ConfigStorage {
     // Preserve unknown / temporarily-disabled mod config entries for this storage location
     for(final var entry : configs.getUnknownConfigs(storageLocation).entrySet()) {
       final RegistryId configId = entry.getKey();
-      if(!registry.getEntry(configId).isValid()) {
-        config.put(configId, entry.getValue().clone());
+      if(storageLocation == ConfigStorageLocation.GLOBAL || !registry.getEntry(configId).isValid()) {
+        config.put(configId, entry.getValue());
       }
     }
 
     for(final RegistryId configId : registry) {
+      // A global decoder may reject a newer schema. Keep its bytes until an explicit edit.
+      if(config.containsKey(configId)) continue;
       final RegistryDelegate<ConfigEntry<?>> delegate = registry.getEntry(configId);
       if(!delegate.isValid()) {
         continue;

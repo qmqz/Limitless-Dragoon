@@ -24,7 +24,8 @@ public final class DabasManager {
   }
 
   public static void save(final Save60 save) {
-    final FileData data = new FileData(CONFIG.getConfig(DABAS_SAVE_DATA.get()));
+    // Preserve the tiles without writing through to the shared config default.
+    final FileData data = new FileData(CONFIG.getConfig(DABAS_SAVE_DATA.get()).clone());
     final IntRef offset = new IntRef();
 
     save.save(data, offset);

@@ -501,7 +501,7 @@ public class RenderEngine {
 
     // Force the internal resolution to an even multiple of 240 to fix lines in the UI
     this.renderHeight = MathHelper.nextMultiple(this.renderHeight, 240);
-    this.renderWidth = (int)(this.renderHeight * this.renderAspectRatio);
+    this.renderWidth = Math.max(1, (int)(this.renderHeight * this.renderAspectRatio));
 
     this.api.resize(this.renderWidth, this.renderHeight);
 
@@ -967,7 +967,8 @@ public class RenderEngine {
 
       this.ensureConfigCache();
 
-      if(this.resizeRenderBuffers) {
+      // Skipped ticks present the previous texture again. Keep it until we can draw its replacement.
+      if(this.resizeRenderBuffers && (this.frameSkipIndex == 0 || this.depthTexture == null)) {
         this.resizeRenderBuffers = false;
         this.resizeRenderBuffers();
       }
@@ -995,13 +996,12 @@ public class RenderEngine {
           this.worldEffects.delete();
         }
 
-        if(applyEffects && this.frameSkipIndex == 0) {
-          this.worldEffects.begin(this.renderTextures[this.renderBufferIndex], this.depthTexture);
-        } else {
-          this.renderBuffers[this.renderBufferIndex].bind();
-        }
-
         if(this.frameSkipIndex == 0) {
+          if(applyEffects) {
+            this.worldEffects.begin(this.renderTextures[this.renderBufferIndex], this.depthTexture);
+          } else {
+            this.renderBuffers[this.renderBufferIndex].bind();
+          }
           this.api.clear(true, false, false);
 
           this.interpolator.apply(this.mainBatch, this.camera3d);
@@ -1025,7 +1025,9 @@ public class RenderEngine {
         this.api.translucency(null);
 
         // bind backbuffer (discard offscreen depth tile on mobile GPUs first)
-        this.api.invalidateDepth();
+        if(this.frameSkipIndex == 0) {
+          this.api.invalidateDepth();
+        }
         this.api.unbindFramebuffer();
         this.api.clear(false, true, false);
 
@@ -1924,6 +1926,14 @@ public class RenderEngine {
     for(int i = 0; i < this.batches.size(); i++) {
       this.batches.get(i).updateProjections();
     }
+
+    // A projection or window change need not change the internal target size.
+    if(this.depthTexture != null && this.depthTexture.width == this.renderWidth && this.depthTexture.height == this.renderHeight) {
+      return;
+    }
+
+    // Its framebuffer also retains the old depth attachment, even in menus with no world pass.
+    this.worldEffects.delete();
 
     // Textures
     for(int i = 0; i < this.renderTextures.length; i++) {

@@ -51,6 +51,9 @@ public class ListTag implements Tag, Iterable<Tag> {
     this.tags.clear();
 
     final int size = data.readVarInt(offset);
+    if(size < 0) {
+      throw new IllegalArgumentException("Negative list tag size " + size);
+    }
 
     for(int i = 0; i < size; i++) {
       final int type = data.readVarInt(offset);

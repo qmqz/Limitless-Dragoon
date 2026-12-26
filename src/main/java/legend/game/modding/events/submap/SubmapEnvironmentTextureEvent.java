@@ -12,6 +12,9 @@ public class SubmapEnvironmentTextureEvent extends InGameEvent<SMap> implements 
   public final int submapCut;
   public Texture background;
   public final Texture[] foregrounds;
+  /** Optional native-pixel placement for cutouts supplied without the empty canvas margins. */
+  public record ForegroundRegion(Texture texture, int x, int y, int canvasWidth, int canvasHeight) {}
+  public final ForegroundRegion[] foregroundRegions;
 
   public SubmapEnvironmentTextureEvent(final SMap engineState, final GameState52c gameState, final Submap submap, final int disk, final int submapCut, final int foregroundCount) {
     super(engineState, gameState);
@@ -19,6 +22,7 @@ public class SubmapEnvironmentTextureEvent extends InGameEvent<SMap> implements 
     this.disk = disk;
     this.submapCut = submapCut;
     this.foregrounds = new Texture[foregroundCount];
+    this.foregroundRegions = new ForegroundRegion[foregroundCount];
   }
 
   @Override

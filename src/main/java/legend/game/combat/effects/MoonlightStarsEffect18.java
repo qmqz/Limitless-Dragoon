@@ -68,9 +68,9 @@ public class MoonlightStarsEffect18 implements Effect<EffectManagerParams.VoidTy
       spriteEffect.angle_20 = manager.params_10.rot_10.x;
       translation.set(manager.params_10.trans_04).add(star.translation_04);
       spriteEffect.render(translation);
-      spriteEffect.delete();
     }
 
+    spriteEffect.delete();
     //LAB_8010edac
   }
 

@@ -222,7 +222,7 @@ final class Voice {
   }
 
   void updateSampleRate() {
-    if(this.layer == null) {
+    if(this.layer == null || this.channel == null) {
       return;
     }
 
@@ -269,6 +269,8 @@ final class Voice {
 
     if(!this.isModulation) {
       this.counter.resetBreath();
+      // No more modulation ticks will run to undo the last pitch offset.
+      this.updateSampleRate();
     }
   }
 }

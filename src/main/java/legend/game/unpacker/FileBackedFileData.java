@@ -247,6 +247,23 @@ public class FileBackedFileData extends FileData implements AutoCloseable {
     }
   }
 
+  void copyTo(final int srcOffset, final FileBackedFileData dest, final int destOffset, final int size) {
+    this.ensureOpen();
+    dest.ensureWritable();
+    dest.ensureOpen();
+    // Compare absolute positions so overlapping slices work even through separate file handles.
+    final long distance = dest.fileOffset + destOffset - (this.fileOffset + srcOffset);
+    final boolean backwards = distance > 0 && distance < size;
+    final byte[] chunk = new byte[Math.min(size, 64 * 1024)];
+    for(int remaining = size; remaining > 0; ) {
+      final int count = Math.min(remaining, chunk.length);
+      final int offset = backwards ? remaining - count : size - remaining;
+      this.read(srcOffset + offset, chunk, 0, count);
+      dest.write(0, chunk, destOffset + offset, count);
+      remaining -= count;
+    }
+  }
+
   @Override
   public void write(final int srcOffset, final byte[] src, final int destOffset, final int size) {
     this.ensureWritable();

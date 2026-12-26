@@ -10,12 +10,11 @@ import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
+import java.util.UUID;
 
 /** Renames a save file together with the name that is stored inside it */
 public final class SaveRenamer {
@@ -40,9 +39,15 @@ public final class SaveRenamer {
     final byte[] oldData = Files.readAllBytes(source);
     final byte[] newData = withName(oldData, newName);
 
+    // Windows Path.equals ignores case, even when the directory entry needs a new spelling.
+    if(sameFile && !source.getFileName().toString().equals(target.getFileName().toString())) {
+      renameAlias(source, target, newData == oldData ? null : newData);
+      return;
+    }
+
     if(newData == oldData) {
-      if(!source.equals(target)) {
-        move(source, target);
+      if(!sameFile) {
+        Files.move(source, target);
       }
 
       return;
@@ -53,15 +58,11 @@ public final class SaveRenamer {
     if(sameFile) {
       SaveManager.writeFileAtomically(source, newData);
       restoreModifiedTime(source, modified);
-
-      if(!source.equals(target)) {
-        move(source, target);
-      }
-
       return;
     }
 
-    SaveManager.writeFileAtomically(target, newData);
+    // Another save can claim the name while we are rewriting the embedded name.
+    SaveManager.writeFile(target, out -> out.write(newData), false);
     restoreModifiedTime(target, modified);
 
     try {
@@ -154,11 +155,35 @@ public final class SaveRenamer {
     }
   }
 
-  private static void move(final Path source, final Path target) throws IOException {
+  private static void renameAlias(final Path source, final Path target, final byte[] replacement) throws IOException {
+    final FileTime modified = Files.getLastModifiedTime(source);
+    final Path backup = source.resolveSibling(UUID.randomUUID() + ".part");
+    Files.move(source, backup);
     try {
-      Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-    } catch(final AtomicMoveNotSupportedException ignored) {
-      Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+      if(Files.exists(target)) {
+        throw new FileAlreadyExistsException(target.toString());
+      }
+
+      if(replacement == null) {
+        Files.move(backup, target);
+        return;
+      }
+
+      SaveManager.writeFile(target, out -> out.write(replacement), false);
+    } catch(final IOException | RuntimeException failure) {
+      try {
+        Files.move(backup, source);
+      } catch(final IOException rollback) {
+        failure.addSuppressed(rollback);
+      }
+      throw failure;
+    }
+
+    restoreModifiedTime(target, modified);
+    try {
+      Files.delete(backup);
+    } catch(final IOException e) {
+      LOGGER.warn("Failed to remove the original save backup %s", backup, e);
     }
   }
 }

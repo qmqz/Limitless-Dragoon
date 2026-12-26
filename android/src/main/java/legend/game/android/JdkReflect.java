@@ -2,6 +2,7 @@ package legend.game.android;
 
 import java.io.File;
 import java.lang.reflect.AccessibleObject;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Member;
 import java.lang.reflect.Modifier;
 import java.net.URL;
@@ -85,7 +86,7 @@ public final class JdkReflect {
     }
 
     final Class<?> declaring = m.getDeclaringClass();
-    if(!Modifier.isStatic(m.getModifiers()) && (obj == null || !declaring.isInstance(obj))) {
+    if(!(m instanceof Constructor<?>) && !Modifier.isStatic(m.getModifiers()) && !declaring.isInstance(obj)) {
       return false;
     }
 

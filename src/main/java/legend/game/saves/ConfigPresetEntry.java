@@ -1,5 +1,7 @@
 package legend.game.saves;
 
+import legend.core.IoHelper;
+import legend.core.lang.I18nText;
 import legend.core.lang.TextComponent;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -33,6 +35,19 @@ public class ConfigPresetEntry {
     }
 
     return this.temporaryName;
+  }
+
+  /** Built-in display names change with the selected language. */
+  public String selectionKey() {
+    if(!this.editable && this.temporaryName instanceof I18nText translated) {
+      return "builtin:" + translated.getTranslationKey();
+    }
+    return IoHelper.slugName(this.getName().get());
+  }
+
+  public boolean matchesSelection(final String key) {
+    // Older config.conf files stored the localized name's slug.
+    return this.selectionKey().equals(key) || !this.editable && IoHelper.slugName(this.getName().get()).equals(key);
   }
 
   public @Nullable ConfigPreset getPreset() {

@@ -7,12 +7,15 @@ import legend.core.tags.IntTag;
 import legend.core.tags.ListTag;
 import legend.core.tags.MapTag;
 import legend.core.tags.Tag;
+import legend.game.types.EquipmentSlot;
 import legend.game.unpacker.FileData;
 import legend.lodmod.LodMod;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.legendofdragoon.modloader.registries.Registry;
 import org.legendofdragoon.modloader.registries.RegistryId;
+
+import java.util.Map;
 
 import static legend.lodmod.LodEngineStateTypes.SUBMAP;
 import static legend.lodmod.LodEngineStateTypes.WORLD_MAP;
@@ -24,6 +27,20 @@ public final class SaveMigrator {
 
   private static final int WMAP_SAVE_VERSION_1 = 'V' | '1' << 8;
   private static final int SMAP_SAVE_VERSION_2 = 'V' | '2' << 8;
+
+  // V4–V9 use named slots. Consume both fields even when the slot belongs
+  // to another build, otherwise all subsequent character data shifts.
+  public static void readEquipmentSlot(final FileData data, final IntRef offset, final Map<EquipmentSlot, RegistryId> equipment) {
+    final String name = data.readAscii(offset);
+    final RegistryId id = data.readRegistryId(offset);
+    if(id != null) {
+      try {
+        equipment.put(EquipmentSlot.valueOf(name), id);
+      } catch(final IllegalArgumentException e) {
+        LOGGER.warn("Skipping unknown equipment slot %s", name);
+      }
+    }
+  }
 
   // Dragoon Modifier uses retail templates with its own namespace. Resolve
   // each ID when its registry is ready (items aren't loaded on the title screen).

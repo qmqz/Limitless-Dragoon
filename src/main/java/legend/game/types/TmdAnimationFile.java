@@ -21,12 +21,17 @@ public class TmdAnimationFile extends Anim {
   public float interpolationScale = 1.0f;
 
   public TmdAnimationFile(final FileData data) {
+    this(data, false);
+  }
+
+  protected TmdAnimationFile(final FileData data, final boolean deltaEncoded) {
     super(data);
 
     this.modelPartCount_0c = data.readUShort(0xc);
     this.totalFrames_0e = data.readShort(0xe);
 
-    final int keyframeCount = this.totalFrames_0e / 2;
+    // CMB stores just one absolute pose, then 8-byte deltas rather than TMD poses.
+    final int keyframeCount = deltaEncoded ? 1 : this.totalFrames_0e / 2;
 
     this.partTransforms_10 = new Keyframe0c[keyframeCount][];
 
@@ -51,22 +56,23 @@ public class TmdAnimationFile extends Anim {
       return;
     }
 
-    final int framesPerKeyframe = Math.round(2 * model.interpolationScale);
+    final int framesPerKeyframe = Math.max(1, Math.round(2 * model.interpolationScale));
 
     //LAB_800dd4fc
     final int totalFrames;
     final int frame;
     if(model.disableInterpolation_a2) {
       totalFrames = model.totalFrames_9a / 2;
-      frame = animationTicks % totalFrames;
+      frame = Integer.remainderUnsigned(animationTicks, totalFrames);
       model.currentKeyframe_94 = frame;
+      model.subFrameIndex = 0;
       applyKeyframe(model);
     } else {
       //LAB_800dd568
-      totalFrames = model.totalFrames_9a;
-      frame = animationTicks % totalFrames;
-      model.currentKeyframe_94 = frame / 2;
-      model.subFrameIndex = animationTicks % framesPerKeyframe;
+      totalFrames = model.totalFrames_9a / 2 * framesPerKeyframe;
+      frame = Integer.remainderUnsigned(animationTicks, totalFrames);
+      model.currentKeyframe_94 = frame / framesPerKeyframe;
+      model.subFrameIndex = frame % framesPerKeyframe;
 
       // Last condition checks if this is a repeat frame (this was causing Haschel's twitching during transform, Gehrich teabagging, etc.)
       // GH#1664, GH#1687
@@ -91,15 +97,18 @@ public class TmdAnimationFile extends Anim {
 
   @Method(0x800213c4L)
   private void applyInterpolationFrame(final Model124 model, final int framesPerKeyframe) {
+    // Ticks can repeat or skip. Sample both endpoints from the file, never from
+    // the pose left behind by whichever tick happened to run last.
+    final float interpolationScale = (float)model.subFrameIndex / framesPerKeyframe;
+    final Keyframe0c[] current = model.keyframes_90[model.currentKeyframe_94];
+    final Keyframe0c[] next = model.keyframes_90[Math.min(model.currentKeyframe_94 + 1, model.keyframes_90.length - 1)];
     //LAB_80021404
     for(int i = 0; i < model.modelParts_00.length; i++) {
       final GsCOORDINATE2 coord2 = model.modelParts_00[i].coord2_04;
       final Transforms params = coord2.transforms;
 
-      // Differs from standard applyInterpolationFrame by considering frame 0 the keyframe
-      final float interpolationScale = (float)model.subFrameIndex / framesPerKeyframe;
-      params.trans.lerp(model.keyframes_90[Math.min(model.currentKeyframe_94 + 1, model.keyframes_90.length - 1)][i].translate_06, interpolationScale, coord2.coord.transfer);
-      params.quat.nlerp(model.keyframes_90[Math.min(model.currentKeyframe_94 + 1, model.keyframes_90.length - 1)][i].quat, interpolationScale, params.quat);
+      current[i].translate_06.lerp(next[i].translate_06, interpolationScale, coord2.coord.transfer);
+      current[i].quat.nlerp(next[i].quat, interpolationScale, params.quat);
       coord2.coord.rotation(params.quat);
     }
   }

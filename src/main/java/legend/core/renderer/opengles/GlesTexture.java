@@ -336,19 +336,27 @@ public final class GlesTexture extends Texture {
     };
   }
 
-  @Override
-  public void data(final int x, final int y, final int w, final int h, final TextureDataType dataType, final ByteBuffer data) {
+  private int prepareUpload(final int w, final int h, final TextureDataType dataType, final long availableBytes) {
+    if(this.actuallyDeleted) {
+      throw new IllegalStateException("Cannot update deleted texture " + this.name);
+    }
     if(this.compressed) {
       throw new UnsupportedOperationException("Cannot upload uncompressed sub-image into compressed texture " + this.name);
     }
-    this.use();
-    final int alignment = this.r16ui
-      ? GlCommonBase.computeUnpackAlignment((long)w * Short.BYTES)
-      : GlCommonBase.computeUnpackAlignment(w, this.dataFormat, dataType);
-    final int glType = this.r16ui ? GL_UNSIGNED_SHORT : this.getDataType(dataType);
-    if(this.r16ui && data.remaining() < (long)w * h * Short.BYTES) {
-      throw new IllegalArgumentException("R16UI upload buffer too small for " + w + "x" + h + ": " + data.remaining());
+    final int alignment = GlCommonBase.validateUpload(w, h, this.dataFormat, dataType, this.r16ui, availableBytes);
+    // Sampling only requires a binding, but glTexSubImage2D writes to the active unit.
+    if(currentTextures[0] == this.id) {
+      glActiveTexture(GL_TEXTURE0);
+    } else {
+      this.use();
     }
+    return alignment;
+  }
+
+  @Override
+  public void data(final int x, final int y, final int w, final int h, final TextureDataType dataType, final ByteBuffer data) {
+    final int alignment = this.prepareUpload(w, h, dataType, data.remaining());
+    final int glType = this.r16ui ? GL_UNSIGNED_SHORT : this.getDataType(dataType);
     if(alignment != 4) {
       glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
     }
@@ -363,14 +371,10 @@ public final class GlesTexture extends Texture {
 
   @Override
   public void data(final int x, final int y, final int w, final int h, final TextureDataType dataType, final int[] data) {
-    if(this.compressed) {
-      throw new UnsupportedOperationException("Cannot upload uncompressed sub-image into compressed texture " + this.name);
-    }
     if(this.r16ui) {
       throw new UnsupportedOperationException("Use ByteBuffer 16-bit upload for R16UI texture " + this.name);
     }
-    this.use();
-    final int alignment = GlCommonBase.computeUnpackAlignment(w, this.dataFormat, dataType);
+    final int alignment = this.prepareUpload(w, h, dataType, (long)data.length * Integer.BYTES);
     if(alignment != 4) {
       glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
     }

@@ -57,6 +57,9 @@ public final class XaPlayer extends AudioSource {
 
   public void loadXa(final FileData fileData) {
     synchronized(this.playbackLock) {
+      // Retire the previous clip's queued PCM before priming a possibly different channel format.
+      this.stop();
+      this.handleProcessedBuffers();
       this.unloadOpusFile();
       this.opusFileData = BufferUtils.createByteBuffer(fileData.size());
       this.opusFileData.put(fileData.getBytes());
@@ -94,9 +97,10 @@ public final class XaPlayer extends AudioSource {
       this.sampleCount = OpusFile.op_pcm_total(this.opusFile, -1) * newChannelCount;
 
       if(this.sampleCount < (long)this.samplesPerTick * 4 * newChannelCount) {
+        LOGGER.error("XA file is less than 4 buffers in length (40ms)");
         this.unloadOpusFile();
         this.setActive(false);
-        throw new RuntimeException("XA file is less than 4 buffers in length (40ms)");
+        return;
       }
 
       this.setActive(true);

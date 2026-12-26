@@ -105,16 +105,12 @@ public final class Disc1Npcs {
     }
 
     private static void upload(TextureBuilder builder, byte[] png, boolean smooth) {
-        var buffer = java.nio.ByteBuffer.allocate(png.length);
-        try {
-            Art.pixels(builder,buffer.put(png).flip());
-            builder.minFilter(smooth);
-            builder.magFilter(smooth);
-            builder.wrapS(false);
-            builder.wrapT(false);
-        } finally {
-            
-        }
+        var buffer = java.nio.ByteBuffer.wrap(png);
+        Art.pixels(builder,buffer);
+        builder.minFilter(smooth);
+        builder.magFilter(smooth);
+        builder.wrapS(false);
+        builder.wrapT(false);
     }
 
     @EventListener

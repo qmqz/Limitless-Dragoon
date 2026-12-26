@@ -22,6 +22,9 @@ public class PoolList<T extends PoolList.Usable> {
     }
 
     final T inst = this.constructor.get();
+    if(!inst.used()) {
+      inst.use();
+    }
     this.pool.add(inst);
     return inst;
   }

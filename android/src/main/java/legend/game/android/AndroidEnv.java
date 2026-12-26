@@ -10,16 +10,16 @@ import android.view.Surface;
 import javax.annotation.Nullable;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Bridge between Android platform services and the shared upstream code:
@@ -270,6 +270,9 @@ public final class AndroidEnv {
    */
   public static void surfaceDestroyed() {
     synchronized(SURFACE_LOCK) {
+      // The Surface can remain valid until this callback returns. Do not let
+      // the game thread rebind it immediately after acknowledging release.
+      pendingSurface = null;
       releaseRequested = true;
       releaseAcked = false;
 
@@ -282,7 +285,7 @@ public final class AndroidEnv {
         }
 
         try {
-          SURFACE_LOCK.wait(remaining / 1_000_000);
+          SURFACE_LOCK.wait(remaining / 1_000_000, (int)(remaining % 1_000_000));
         } catch(final InterruptedException e) {
           Thread.currentThread().interrupt();
           return;
@@ -560,6 +563,7 @@ public final class AndroidEnv {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
       .putBoolean(PREF_DEBUG_LOGGING, enabled)
       .apply();
+    GameLog.updatePerfLogging();
   }
 
   /**
@@ -622,15 +626,17 @@ public final class AndroidEnv {
   }
 
   public static void setGameDataLocation(final String location) {
-    final String from = effectiveDataLocation(gameDataLocation());
+    final String current = effectiveDataLocation(gameDataLocation());
     final String to = effectiveDataLocation(location);
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-      .putString(PREF_GAME_DATA_LOCATION, location)
-      // Only flag a move when the effective root actually changes —
-      // auto↔internal flips share a root and must never "migrate".
-      .putString(PREF_DATA_MIGRATE_FROM, from.equals(to) ? null : from)
-      .remove(PREF_DATA_MIGRATE_VERIFIED)
-      .apply();
+    final var editor = prefs().edit().putString(PREF_GAME_DATA_LOCATION, location);
+    if(!current.equals(to)) {
+      // Until the copy is verified, switching back cancels the queued move.
+      final String pending = pendingDataMigration();
+      final String from = pending != null && DATA_MIGRATION_VERIFIED.get() == null ? pending : current;
+      editor.putString(PREF_DATA_MIGRATE_FROM, from.equals(to) ? null : from)
+        .remove(PREF_DATA_MIGRATE_VERIFIED);
+    }
+    editor.apply();
   }
 
   /** auto resolves to internal for game data — the plan is explicit that
@@ -681,23 +687,24 @@ public final class AndroidEnv {
    */
   public static void checkUnpackSpace() throws legend.game.unpacker.UnpackerException {
     long needed = 256L * 1024 * 1024; // scripts, patches, version markers
+    final Set<String> volumeIds = new HashSet<>();
     try {
-      for(final Path dir : isoDirs()) {
-        if(!Files.isDirectory(dir)) {
-          continue;
+      // The unpacker uses one top-level US image per slot even when a
+      // second copy exists in a public or legacy ISOs folder.
+      final List<Path> dirs = isoDirs();
+      final boolean[] counted = new boolean[DiscImage.US_IDS.size()];
+      for(final File file : LanguageDiscs.files()) {
+        final DiscImage.Info info = DiscImage.detect(file.toPath());
+        if(info.volumeId() != null) {
+          volumeIds.add(info.volumeId());
         }
-        try(final java.util.stream.Stream<Path> entries = Files.list(dir)) {
-          needed += entries.filter(Files::isRegularFile).filter(p -> DiscImage.detect(p).kind() != DiscImage.Kind.LANGUAGE).mapToLong(p -> {
-            try {
-              return Files.size(p);
-            } catch(final IOException | RuntimeException e) {
-              return 0;
-            }
-          }).sum();
+        if(info.kind() == DiscImage.Kind.US && dirs.contains(file.toPath().getParent()) && !counted[info.disc() - 1]) {
+          counted[info.disc() - 1] = true;
+          needed += Files.size(file.toPath());
         }
       }
     } catch(final IOException | RuntimeException e) {
-      // Files.list/Files.size can throw SecurityException on some ROMs'
+      // Listing files or querying sizes can throw SecurityException on some ROMs'
       // storage stacks (issue #54). Can't inventory ISOs — let the
       // unpacker report its own error.
       return;
@@ -706,7 +713,7 @@ public final class AndroidEnv {
       return; // no ISOs found — the unpacker's own "insert discs" flow reports
     }
 
-    final long languages = LanguageDiscs.neededSpace(LanguageDiscs.findVolumeIds());
+    final long languages = LanguageDiscs.neededSpace(volumeIds);
     needed += languages;
 
     final long free = freeBytes(gameFilesDir());
@@ -989,8 +996,8 @@ public final class AndroidEnv {
 
   /**
    * Bring the public folders in line before the engine starts:
-   * - saves and disc images previously stored internally are moved into
-   *   Saves/ and ISOs/ so everything lives in one user-visible place
+   * Only automatic storage migrates legacy saves. Explicit storage choices
+   * switch the active folder without moving campaigns between locations.
    */
   public static void syncPublicStorage() {
     if(!hasSharedStorageAccess()) {
@@ -1003,7 +1010,9 @@ public final class AndroidEnv {
     //noinspection ResultOfMethodCallIgnored
     PUBLIC_ISOS_DIR.mkdirs();
 
-    moveContents(new File(context.getFilesDir(), "saves"), savesDir);
+    if("auto".equals(saveLocation())) {
+      moveContents(new File(context.getFilesDir(), "saves"), savesDir);
+    }
     moveContents(new File(context.getFilesDir(), "isos"), PUBLIC_ISOS_DIR);
   }
 
@@ -1035,52 +1044,35 @@ public final class AndroidEnv {
         continue;
       }
 
-      if(copyTree(child, dest)) {
-        deleteTree(child);
-        Log.i("SC-Env", "Copied " + child.getName() + " to " + dst.getName() + "/");
-      } else {
-        Log.w("SC-Env", "Failed to move " + child + " to " + dst);
-        //noinspection ResultOfMethodCallIgnored
-        dest.delete();
-      }
-    }
-  }
-
-  private static boolean copyTree(final File src, final File dst) {
-    if(src.isDirectory()) {
-      //noinspection ResultOfMethodCallIgnored
-      dst.mkdirs();
-      final File[] children = src.listFiles();
-      if(children != null) {
-        for(final File child : children) {
-          if(!copyTree(child, new File(dst, child.getName()))) {
-            return false;
-          }
+      if(child.isDirectory()) {
+        if(dest.mkdir()) {
+          moveContents(child, dest);
+          // Only succeeds after every child has moved.
+          //noinspection ResultOfMethodCallIgnored
+          child.delete();
         }
+        continue;
       }
-      return true;
-    }
 
-    try(final InputStream in = new FileInputStream(src);
-        final OutputStream out = new FileOutputStream(dst)) {
-      in.transferTo(out);
-      //noinspection ResultOfMethodCallIgnored
-      dst.setLastModified(src.lastModified());
-      return true;
-    } catch(final IOException e) {
-      return false;
-    }
-  }
-
-  private static void deleteTree(final File file) {
-    final File[] children = file.listFiles();
-    if(children != null) {
-      for(final File child : children) {
-        deleteTree(child);
+      // A partial destination would shadow the intact source on every retry.
+      try {
+        final Path temp = Files.createTempFile(dst.toPath(), ".migration-", ".part");
+        try {
+          try(final OutputStream out = Files.newOutputStream(temp)) {
+            Files.copy(child.toPath(), out);
+          }
+          //noinspection ResultOfMethodCallIgnored
+          temp.toFile().setLastModified(child.lastModified());
+          Files.move(temp, dest.toPath());
+        } finally {
+          Files.deleteIfExists(temp);
+        }
+        Files.delete(child.toPath());
+        Log.i("SC-Env", "Copied " + child.getName() + " to " + dst.getName() + "/");
+      } catch(final IOException e) {
+        Log.w("SC-Env", "Failed to move " + child + " to " + dst, e);
       }
     }
-    //noinspection ResultOfMethodCallIgnored
-    file.delete();
   }
 
   private static Boolean lowRam;

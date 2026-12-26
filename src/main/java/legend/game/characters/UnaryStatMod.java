@@ -29,7 +29,10 @@ public class UnaryStatMod implements StatMod<UnaryStat> {
   @Override
   public int apply(final StatCollection stats, final StatType<UnaryStat> type) {
     if(this.percentile) {
-      return stats.getStat(type).getRawWithContributingMods() * this.amount / 100;
+      final UnaryStat stat = stats.getStat(type);
+      // Contributors build the percentage base, so they must not evaluate that base recursively.
+      final int base = this.contributesToOtherMods(stats, type) ? stat.getRaw() : stat.getRawWithContributingMods();
+      return base * this.amount / 100;
     }
 
     return this.amount;

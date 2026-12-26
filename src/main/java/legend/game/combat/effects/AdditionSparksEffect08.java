@@ -24,12 +24,14 @@ public class AdditionSparksEffect08 implements Effect<EffectManagerParams.VoidTy
 
   private Obj spark;
   private final Matrix4f transforms = new Matrix4f();
+  private final Vector2f start = new Vector2f();
+  private final Vector2f end = new Vector2f();
 
   public AdditionSparksEffect08(final int count, final int distance, final int ticks, final int r, final int g, final int b) {
     this.count_00 = count;
     this.instances_04 = new AdditionSparksEffectInstance4c[count];
 
-    final int step = distance / ticks;
+    final int step = ticks == 0 ? 0 : distance / ticks;
 
     //LAB_800d0ee0
     for(int i = 0; i < count; i++) {
@@ -83,7 +85,8 @@ public class AdditionSparksEffect08 implements Effect<EffectManagerParams.VoidTy
     }
 
     //LAB_800d0a7c
-    float s7 = 0;
+    float depth = 0;
+    boolean haveDepth = false;
     for(int i = 0; i < this.count_00; i++) {
       final AdditionSparksEffectInstance4c inst = this.instances_04[i];
 
@@ -99,13 +102,13 @@ public class AdditionSparksEffect08 implements Effect<EffectManagerParams.VoidTy
         inst.ticksExisted_00++;
         inst.ticksRemaining_05--;
         inst.startPos_08.add(inst.speed_28);
-        final Vector2f start = new Vector2f();
-        final Vector2f end = new Vector2f();
-        final float instZ = transformWorldspaceToScreenspace(inst.startPos_08, start);
-        transformWorldspaceToScreenspace(inst.endPos_18, end);
+        final float instZ = transformWorldspaceToScreenspace(inst.startPos_08, this.start);
+        transformWorldspaceToScreenspace(inst.endPos_18, this.end);
 
-        if(i == 0) {
-          s7 = instZ / 4.0f;
+        // The first spark may still be delayed or already expired.
+        if(!haveDepth) {
+          depth = Math.min(0xffe, instZ / 4.0f + manager.params_10.z_22);
+          haveDepth = true;
         }
 
         //LAB_800d0b3c
@@ -116,19 +119,11 @@ public class AdditionSparksEffect08 implements Effect<EffectManagerParams.VoidTy
         }
 
         //LAB_800d0b88
-        float a3 = manager.params_10.z_22;
-        final float v1 = s7 + a3;
-        if(v1 >= 0xa0) {
-          if(v1 >= 0xffe) {
-            a3 = 0xffe - s7;
-          }
-
+        if(depth >= 0xa0) {
           //LAB_800d0c84
-          start.x += centreScreenX_1f8003dc;
-          start.y += centreScreenY_1f8003de;
-          end.x += centreScreenX_1f8003dc;
-          end.y += centreScreenY_1f8003de;
-          RENDERER.queueLine(this.spark, this.transforms, (s7 + a3) * 4.0f, start, end)
+          this.start.add(centreScreenX_1f8003dc, centreScreenY_1f8003de);
+          this.end.add(centreScreenX_1f8003dc, centreScreenY_1f8003de);
+          RENDERER.queueLine(this.spark, this.transforms, depth * 4.0f, this.start, this.end)
             .translucency(Translucency.B_PLUS_F)
             .colour((inst.r_40 >>> 8) / 255.0f, (inst.g_42 >>> 8) / 255.0f, (inst.b_44 >>> 8) / 255.0f);
         }

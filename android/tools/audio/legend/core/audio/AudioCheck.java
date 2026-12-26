@@ -25,6 +25,12 @@ public final class AudioCheck {
       source.init();
     }
 
+    // Simulate the producer getting an entire ring ahead of the first tick.
+    final short[] pcm = new short[SAMPLE_RATE / TICKS_PER_SECOND * 2];
+    while(source.canBuffer()) {
+      source.bufferOutput(pcm);
+    }
+
     start("Audio thread", 2_000_000, () -> {
       synchronized(source) {
         if(source.canBuffer()) {
@@ -35,14 +41,13 @@ public final class AudioCheck {
       }
     });
 
-    final short[] pcm = new short[SAMPLE_RATE / TICKS_PER_SECOND * 2];
     start("SFX", 1_000_000_000 / TICKS_PER_SECOND, () -> {
       if(ticking && source.canBuffer()) {
         source.bufferOutput(pcm);
       }
     });
 
-    check("at the start");
+    check("starting with a full ring");
 
     ticking = false;
     Thread.sleep(400);
@@ -53,6 +58,9 @@ public final class AudioCheck {
     Thread.sleep(400);
     AL10.resumeAll();
     check("after coming back to the app");
+
+    AudioTrack.killNextTrack = true;
+    check("after losing the AudioTrack");
 
     ticking = false;
     Thread.sleep(400);

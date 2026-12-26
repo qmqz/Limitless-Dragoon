@@ -13,6 +13,7 @@ public class Transforms {
     this.scale.set(other.scale);
     this.rotate.set(other.rotate);
     this.trans.set(other.trans);
+    this.quat.set(other.quat);
     return this;
   }
 }

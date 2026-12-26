@@ -10,6 +10,8 @@ import java.util.Arrays;
  * warning on slow frames and a p50/p95/max summary every ~10s of wall time.
  */
 public final class PerfLog {
+  public static volatile boolean enabled;
+  private static long lastWarningNs;
   private static final String TAG = "PerfLog";
   private static final int RING = 240;
   private static final long WINDOW_NS = 10_000_000_000L;
@@ -84,11 +86,12 @@ public final class PerfLog {
     } else if(frameNs > 33_000_000L) {
       over33++;
     }
-    if(frameNs > 66_000_000L) {
+    final long now = System.nanoTime();
+    if(frameNs > 66_000_000L && (lastWarningNs == 0 || now - lastWarningNs >= 1_000_000_000L)) {
+      lastWarningNs = now;
       Log.w(TAG, "Slow frame: " + frameNs / 1_000_000L + "ms");
     }
 
-    final long now = System.nanoTime();
     lastFrameNs = now;
     if(windowStart == 0) {
       windowStart = now;

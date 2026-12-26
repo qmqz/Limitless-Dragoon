@@ -71,7 +71,11 @@ public final class DiscImage {
         reader.advance(IsoReader.SYNC_PATTER_SIZE);
         reader.read(sectorData);
 
-        if(sectorBuffer.get() != 1 || !"CD001".equals(readString(sectorBuffer, 5)) || sectorBuffer.get() != 0x1 || !"PLAYSTATION".equals(readString(sectorBuffer, 32).trim())) {
+        if(sectorBuffer.get() != 1 || !"CD001".equals(readString(sectorBuffer, 5)) || sectorBuffer.get() != 0x1) {
+          return new Info(Kind.OTHER, 0, null, null);
+        }
+        sectorBuffer.position(8); // Byte 7 is reserved. The system and volume IDs start at 8 and 40.
+        if(!"PLAYSTATION".equals(readString(sectorBuffer, 32).trim())) {
           return new Info(Kind.OTHER, 0, null, null);
         }
 

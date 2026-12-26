@@ -3,7 +3,10 @@ package legend.game.saves;
 import legend.core.lang.I18nText;
 import legend.core.lang.TextComponent;
 import legend.game.i18n.I18n;
+import legend.game.modding.coremod.CoreMod;
 import legend.game.modding.events.config.ConfigUpdatedEvent;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.legendofdragoon.modloader.registries.Registry;
 import org.legendofdragoon.modloader.registries.RegistryDelegate;
 import org.legendofdragoon.modloader.registries.RegistryId;
@@ -13,6 +16,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import static legend.core.GameEngine.EVENTS;
@@ -20,6 +24,7 @@ import static legend.core.GameEngine.MODS;
 import static legend.core.GameEngine.REGISTRIES;
 
 public class ConfigCollection {
+  private static final Logger LOGGER = LogManager.getFormatterLogger(ConfigCollection.class);
   private final boolean notifyChanges;
   private final Map<RegistryId, Object> configValues = new HashMap<>();
   private final Map<ConfigStorageLocation, Map<RegistryId, byte[]>> unknownConfigValues = new EnumMap<>(ConfigStorageLocation.class);
@@ -27,6 +32,8 @@ public class ConfigCollection {
   @Nullable
   private ConfigPresetState presetState;
   private long revision;
+  private boolean globalsLoaded;
+  private boolean globalsDirty;
 
   public ConfigCollection() {
     this(true);
@@ -45,10 +52,77 @@ public class ConfigCollection {
   public <T> void setConfig(final ConfigEntry<T> config, final T value) {
     final T oldValue = this.getConfig(config);
     this.setConfigQuietly(config, value);
+    if(config.storageLocation == ConfigStorageLocation.GLOBAL) {
+      final Map<RegistryId, byte[]> unknown = this.unknownConfigValues.get(ConfigStorageLocation.GLOBAL);
+      final boolean replacedRaw = unknown != null && unknown.remove(config.getRegistryId()) != null;
+      if(this.globalsLoaded && (replacedRaw || !Objects.equals(oldValue, value))) {
+        this.globalsDirty = true;
+      }
+    }
     if(this.notifyChanges) {
       config.onChange(this, oldValue, value);
       EVENTS.postEvent(new ConfigUpdatedEvent(config));
     }
+  }
+
+  void globalFileLoaded(final boolean loaded) {
+    this.globalsLoaded = loaded;
+    this.globalsDirty = false;
+  }
+
+  void globalFileSaved() {
+    this.globalsDirty = false;
+  }
+
+  public boolean hasUnsavedGlobals() {
+    return this.globalsLoaded && this.globalsDirty;
+  }
+
+  /** Retain the bytes before a mod's serializer disappears from the registry. */
+  public Map<RegistryId, byte[]> snapshotModGlobals(final Registry<ConfigEntry<?>> registry) {
+    final Map<RegistryId, byte[]> snapshot = new HashMap<>();
+    for(final RegistryId id : this.configValues.keySet()) {
+      if(CoreMod.MOD_ID.equals(id.modId())) continue;
+      final RegistryDelegate<ConfigEntry<?>> delegate = registry.getEntry(id);
+      if(delegate.isValid() && delegate.get().storageLocation == ConfigStorageLocation.GLOBAL) {
+        try {
+          snapshot.put(id, this.encode(delegate.get()));
+        } catch(final RuntimeException e) {
+          LOGGER.warn("Failed to preserve setting %s during mod reload", id, e);
+        }
+      }
+    }
+    return snapshot;
+  }
+
+  private <T> byte[] encode(final ConfigEntry<T> entry) {
+    return entry.serializer.apply(this.getConfig(entry)).clone();
+  }
+
+  public void restoreModGlobals(final Registry<ConfigEntry<?>> registry, final Map<RegistryId, byte[]> snapshot) {
+    final ConfigStorageLocation global = ConfigStorageLocation.GLOBAL;
+    for(final var old : snapshot.entrySet()) {
+      // An ID can survive a reload while its value type or storage scope changes.
+      // Only the newly registered global decoder can reconstruct a typed value.
+      this.configValues.remove(old.getKey());
+      this.setUnknownConfig(global, old.getKey(), old.getValue());
+      this.revision++;
+    }
+
+    final Map<RegistryId, byte[]> unknown = this.unknownConfigValues.get(global);
+    if(unknown == null) return;
+    unknown.entrySet().removeIf(saved -> {
+      final RegistryDelegate<ConfigEntry<?>> delegate = registry.getEntry(saved.getKey());
+      if(!delegate.isValid() || delegate.get().storageLocation != global) return false;
+      try {
+        this.configValues.put(saved.getKey(), Objects.requireNonNull(delegate.get().deserializer.apply(saved.getValue().clone())));
+        this.revision++;
+        return true;
+      } catch(final RuntimeException e) {
+        LOGGER.warn("Failed to restore setting %s during mod reload", saved.getKey(), e);
+        return false;
+      }
+    });
   }
 
   /** Doesn't trigger onChange */

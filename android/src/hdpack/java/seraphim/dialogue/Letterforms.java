@@ -1,6 +1,5 @@
 package seraphim.dialogue;
 
-import it.unimi.dsi.fastutil.chars.Char2ObjectMap;
 import legend.core.font.AndroidGlyphs;
 import legend.core.font.Glyph;
 import legend.core.gpu.Bpp;
@@ -20,9 +19,9 @@ final class Letterforms {
     static final int SCALE=12,WIDTH=2048,PAD=3,ROW=SCALE*16+PAD*2;
     final Sprite[] tiles;
 
-    Letterforms(Char2ObjectMap<Glyph> glyphs,Path path) {
+    Letterforms(AndroidGlyphs glyphs,Path path) {
         boolean smooth=path.endsWith("smooth.json");
-        var entries=AndroidGlyphs.inMeshOrder(glyphs);
+        var entries=glyphs.inMeshOrder();
         int[] left=new int[entries.length],top=new int[entries.length];
         tiles=new Sprite[entries.length];
         int x=PAD,y=PAD;

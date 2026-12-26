@@ -59,19 +59,14 @@ public final class SelesOverlook {
         try (InputStream stream = Art.open(SelesOverlook.class,"SelesOverlook",path)) {
             if (stream == null) throw new IOException("Missing " + path);
             byte[] compressed = stream.readAllBytes();
-            ByteBuffer bytes = java.nio.ByteBuffer.allocate(compressed.length);
-            try {
-                bytes.put(compressed).flip();
-                // The standard submap shader discards exactly 0,0,0,0. Keep nearest sampling.
-                Texture texture = Art.png("Seles Overlook " + name, bytes);
-                if (!Art.fits(texture, 5120, 3560)) {
-                    texture.delete();
-                    throw new IOException("Unexpected dimensions for " + name);
-                }
-                return texture;
-            } finally {
-                
+            ByteBuffer bytes = java.nio.ByteBuffer.wrap(compressed);
+            // The standard submap shader discards exactly 0,0,0,0. Keep nearest sampling.
+            Texture texture = Art.png("Seles Overlook " + name, bytes);
+            if (!Art.fits(texture, 5120, 3560)) {
+                texture.delete();
+                throw new IOException("Unexpected dimensions for " + name);
             }
+            return texture;
         }
     }
 }

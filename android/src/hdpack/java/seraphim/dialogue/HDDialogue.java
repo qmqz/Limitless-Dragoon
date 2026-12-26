@@ -1,8 +1,7 @@
 package seraphim.dialogue;
 
-import it.unimi.dsi.fastutil.chars.Char2ObjectMap;
+import legend.core.font.AndroidGlyphs;
 import legend.core.font.Font;
-import legend.core.font.Glyph;
 import legend.game.Menus;
 import legend.game.android.AndroidEnv;
 import legend.game.inventory.WhichMenu;
@@ -94,7 +93,6 @@ public final class HDDialogue {
         if(stock!=null)stock.init();
     }
 
-    @SuppressWarnings("unchecked")
     private static void finish() throws ReflectiveOperationException {
         // HDMenus already keeps the original menus on low-memory devices.
         // Don't build a second dialogue atlas for their first menu text.
@@ -112,7 +110,7 @@ public final class HDDialogue {
             if(obj==font && font!=null){
                 Letterforms face=faces.get(stock);
                 if(face==null){
-                    face=new Letterforms((Char2ObjectMap<Glyph>)glyphs.get(stock),stock.path);
+                    face=new Letterforms((AndroidGlyphs)glyphs.get(stock),stock.path);
                     faces.put(stock,face);
                 }
                 int first=start.getInt(q);

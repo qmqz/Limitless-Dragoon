@@ -12,8 +12,11 @@ import legend.game.inventory.screens.controls.CharacterCard;
 import legend.game.inventory.screens.controls.Glyph;
 import legend.game.modding.coremod.CoreMod;
 import legend.game.textures.TextureAtlasIcon;
+import legend.game.types.GameState52c;
 import legend.game.types.Renderable58;
 
+import java.util.Comparator;
+import java.util.List;
 import java.util.Set;
 
 import static legend.core.GameEngine.CONFIG;
@@ -90,6 +93,29 @@ public class CharSwapScreen extends MenuScreen {
     this.downArrow.setPos(this.getWidth() - 3, this.getHeight() - 31);
   }
 
+  static void restoreRetailParty(final GameState52c state, final List<Integer> reserves) {
+    state.charIds_88.removeIf(id -> (state.charData_32c.get(id).partyFlags_04 & CAN_BE_IN_PARTY) == 0);
+
+    // Fill open slots, but always include required characters even if the party is full.
+    for(final int id : reserves) {
+      final int flags = state.charData_32c.get(id).partyFlags_04;
+      if((flags & CAN_BE_IN_PARTY) != 0 && (state.charIds_88.size() < 3 || (flags & CANT_REMOVE) != 0) && !state.charIds_88.contains(id)) {
+        state.charIds_88.add(id);
+      }
+    }
+
+    // Keep the relative order within each group when trimming an unlocked party.
+    state.charIds_88.sort(Comparator.comparingInt(id -> {
+      if(id == 0) {
+        return 0;
+      }
+      return (state.charData_32c.get(id).partyFlags_04 & CANT_REMOVE) != 0 ? 1 : 2;
+    }));
+    if(state.charIds_88.size() > 3) {
+      state.charIds_88.removeElements(3, state.charIds_88.size());
+    }
+  }
+
   @Override
   protected void render() {
     switch(this.loadingStage) {
@@ -103,52 +129,7 @@ public class CharSwapScreen extends MenuScreen {
 
         /* When unlock party is disabled, rearrange party to fit retail expectations. */
         if(!CONFIG.getConfig(CoreMod.UNLOCK_PARTY_CONFIG.get())) {
-          // Remove any chars from the main party that can't be in the party
-          gameState_800babc8.charIds_88.removeIf(charId -> (gameState_800babc8.charData_32c.get(charId).partyFlags_04 & CAN_BE_IN_PARTY) == 0);
-
-          // Add any chars who are required in the party but aren't currently in it
-          secondaryCharIds_800bdbf8.intStream()
-            .filter(charId -> !gameState_800babc8.charIds_88.contains(charId))
-            .filter(charId -> (gameState_800babc8.charData_32c.get(charId).partyFlags_04 & CANT_REMOVE) != 0)
-            .forEach(gameState_800babc8.charIds_88::add);
-
-          cacheCharacterSlots();
-
-          // Add secondary chars to the main party if there are empty slots
-          if(gameState_800babc8.charIds_88.size() < 3) {
-            for(int i = 0; i < 3 - gameState_800babc8.charIds_88.size() && i < secondaryCharIds_800bdbf8.size(); i++) {
-              gameState_800babc8.charIds_88.add(secondaryCharIds_800bdbf8.getInt(i));
-            }
-          }
-
-          // Sort Dart, then required chars, then others
-          gameState_800babc8.charIds_88.sort((id1, id2) -> {
-            // Dart is always first
-            if(id1 == 0) {
-              return -1;
-            }
-
-            // Sort required before others
-            final boolean required1 = (gameState_800babc8.charData_32c.get(id1).partyFlags_04 & CANT_REMOVE) != 0;
-            final boolean required2 = (gameState_800babc8.charData_32c.get(id2).partyFlags_04 & CANT_REMOVE) != 0;
-
-            if(required1 && !required2) {
-              return -1;
-            }
-
-            if(required2 && !required1) {
-              return 1;
-            }
-
-            // Maintain order of other chars
-            return 0;
-          });
-
-          // Remove chars if active party size is > 3
-          if(gameState_800babc8.charIds_88.size() > 3) {
-            gameState_800babc8.charIds_88.removeElements(3, gameState_800babc8.charIds_88.size());
-          }
-
+          restoreRetailParty(gameState_800babc8, secondaryCharIds_800bdbf8);
           cacheCharacterSlots();
         }
 

@@ -66,13 +66,23 @@ public final class GameLog {
 
   private static Context appContext;
   private static boolean debuggable;
+  private static boolean profiling;
 
   private GameLog() { }
 
   /** Call once from MainActivity.onCreate. Returns false if shared storage isn't writable. */
   public static boolean init(final Context context) {
     appContext = context.getApplicationContext();
+    KonkrDiagnostics.enabled = AndroidEnv.debugLogging() && versionName().contains("-konkr");
     debuggable = (context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+    // The shared engine jar is built before Android's variant-specific BuildConfig.
+    try {
+      final ApplicationInfo info = context.getPackageManager().getApplicationInfo(context.getPackageName(), PackageManager.GET_META_DATA);
+      profiling = info.metaData != null && info.metaData.getBoolean("legend.game.android.PERF_LOG");
+    } catch(final PackageManager.NameNotFoundException e) {
+      profiling = false;
+    }
+    updatePerfLogging();
     if(!writable()) {
       Log.w(TAG, "Shared log storage unavailable (permission not granted)");
       return false;
@@ -375,8 +385,9 @@ public final class GameLog {
       return "";
     }
     try(final RandomAccessFile file = new RandomAccessFile(new File(baseDir, "debug.log"), "r")) {
-      final long start = Math.max(0, file.length() - LOG_TAIL_BYTES);
-      final byte[] bytes = new byte[(int)(file.length() - start)];
+      final long length = file.length();
+      final long start = Math.max(0, length - LOG_TAIL_BYTES);
+      final byte[] bytes = new byte[(int)(length - start)];
       file.seek(start);
       file.readFully(bytes);
       final String[] lines = new String(bytes, StandardCharsets.UTF_8).split("\n", -1);
@@ -402,22 +413,102 @@ public final class GameLog {
 
   private static OutputStream verboseStream;
 
-  /** A stalled render thread can't flush its own debug log. Sample it once
-   *  from the UI thread if drawing stops while either preset menu opens. */
-  public static void watchPresetMenu() {
+  private static volatile int menuWatch;
+  private static volatile int menuSwaps;
+  private static long menuStart;
+  private static final int MENU_FRAMES = 60;
+
+  /** Cover the fade and the first fully visible menu. Engine thread only. */
+  public static void menuStep(final String step) {
+    if(tracingMenu()) {
+      final long ms = (System.nanoTime() - menuStart) / 1_000_000L;
+      writeVerbose("[Menu " + menuSwaps + " +" + ms + "ms] " + step + "\n");
+    }
+  }
+
+  public static boolean tracingMenu() {
+    return menuWatch != 0 && menuSwaps < (KonkrDiagnostics.enabled ? MENU_FRAMES : 2);
+  }
+
+  public static void menuSwapped() {
+    if(tracingMenu()) {
+      if(KonkrDiagnostics.enabled) KonkrDiagnostics.endFrame();
+      menuStep("Buffer swap completed");
+      menuSwaps++;
+    }
+  }
+
+  /** The app may be closed within seconds. Sample independently of both
+   *  the UI and render threads, before the original five-second timeout. */
+  public static void watchPresetMenu(final String screen) {
     if(!verboseEnabled()) {
       return;
     }
     final Thread engine = Thread.currentThread();
-    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-      if(engine.isAlive() && System.nanoTime() - PerfLog.lastFrameNs > 3_000_000_000L) {
-        final StringBuilder trace = new StringBuilder("\nNo frames for 3s after opening preset menu. Engine stack:\n");
-        for(final StackTraceElement frame : engine.getStackTrace()) {
-          trace.append("  at ").append(frame).append('\n');
+    final int generation = ++menuWatch;
+    final Thread watcher = new Thread(() -> {
+      try {
+        if(KonkrDiagnostics.enabled) KonkrDiagnostics.memory("enter");
+        for(final int delay : new int[]{150, 200, 400, 1250, 3000}) {
+          Thread.sleep(delay);
+          if(menuWatch != generation || !engine.isAlive()) {
+            return;
+          }
+          final long age = (System.nanoTime() - PerfLog.lastFrameNs) / 1_000_000L;
+          final StringBuilder trace = new StringBuilder("[Menu] Last frame ").append(age).append(" ms ago\n");
+          if(KonkrDiagnostics.enabled) {
+            KonkrDiagnostics.sample(engine, delay, age);
+          } else if(age >= 100) {
+            trace.append("Engine thread ").append(engine.getState()).append('\n');
+            for(final StackTraceElement frame : engine.getStackTrace()) {
+              trace.append("  at ").append(frame).append('\n');
+            }
+          }
+          writeVerbose(trace.toString());
         }
-        writeVerbose(trace.toString());
+      } catch(final InterruptedException e) {
+        Thread.currentThread().interrupt();
       }
-    }, 5000L);
+    }, "MenuWatch");
+    watcher.setDaemon(true);
+    menuStart = System.nanoTime();
+    menuSwaps = 0;
+    if(KonkrDiagnostics.enabled) KonkrDiagnostics.beginMenu();
+    menuStep("Opening " + screen);
+    watcher.start();
+  }
+
+  private static void reportPreviousExits() {
+    if(Build.VERSION.SDK_INT >= 30) {
+      try {
+        final ActivityManager am = (ActivityManager)appContext.getSystemService(Context.ACTIVITY_SERVICE);
+        // An APK update can itself be the most recent exit.
+        final var exits = am.getHistoricalProcessExitReasons(null, 0, KonkrDiagnostics.enabled ? 6 : 1);
+        int stacks = 0;
+        for(final var exit : exits) {
+          final String header = "Previous process exit: " + new Date(exit.getTimestamp()) + " reason=" + exit.getReason()
+            + " status=" + exit.getStatus() + " pid=" + exit.getPid() + " PSS=" + exit.getPss()
+            + " KB RSS=" + exit.getRss() + " KB importance=" + exit.getImportance() + " " + exit.getDescription() + "\n";
+          if(KonkrDiagnostics.enabled && Build.VERSION.SDK_INT >= 31 && exit.getReason() == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) {
+            try(final InputStream trace = exit.getTraceInputStream()) {
+              if(trace == null) {
+                writeVerbose(header + "Native trace unavailable\n");
+              } else {
+                writeVerbose(header + NativeCrashTrace.describe(trace));
+                if(++stacks == 3) break;
+              }
+            } catch(final IOException | RuntimeException e) {
+              writeVerbose(header + "Cannot read native trace: " + e.getClass().getSimpleName() + "\n");
+            }
+          } else {
+            writeVerbose(header);
+          }
+        }
+      } catch(final RuntimeException e) {
+        writeVerbose("Previous process exit unavailable: " + e.getClass().getSimpleName() + "\n");
+        Log.w(TAG, "Previous process exit unavailable", e);
+      }
+    }
   }
 
   /** Flushes the buffered verbose stream if open (e.g. on crash or shutdown). */
@@ -433,7 +524,7 @@ public final class GameLog {
   }
 
   /** Writes directly into the verbose debug log if it's open (no-op on release). */
-  private static synchronized void writeVerbose(final String text) {
+  static synchronized void writeVerbose(final String text) {
     if(verboseStream == null) {
       return;
     }
@@ -449,7 +540,11 @@ public final class GameLog {
 
   /** Debug builds, or release builds with the debug_logging option enabled. */
   private static boolean verboseEnabled() {
-    return debuggable || AndroidEnv.debugLogging();
+    return KonkrDiagnostics.enabled || debuggable || AndroidEnv.debugLogging();
+  }
+
+  static void updatePerfLogging() {
+    PerfLog.enabled = profiling || verboseEnabled();
   }
 
   /**
@@ -465,18 +560,9 @@ public final class GameLog {
       return;
     }
 
+    openVerbose();
+    if(verboseStream == null) return;
     final LoggerContext ctx = (LoggerContext)LogManager.getContext(false);
-    if(verboseStream == null) {
-      try {
-        verboseStream = new BufferedOutputStream(newLog("debug-" + timestamp() + ".log"), 32 * 1024);
-        Runtime.getRuntime().addShutdownHook(new Thread(GameLog::flushVerbose, "GameLog-Flush"));
-        writeVerbose("=== Limitless Dragoon Android " + timestamp() + " ===\n=== Device ===\n" + deviceBlock());
-      } catch(final IOException e) {
-        Log.e(TAG, "Failed to open verbose log", e);
-        return;
-      }
-    }
-
     if(!watchingReconfigure) {
       watchingReconfigure = true;
       ctx.addPropertyChangeListener(event -> {
@@ -488,6 +574,25 @@ public final class GameLog {
 
     attachTo(ctx);
     Log.i(TAG, "Verbose engine logging enabled -> Documents/" + LOG_DIR);
+  }
+
+  static synchronized void openVerbose() {
+    if(!verboseEnabled() || appContext == null || !writable()) return;
+    if(verboseStream == null) {
+      try {
+        verboseStream = new BufferedOutputStream(newLog("debug-" + timestamp() + ".log"), 32 * 1024);
+        Runtime.getRuntime().addShutdownHook(new Thread(GameLog::flushVerbose, "GameLog-Flush"));
+        writeVerbose("=== Limitless Dragoon Android " + timestamp() + " ===\n=== Device ===\n" + deviceBlock());
+        if(KonkrDiagnostics.enabled) KonkrDiagnostics.start(appContext);
+        final Thread reader = new Thread(GameLog::reportPreviousExits, "PreviousExits");
+        reader.setDaemon(true);
+        reader.start();
+      } catch(final IOException e) {
+        Log.e(TAG, "Failed to open verbose log", e);
+        return;
+      }
+    }
+
   }
 
   private static synchronized void attachTo(final LoggerContext ctx) {

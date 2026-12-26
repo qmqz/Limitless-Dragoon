@@ -115,7 +115,10 @@ public final class ArenaHD {
     }
 
     private void clearStage() {
-        if(ground != null) ground.close();
+        if(ground != null) {
+            shader.release();
+            ground.close();
+        }
         ground = null;
         stage = null;
     }

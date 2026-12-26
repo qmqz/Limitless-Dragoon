@@ -42,22 +42,14 @@ public final class Disc1Scenery {
 
         // Commit only after loading every slot so failed replacements leave the retail scene intact.
         var stack = new Texture[1 + area.count];
+        var regions = new SubmapEnvironmentTextureEvent.ForegroundRegion[area.count];
         try (var zip = new ZipFile(root.resolve(area.folder + ".zip").toFile())) {
             for (int i = 0; i < stack.length; i++) {
                 String file = i == 0 ? "bg.png" : String.format(Locale.ROOT, "fg%02d.png", i - 1);
                 var entry = zip.getEntry(file);
                 if (entry == null) throw new IOException("Missing " + file);
                 try (var input = zip.getInputStream(entry)) {
-                    byte[] png = input.readAllBytes();
-                    var bytes = java.nio.ByteBuffer.allocate(png.length);
-                    try {
-                        stack[i] = Art.png("disc1/" + area.folder + "/" + file, bytes.put(png).flip());
-                    } finally {
-                        
-                    }
-                }
-                if (!Art.fits(stack[i], area.width, area.height)) {
-                    throw new IOException("Unexpected canvas for " + file);
+                    stack[i] = Art.layer("disc1/" + area.folder + "/" + file, input.readAllBytes(), i, regions, area.width, area.height);
                 }
             }
         } catch (IOException | RuntimeException failure) {
@@ -66,6 +58,7 @@ public final class Disc1Scenery {
             return;
         }
         event.background = stack[0];
+        System.arraycopy(regions, 0, event.foregroundRegions, 0, area.count);
         System.arraycopy(stack, 1, event.foregrounds, 0, area.count);
         System.out.printf("DISC1_HD cut=%d source=%s %dx%d foregrounds=%d%n",
                           event.submapCut, area.folder, area.width, area.height, area.count);

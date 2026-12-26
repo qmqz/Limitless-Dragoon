@@ -191,6 +191,7 @@ public final class AtmosphereFX {
         public Translucency translucencyMode(){return mesh.translucencyMode();}
     }
     private static final class Sprite extends Layer{
+        private static final boolean TRACE=Boolean.getBoolean("field.smoke");
         final String name;
         boolean first=true;
         Sprite(Mesh mesh,float[] v,String key,boolean shadow,int width)throws IOException{
@@ -207,10 +208,15 @@ public final class AtmosphereFX {
                 texture=make(key,data,width,256,false);
                 System.arraycopy(v,0,mesh.vertices(),0,v.length);
                 mesh.update();
+            }catch(IOException|RuntimeException ex){
+                // The source mesh still belongs to the original object if attachment fails.
+                if(texture!=null)texture.delete();
+                if(alt!=null)alt.delete();
+                throw ex;
             }finally{MemoryUtil.memFree(data);}
         }
         void bind(){
-            if(first && Boolean.getBoolean("field.smoke")){
+            if(TRACE && first){
                 first=false; LOG.info("AtmosphereFX drew {} with {} vertices",name,mesh.vertices().length/16);
             }
             (alt!=null && (GPU.getPixel15(962,464)&65535)==32768?alt:texture).use(0);

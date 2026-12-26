@@ -115,6 +115,7 @@ import legend.game.saves.ConfigCollection;
 import legend.game.saves.ConfigEntry;
 import legend.game.saves.ConfigRegistryEvent;
 import legend.game.saves.ConfigStorageLocation;
+import legend.game.saves.IntConfigEntry;
 import legend.game.saves.FloatConfigEntry;
 import legend.game.submap.RetailSubmap;
 import legend.game.submap.SMap;
@@ -286,6 +287,13 @@ public class CoreMod {
   public static final RegistryDelegate<MashModeConfigEntry> MASH_MODE_CONFIG = CONFIG_REGISTRAR.register("mash_mode", MashModeConfigEntry::new);
   public static final RegistryDelegate<SecondaryCharacterXpMultiplierConfigEntry> SECONDARY_CHARACTER_XP_MULTIPLIER_CONFIG = CONFIG_REGISTRAR.register("secondary_character_xp_multiplier", SecondaryCharacterXpMultiplierConfigEntry::new);
   public static final RegistryDelegate<UnlockPartyConfig> UNLOCK_PARTY_CONFIG = CONFIG_REGISTRAR.register("unlock_party", UnlockPartyConfig::new);
+  public static final RegistryDelegate<BoolConfigEntry> NO_RANDOM_BATTLES = registerBoolConfig("no_random_battles", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.CHEATS);
+  public static final RegistryDelegate<BoolConfigEntry> INFINITE_HP = registerBoolConfig("infinite_hp", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.CHEATS);
+  public static final RegistryDelegate<BoolConfigEntry> INFINITE_MP = registerBoolConfig("infinite_mp", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.CHEATS);
+  public static final RegistryDelegate<BoolConfigEntry> INFINITE_SP = registerBoolConfig("infinite_sp", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.CHEATS);
+  public static final RegistryDelegate<BoolConfigEntry> ONE_HIT_KILLS = registerBoolConfig("one_hit_kills", false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.CHEATS);
+  public static final RegistryDelegate<IntConfigEntry> BATTLE_XP_MULTIPLIER = CONFIG_REGISTRAR.register("battle_xp_multiplier", () -> new IntConfigEntry(1, 1, 100, ConfigStorageLocation.CAMPAIGN, ConfigCategory.CHEATS));
+  public static final RegistryDelegate<IntConfigEntry> BATTLE_GOLD_MULTIPLIER = CONFIG_REGISTRAR.register("battle_gold_multiplier", () -> new IntConfigEntry(1, 1, 100, ConfigStorageLocation.CAMPAIGN, ConfigCategory.CHEATS));
   public static final RegistryDelegate<BoolConfigEntry> EQUIP_EFFECTS_IN_DRAGOON = CONFIG_REGISTRAR.register("equip_effects_in_dragoon", EquipEffectsInDragoonConfig::new);
 
   // =========================================================================

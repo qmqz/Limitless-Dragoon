@@ -23,6 +23,7 @@ public class ProjectileHitEffect14 implements Effect<EffectManagerParams.VoidTyp
 
   private Obj obj;
   private final Matrix4f transforms = new Matrix4f();
+  private final Vector2f[] screenVert = {new Vector2f(), new Vector2f()};
 
   public ProjectileHitEffect14(final int count, final int r, final int g, final int b) {
     this.count_00 = count;
@@ -98,11 +99,10 @@ public class ProjectileHitEffect14 implements Effect<EffectManagerParams.VoidTyp
         s4.b_38 -= s4.fadeB_3e;
 
         //LAB_800d0254
-        final Vector2f[] screenVert = {new Vector2f(), new Vector2f()};
         for(int s3 = 0; s3 < 2; s3++) {
           final Vector3f s1 = s4._04[s3];
           final Vector3f a1 = s4._24[s3];
-          a0 = FUN_800cfb14(manager, s1, screenVert[s3]);
+          a0 = FUN_800cfb14(manager, s1, this.screenVert[s3]);
           s1.add(a1);
           a1.y += 25.0f;
 
@@ -134,7 +134,7 @@ public class ProjectileHitEffect14 implements Effect<EffectManagerParams.VoidTyp
             }
 
             //LAB_800d0444
-            RENDERER.queueLine(this.obj, this.transforms, s1_0 + a2_0, screenVert[0], screenVert[1])
+            RENDERER.queueLine(this.obj, this.transforms, s1_0 + a2_0, this.screenVert[0], this.screenVert[1])
               .translucency(Translucency.B_PLUS_F)
               .colour((s4.r_34 >>> 8) / 255.0f, (s4.g_36 >>> 8) / 255.0f, (s4.b_38 >>> 8) / 255.0f)
               .screenspaceOffset(centreScreenX_1f8003dc, centreScreenY_1f8003de);

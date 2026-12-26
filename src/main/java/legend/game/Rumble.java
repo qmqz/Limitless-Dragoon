@@ -60,7 +60,7 @@ public final class Rumble {
   public static void startRumbleMode(final int pad, final int mode) {
     LOGGER.debug("startRumbleMode %x %x", pad, mode);
 
-    if(PLATFORM == null || CONFIG == null || !CONFIG.getConfig(CoreMod.RUMBLE_CONFIG.get())) {
+    if(PLATFORM == null || CONFIG == null || mode != 0 && !CONFIG.getConfig(CoreMod.RUMBLE_CONFIG.get())) {
       return;
     }
 

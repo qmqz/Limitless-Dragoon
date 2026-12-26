@@ -97,10 +97,16 @@ final class ArenaShader {
         return out.append(')').toString();
     }
 
-    private void link(int previous, ArenaHD.Surface surface) throws IOException {
-        long started = System.nanoTime();
+    void release() {
         if(program != 0) glDeleteProgram(program);
         program = 0;
+        linked = null;
+        params.clear();
+    }
+
+    private void link(int previous, ArenaHD.Surface surface) throws IOException {
+        long started = System.nanoTime();
+        release();
         source = previous;
         int[] shaders = new int[glGetProgrami(source,GL_ATTACHED_SHADERS)];
         if(shaders.length != 2 && shaders.length != 3) throw new IOException("Unsupported Battle TMD shader stages");
@@ -183,7 +189,6 @@ final class ArenaShader {
                 glUniformBlockBinding(variant,dest,glGetActiveUniformBlocki(source,block,GL_UNIFORM_BLOCK_BINDING));
             }
             program = variant;
-            params.clear();
             param(0,"tmdTranslucency","usePs1Depth","ctmdFlags");
             param(1,"modelIndex","discardTranslucency");
             param(2,"clutOverride","tpageOverride","uvOffset");

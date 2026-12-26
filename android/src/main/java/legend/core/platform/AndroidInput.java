@@ -8,6 +8,7 @@ import legend.core.platform.input.InputButton;
 import legend.core.platform.input.InputKey;
 import legend.core.platform.input.InputMod;
 import legend.game.android.TouchControlsView;
+import legend.game.inventory.screens.controls.ImeDeletion;
 
 import javax.annotation.Nullable;
 import java.util.EnumMap;
@@ -17,6 +18,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Translates Android key/motion events into the upstream input model and
@@ -39,6 +41,7 @@ public final class AndroidInput {
     record MouseButton(int button, boolean down) implements Event { }
     record Focus(boolean focused) implements Event { }
     record Char(int codepoint) implements Event { }
+    record DeleteText(ImeDeletion deletion) implements Event { }
     record GamepadAdded(int deviceId) implements Event { }
     record GamepadRemoved(int deviceId) implements Event { }
   }
@@ -54,7 +57,7 @@ public final class AndroidInput {
   // ------------------------------------------------------------------
 
   @Nullable
-  public static TouchControlsView overlay;
+  public static volatile TouchControlsView overlay;
 
   private static void notifyPhysicalGamepadInput() {
     final TouchControlsView view = overlay;
@@ -68,17 +71,16 @@ public final class AndroidInput {
    * each group of controls. Consumed on the game thread by
    * AndroidPlatformManager.tickInput to persist it into config.
    */
-  private static volatile float[] pendingTouchLayout;
+  private static final AtomicReference<float[]> pendingTouchLayout = new AtomicReference<>();
 
   public static void reportTouchLayout(final float[] values) {
-    pendingTouchLayout = values;
+    pendingTouchLayout.set(values);
   }
 
   @Nullable
   public static float[] consumePendingTouchLayout() {
-    final float[] layout = pendingTouchLayout;
-    pendingTouchLayout = null;
-    return layout;
+    // Don't clear a newer layout published between reading and clearing.
+    return pendingTouchLayout.get() == null ? null : pendingTouchLayout.getAndSet(null);
   }
 
   // ------------------------------------------------------------------
@@ -88,6 +90,13 @@ public final class AndroidInput {
   public static void focus(final boolean focused) {
     if(!focused) {
       // Key-up and neutral motion can go to another window while we're away.
+      final TouchControlsView view = overlay;
+      if(view != null) {
+        view.releaseAllInputs();
+      }
+      if(mouseDown) {
+        mouseButton(1, false);
+      }
       for(final int id : Set.copyOf(heldButtons.keySet())) {
         releaseButtons(id);
       }
@@ -103,13 +112,23 @@ public final class AndroidInput {
     queue.offer(new Event.MouseMove(x, y));
   }
 
+  private static boolean mouseDown;
+
   public static void mouseButton(final int button, final boolean down) {
+    if(button == 1) {
+      if(mouseDown == down) return;
+      mouseDown = down;
+    }
     queue.offer(new Event.MouseButton(button, down));
   }
 
   /** Enqueue a typed code point (from the IME InputConnection). */
   public static void charInput(final int codepoint) {
     queue.offer(new Event.Char(codepoint));
+  }
+
+  public static void deleteSurroundingText(final int before, final int after, final boolean codePoints) {
+    queue.offer(new Event.DeleteText(new ImeDeletion(before, after, codePoints)));
   }
 
   /** Enqueue a synthetic key press+release for a KEYCODE_* (IME editing keys). */
@@ -295,8 +314,15 @@ public final class AndroidInput {
     synchronized(MOTION_LOCK) {
       axisIfChanged(event, deviceId, MotionEvent.AXIS_X, InputAxis.LEFT_X);
       axisIfChanged(event, deviceId, MotionEvent.AXIS_Y, InputAxis.LEFT_Y);
-      axisIfChanged(event, deviceId, MotionEvent.AXIS_Z, InputAxis.RIGHT_X);
-      axisIfChanged(event, deviceId, MotionEvent.AXIS_RZ, InputAxis.RIGHT_Y);
+      // Some gamepads report the right stick as RX/RY. Choose by the
+      // advertised pair, since a centred stick legitimately reports zero.
+      final InputDevice device = event.getDevice();
+      final int source = event.getSource();
+      final boolean useRxRy = device != null
+        && (device.getMotionRange(MotionEvent.AXIS_Z, source) == null || device.getMotionRange(MotionEvent.AXIS_RZ, source) == null)
+        && device.getMotionRange(MotionEvent.AXIS_RX, source) != null && device.getMotionRange(MotionEvent.AXIS_RY, source) != null;
+      axisIfChanged(event, deviceId, useRxRy ? MotionEvent.AXIS_RX : MotionEvent.AXIS_Z, InputAxis.RIGHT_X);
+      axisIfChanged(event, deviceId, useRxRy ? MotionEvent.AXIS_RY : MotionEvent.AXIS_RZ, InputAxis.RIGHT_Y);
 
       // Some controllers report triggers as brake/gas instead of l/rtrigger
       axisIfChanged(event, deviceId, InputAxis.LEFT_TRIGGER,

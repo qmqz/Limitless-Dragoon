@@ -13,10 +13,10 @@ import legend.game.saves.SaveVersion;
 import legend.game.saves.SavedGame;
 import legend.game.saves.SeveredSavedCharacterV1;
 import legend.game.saves.SeveredSavedGame;
-import legend.game.types.EquipmentSlot;
 import legend.game.unpacker.FileData;
 import org.legendofdragoon.modloader.registries.RegistryId;
 
+import static legend.core.GameEngine.REGISTRIES;
 import static legend.core.GameEngine.SAVES;
 import static legend.lodmod.Legacy.CHAR_IDS;
 
@@ -108,7 +108,7 @@ public final class V8Serializer {
     }
 
     for(int i = 0; i < goodsCount; i++) {
-      savedGame.goodsIds.add(data.readRegistryId(offset));
+      savedGame.goodsIds.add(SaveMigrator.resolveId(REGISTRIES.goods, data.readRegistryId(offset)));
     }
 
     final int charDataCount = data.readUShort(offset);
@@ -138,11 +138,7 @@ public final class V8Serializer {
       final int equipmentSlotCount = data.readByte(offset);
 
       for(int i = 0; i < equipmentSlotCount; i++) {
-        final String slotName = data.readAscii(offset);
-        final RegistryId equipmentId = data.readRegistryId(offset);
-        final EquipmentSlot slot = EquipmentSlot.valueOf(slotName);
-
-        charData.equipmentIds.put(slot, equipmentId);
+        SaveMigrator.readEquipmentSlot(data, offset, charData.equipmentIds);
       }
 
       charData.selectedAddition = data.readRegistryId(offset);

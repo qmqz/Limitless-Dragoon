@@ -232,13 +232,14 @@ public class AndroidWindow extends Window {
     // shaders); GlesCompat drives shader variants and mesh adaptation. ANGLE
     // always reports full ES 3.2.
     final String glVersion = legend.game.android.GlNative.glGetString(android.opengl.GLES20.GL_VERSION);
+    final String renderer = legend.game.android.GlNative.glGetString(android.opengl.GLES20.GL_RENDERER);
     legend.game.android.GlesCompat.detect(glVersion);
 
     // Dump GL/EGL caps into the support log - the key data for triaging
     // unsupported GPUs.
     legend.game.android.GameLog.logGlInfo(
       legend.game.android.GlNative.glGetString(android.opengl.GLES20.GL_VENDOR),
-      legend.game.android.GlNative.glGetString(android.opengl.GLES20.GL_RENDERER),
+      renderer,
       glVersion,
       legend.game.android.GlNative.glGetString(android.opengl.GLES20.GL_SHADING_LANGUAGE_VERSION),
       legend.game.android.GlNative.glGetString(android.opengl.GLES20.GL_EXTENSIONS),
@@ -514,7 +515,9 @@ public class AndroidWindow extends Window {
       }
     }
 
-    final long swapStart = System.nanoTime();
+    final boolean measure = legend.game.android.PerfLog.enabled;
+    final long swapStart = measure ? System.nanoTime() : 0;
+    legend.game.android.KonkrDiagnostics.beforeSwap();
     if(this.angle) {
       if(!legend.game.android.GlNative.eglSwapBuffers()) {
         return;
@@ -524,20 +527,28 @@ public class AndroidWindow extends Window {
         return;
       }
       if(!EGL14.eglSwapBuffers(this.display, this.eglSurface)) {
+        final int error = EGL14.eglGetError();
+        if(legend.game.android.GameLog.tracingMenu()) {
+          legend.game.android.GameLog.menuStep("Swap failed EGL error 0x" + Integer.toHexString(error));
+        }
+        if(error == EGL14.EGL_BAD_SURFACE || error == EGL14.EGL_BAD_NATIVE_WINDOW) {
+          this.releaseWindowSurface();
+        }
         return;
       }
     }
 
+    legend.game.android.GameLog.menuSwapped();
     // Dynamic-resolution step? Re-fire the resize event between frames once
     // the surface is valid so RenderEngine reallocates buffers at the new rung.
     if(legend.game.android.DynamicResolution.pollFrame(this.getFpsLimit())) {
       this.events().onResize(this.getWidth(), this.getHeight());
     }
-    final long swapNs = System.nanoTime() - swapStart;
+    final long swapNs = measure ? System.nanoTime() - swapStart : 0;
     AndroidEnv.glBackendOk();
     legend.game.android.GlesCompat.glInitOk();
     this.events().onDraw();
-    legend.game.android.PerfLog.phase(swapNs, System.nanoTime() - swapStart - swapNs);
+    if(measure) legend.game.android.PerfLog.phase(swapNs, System.nanoTime() - swapStart - swapNs);
 
     // Presses have to stick around until the game has had a chance to see them
     if(!RENDERER.isInterpolatedFrame()) {

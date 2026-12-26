@@ -42,15 +42,12 @@ public final class DonauCity {
         Area a=areas.get(e.submapCut);
         if(a==null || e.background!=null || e.foregrounds.length!=a.count || Arrays.stream(e.foregrounds).anyMatch(Objects::nonNull)) return;
         Texture[] stack=new Texture[a.count+1];
+        var regions=new SubmapEnvironmentTextureEvent.ForegroundRegion[a.count];
         try {
             for(int j=0;j<=a.count;j++) {
                 String path="/donau_bg/"+a.id+"/"+(j==0?"bg":j<=10?"fg0"+(j-1):"fg"+(j-1))+".png";
                 try(InputStream in=Art.open(DonauCity.class,"DonauCity",path)) {
-                    byte[] png=in.readAllBytes();
-                    var bytes=java.nio.ByteBuffer.allocate(png.length);
-                    try {stack[j]=Art.png(path,bytes.put(png).flip());}
-                    finally {}
-                    if(!Art.fits(stack[j],a.w,a.h)) throw new IOException(path);
+                    stack[j]=Art.layer(path,in.readAllBytes(),j,regions,a.w,a.h);
                 }
             }
         } catch(IOException|RuntimeException ex) {
@@ -63,6 +60,7 @@ public final class DonauCity {
             phase=0;
         }
         e.background=stack[0];
+        System.arraycopy(regions,0,e.foregroundRegions,0,a.count);
         System.arraycopy(stack,1,e.foregrounds,0,a.count);
         System.out.printf("DONAU_HD cut=%d %dx%d layers=%d%n",e.submapCut,a.w,a.h,a.count);
     }

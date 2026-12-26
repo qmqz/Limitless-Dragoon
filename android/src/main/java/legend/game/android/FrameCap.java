@@ -22,11 +22,26 @@ public final class FrameCap {
   private FrameCap() { }
 
   private static final String PREF = "fps_cap";
+  // The game loop reads this several times per frame. Only setCap writes it.
+  private static volatile int cachedCap = -1;
+  private static volatile boolean batterySaver;
+  private static int renderCredit;
+
+  public static boolean batterySaver() { return batterySaver; }
+
+  public static void setBatterySaver(final boolean enabled) {
+    if(batterySaver != enabled) {
+      batterySaver = enabled;
+      renderCredit = 0;
+    }
+  }
 
   /** Configured cap in fps; 0 = engine-native pacing (default). */
   public static int cap() {
+    final int current = cachedCap;
+    if(current >= 0) return current;
     try {
-      return AndroidEnv.prefs().getInt(PREF, 0);
+      return cachedCap = AndroidEnv.prefs().getInt(PREF, 0);
     } catch(final RuntimeException e) {
       // Graphics' static init can run before AndroidEnv has a Context —
       // fall through to native pacing until the first clamped write.
@@ -36,6 +51,15 @@ public final class FrameCap {
 
   public static void setCap(final int fps) {
     AndroidEnv.prefs().edit().putInt(PREF, fps).apply();
+    cachedCap = fps;
+  }
+
+  /** Interpolation must not multiply a capped simulation back up to the field
+   *  or battle setting. The 45 fps option skips one in four from a 60 Hz source. */
+  public static int limitInterpolatedFps(final int requested) {
+    if(batterySaver) return Math.min(requested, 30);
+    final int limit = cap();
+    return limit == 0 ? requested : Math.min(requested, limit == 45 ? 60 : limit);
   }
 
   /**
@@ -54,6 +78,7 @@ public final class FrameCap {
 
   /** True when the 45fps render-skip should drive RenderEngine's frameSkip. */
   public static boolean renderSkipActive(final int fpsLimit) {
+    if(batterySaver) return fpsLimit > 30;
     return cap() == 45 && fpsLimit >= 60;
   }
 
@@ -63,7 +88,15 @@ public final class FrameCap {
    * Yields 0,0,0,1 repeating — RenderEngine renders only on ==0 ticks, so
    * three of every four 60Hz ticks present (45fps) while the sim never slows.
    */
-  public static int skipIndex() {
+  public static int skipIndex(final int fpsLimit) {
+    // A 60 Hz scene still ticks and polls input 60 times a second. Reuse
+    // the last finished scene for intervening frames, including fast-forward.
+    if(batterySaver) {
+      renderCredit += 30;
+      if(renderCredit < fpsLimit) return 1;
+      renderCredit %= fpsLimit;
+      return 0;
+    }
     skipPhase = (skipPhase + 1) % 4;
     return skipPhase == 0 ? 1 : 0;
   }

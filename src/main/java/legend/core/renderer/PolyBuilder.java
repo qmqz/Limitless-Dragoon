@@ -7,8 +7,7 @@ import org.joml.Vector2i;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Arrays;
 
 import static legend.core.GameEngine.RENDERER;
 import static legend.core.MathHelper.makeClut;
@@ -28,12 +27,13 @@ public class PolyBuilder {
 
   private final String name;
   private final VertexOrder vertexOrder;
-  private final List<Vertex> vertices = new ArrayList<>();
-  private final Vector2i lastVramPos = new Vector2i();
-  private final Vector2i lastClut = new Vector2i();
-  private final Vector3f lastColour = new Vector3f();
+  // Store dynamic trails, waves and particles in mesh layout instead of allocating
+  // a Vertex and six vectors per point. The mesh owns a separate copy at build time.
+  private float[] vertices = new float[4 * VERTEX_SIZE];
+  private int[] pages;
+  private int count;
+  private int current = -VERTEX_SIZE;
   private BufferUsage bufferUsage = BufferUsage.STATIC;
-  private Vertex current;
   private Bpp bpp = Bpp.BITS_4;
   private Translucency translucency;
   private boolean disableBackfaceCulling;
@@ -54,93 +54,107 @@ public class PolyBuilder {
     return this;
   }
 
-  public int count() {
-    return this.vertices.size();
-  }
-
-  public PolyBuilder addVertex(final Vector3f pos) {
-    this.current = new Vertex(pos.x, pos.y, pos.z);
-    this.current.clut.set(this.lastClut);
-    this.current.vramPos.set(this.lastVramPos);
-    this.current.colour.set(this.lastColour);
-    this.vertices.add(this.current);
+  /** Reserve known-size effects up front to avoid growing and copying large vertex arrays. */
+  public PolyBuilder reserve(final int vertices) {
+    final int size = Math.multiplyExact(vertices, VERTEX_SIZE);
+    if(size > this.vertices.length) {
+      this.vertices = Arrays.copyOf(this.vertices, size);
+      if(this.pages != null) {
+        this.pages = Arrays.copyOf(this.pages, vertices);
+      }
+    }
     return this;
   }
 
+  public int count() {
+    return this.count;
+  }
+
+  public PolyBuilder addVertex(final Vector3f pos) {
+    return this.addVertex(pos.x, pos.y, pos.z);
+  }
+
   public PolyBuilder addVertex(final float x, final float y, final float z) {
-    this.current = new Vertex(x, y, z);
-    this.current.clut.set(this.lastClut);
-    this.current.vramPos.set(this.lastVramPos);
-    this.current.colour.set(this.lastColour);
-    this.vertices.add(this.current);
+    final int i = this.count * VERTEX_SIZE;
+    if(i == this.vertices.length) {
+      this.vertices = Arrays.copyOf(this.vertices, i * 2);
+      if(this.pages != null) {
+        this.pages = Arrays.copyOf(this.pages, this.count * 2);
+      }
+    }
+    final float[] v = this.vertices;
+    v[i] = x;
+    v[i + 1] = y;
+    v[i + 2] = z;
+    if(this.count != 0) {
+      // CLUT and RGB carry over. Position, normal and UV do not.
+      System.arraycopy(v, this.current + 10, v, i + 10, 4);
+      if(this.pages != null) {
+        this.pages[this.count] = this.pages[this.count - 1];
+      }
+    }
+    this.current = i;
+    this.count++;
     return this;
   }
 
   public PolyBuilder normal(final float x, final float y, final float z) {
-    this.current.normal.set(x, y, z);
+    this.vertices[this.current + 4] = x;
+    this.vertices[this.current + 5] = y;
+    this.vertices[this.current + 6] = z;
     this.flags |= TmdObjLoader.LIT_FLAG;
     return this;
   }
 
   public PolyBuilder uv(final Vector2f uv) {
-    this.current.uv.set(uv);
-    this.flags |= TmdObjLoader.TEXTURED_FLAG;
-    return this;
+    return this.uv(uv.x, uv.y);
   }
 
   public PolyBuilder uv(final float u, final float v) {
-    this.current.uv.set(u, v);
-    this.flags |= TmdObjLoader.TEXTURED_FLAG;
+    this.vertices[this.current + 7] = u;
+    this.vertices[this.current + 8] = v;
+    this.flags |= TEXTURED_FLAG;
     return this;
   }
 
   public PolyBuilder vramPos(final Vector2i vramPos) {
-    this.current.vramPos.set(vramPos);
-    this.lastVramPos.set(vramPos);
-    this.flags |= TmdObjLoader.TEXTURED_FLAG;
-    return this;
+    return this.vramPos(vramPos.x, vramPos.y);
   }
 
   public PolyBuilder vramPos(final int x, final int y) {
-    this.current.vramPos.set(x, y);
-    this.lastVramPos.set(x, y);
-    this.flags |= TmdObjLoader.TEXTURED_FLAG;
+    if(this.pages == null) {
+      this.pages = new int[this.vertices.length / VERTEX_SIZE];
+    }
+    // Bpp and blend mode can be set after vertices have been added.
+    this.pages[this.count - 1] = makeTpage(x, y, Bpp.BITS_4, null);
+    this.flags |= TEXTURED_FLAG;
     return this;
   }
 
   public PolyBuilder clut(final Vector2i clut) {
-    this.current.clut.set(clut);
-    this.lastClut.set(clut);
-    this.flags |= TmdObjLoader.TEXTURED_FLAG;
-    return this;
+    return this.clut(clut.x, clut.y);
   }
 
   public PolyBuilder clut(final int x, final int y) {
-    this.current.clut.set(x, y);
-    this.lastClut.set(x, y);
-    this.flags |= TmdObjLoader.TEXTURED_FLAG;
+    this.vertices[this.current + 10] = makeClut(x, y);
+    this.flags |= TEXTURED_FLAG;
     return this;
   }
 
   public PolyBuilder rgb(final Vector3f colour) {
-    this.current.colour.set(colour);
-    this.lastColour.set(colour);
-    this.flags |= TmdObjLoader.COLOURED_FLAG;
-    return this;
+    return this.rgb(colour.x, colour.y, colour.z);
   }
 
   public PolyBuilder rgb(final float r, final float g, final float b) {
-    this.current.colour.set(r, g, b);
-    this.lastColour.set(r, g, b);
+    this.vertices[this.current + 11] = r;
+    this.vertices[this.current + 12] = g;
+    this.vertices[this.current + 13] = b;
     this.flags |= TmdObjLoader.COLOURED_FLAG;
     return this;
   }
 
   public PolyBuilder monochrome(final float shade) {
-    this.current.colour.set(shade);
-    this.lastColour.set(shade);
-    this.flags |= TmdObjLoader.COLOURED_FLAG;
-    return this;
+    return this.rgb(shade, shade, shade);
   }
 
   public PolyBuilder bpp(final Bpp bpp) {
@@ -160,36 +174,20 @@ public class PolyBuilder {
     return this;
   }
 
-  private void setVertex(final float[] vertices, final int index) {
-    final Vertex vert = this.vertices.get(index);
-    int i = index * VERTEX_SIZE;
-    vertices[i++] = vert.pos.x;
-    vertices[i++] = vert.pos.y;
-    vertices[i++] = vert.pos.z;
-    vertices[i++] = 0.0f; // Vertex index, only used for VDF
-    vertices[i++] = vert.normal.x;
-    vertices[i++] = vert.normal.y;
-    vertices[i++] = vert.normal.z;
-    vertices[i++] = vert.uv.x;
-    vertices[i++] = vert.uv.y;
-    vertices[i++] = makeTpage(vert.vramPos.x, vert.vramPos.y, this.bpp, this.translucency);
-    vertices[i++] = makeClut(vert.clut.x, vert.clut.y);
-    vertices[i++] = vert.colour.x;
-    vertices[i++] = vert.colour.y;
-    vertices[i++] = vert.colour.z;
-    vertices[i++] = 0.0f;
-    vertices[i  ] = this.flags;
+  private void writeVertices(final float[] out) {
+    System.arraycopy(this.vertices, 0, out, 0, this.count * VERTEX_SIZE);
+    final int format = makeTpage(0, 0, this.bpp, this.translucency);
+    for(int i = 0, offset = 0; i < this.count; i++, offset += VERTEX_SIZE) {
+      out[offset + 9] = format | (this.pages == null ? 0 : this.pages[i]);
+      out[offset + 15] = this.flags;
+    }
   }
 
   public MeshObj build() {
-    // x y z nx ny nz u v tpx tpy clx cly bpp r g b m flags
-    final float[] vertices = new float[this.vertices.size() * VERTEX_SIZE];
+    final float[] vertices = new float[this.count * VERTEX_SIZE];
+    this.writeVertices(vertices);
 
-    for(int i = 0; i < this.vertices.size(); i++) {
-      this.setVertex(vertices, i);
-    }
-
-    final Mesh mesh = RENDERER.api().makeMesh(this.name, this.vertexOrder, vertices, this.vertices.size(), (this.flags & TEXTURED_FLAG) != 0, this.translucency != null, this.translucency, this.bufferUsage);
+    final Mesh mesh = RENDERER.api().makeMesh(this.name, this.vertexOrder, vertices, this.count, (this.flags & TEXTURED_FLAG) != 0, this.translucency != null, this.translucency, this.bufferUsage);
 
     mesh.attribute(0, 0L, POS_SIZE, VERTEX_SIZE);
 
@@ -227,7 +225,7 @@ public class PolyBuilder {
    * Callers should pass {@code .vertices(0, builder.count())} when queueing the returned object.
    */
   public MeshObj buildOrUpdate(@Nullable final MeshObj existing) {
-    final int neededFloats = this.vertices.size() * VERTEX_SIZE;
+    final int neededFloats = this.count * VERTEX_SIZE;
     final boolean textured = (this.flags & TEXTURED_FLAG) != 0;
     if(existing != null
       && !existing.deleted
@@ -235,10 +233,7 @@ public class PolyBuilder {
       && existing.meshes[0].textured() == textured
       && existing.meshes[0].translucencyMode() == this.translucency
       && existing.meshes[0].vertices().length >= neededFloats) {
-      final float[] verts = existing.meshes[0].vertices();
-      for(int i = 0; i < this.vertices.size(); i++) {
-        this.setVertex(verts, i);
-      }
+      this.writeVertices(existing.meshes[0].vertices());
       existing.meshes[0].update();
       return existing;
     }
@@ -248,18 +243,5 @@ public class PolyBuilder {
     }
 
     return this.build();
-  }
-
-  private static class Vertex {
-    private final Vector3f pos = new Vector3f();
-    private final Vector3f normal = new Vector3f();
-    private final Vector2f uv = new Vector2f();
-    private final Vector3f colour = new Vector3f();
-    private final Vector2i clut = new Vector2i();
-    private final Vector2i vramPos = new Vector2i();
-
-    private Vertex(final float x, final float y, final float z) {
-      this.pos.set(x, y, z);
-    }
   }
 }

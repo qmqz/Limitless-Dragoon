@@ -50,10 +50,23 @@ public class SeveredSaveCard extends BlankSaveCard {
     this.buffer = BufferUtils.createByteBuffer(savedGame.atlas.size());
     savedGame.atlas.read(0, this.buffer, 0, savedGame.atlas.size());
 
-    this.charIndices.addAll(savedGame.activeParty);
+    // Only the card needs a portrait for every character. Leave the party
+    // intact so a missing portrait never drops a character from gameplay.
+    final int count = Math.min(savedGame.characters.size(), savedGame.charPortraits.size());
+    for(final int index : savedGame.activeParty) {
+      if(index >= 0 && index < count) {
+        this.charIndices.add(index);
+      }
+    }
+    for(int i = 0; i < count; i++) {
+      if(!this.charIndices.contains(i) && savedGame.characters.get(i).inParty()) {
+        this.charIndices.add(i);
+      }
+    }
 
     this.highlight = this.addControl(Glyph.glyph(0x83));
     this.highlight.setY(8);
+    this.highlight.setVisibility(!this.charIndices.isEmpty());
 
     final DragoonSpirits dragoonSpirits = this.addControl(new DragoonSpirits(this.savedGame.goodsIds));
     dragoonSpirits.setPos(205, 27);
@@ -115,19 +128,15 @@ public class SeveredSaveCard extends BlankSaveCard {
   @Override
   protected void render(final int x, final int y) {
     if(this.savedGame != null) {
-      if(this.texture == null) {
+      if(this.texture == null && !this.charIndices.isEmpty()) {
         this.texture = Texture.png("Save card " + this.savedGame.saveName + " (" + this.savedGame.fileName + ')', this.buffer);
       }
 
-      if(this.obj == null) {
+      if(this.obj == null && !this.charIndices.isEmpty()) {
         final QuadBuilder builder = new QuadBuilder("Save card " + this.savedGame.saveName);
 
         final int count = Math.min(this.savedGame.characters.size(), this.savedGame.charPortraits.size());
         for(int i = 0; i < count; i++) {
-          if(!this.charIndices.contains(i) && this.savedGame.characters.get(i).inParty()) {
-            this.charIndices.add(i);
-          }
-
           this.charVertices.add(builder.currentQuadIndex() * 4);
 
           final Rect4i charPortrait = this.savedGame.charPortraits.get(i);
@@ -159,7 +168,7 @@ public class SeveredSaveCard extends BlankSaveCard {
       renderText(this.savedGame.version, x - 3, y + 2, TINY);
       renderText(DiscLanguage.nameOnOneLine(DiscLanguage.MENU, this.savedGame.locationName), x + 258, y + 47, UI_TEXT_CENTERED);
 
-      if(this.selectedCharacter < this.charIndices.size()) {
+      if(this.selectedCharacter >= 0 && this.selectedCharacter < this.charIndices.size()) {
         final int charIndex = this.charIndices.getInt(this.selectedCharacter);
         this.savedGame.characters.get(charIndex).render(this.savedGame, x, y);
         this.renderNumber(245, y + 17, this.savedGame.gold, 8);

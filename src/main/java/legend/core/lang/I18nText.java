@@ -21,6 +21,10 @@ public class I18nText implements TextComponent {
     this(entry.getTranslationKey(), args);
   }
 
+  public String getTranslationKey() {
+    return this.translationKey;
+  }
+
   @Override
   public String get() {
     if(this.args.length == 0) {

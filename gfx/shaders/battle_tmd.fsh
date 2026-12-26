@@ -103,9 +103,11 @@ void main() {
     vec4 texColour;
     if(vertBpp == 0 || vertBpp == 1) {
       // Calculate CLUT index
-      ivec2 uv = ivec2(vertTpage.x + (vertUv.x + effectiveUvOffset.x) * widthMultiplier, vertTpage.y + vertUv.y + effectiveUvOffset.y);
-      ivec4 indexVec = ivec4(texelFetch(tex15, uv, 0));
-      int p = (indexVec.r >> ((int(vertTpage.x + vertUv.x) & widthMask) << indexShift)) & indexMask;
+      // Both the VRAM word and its 4/8-bit lane come from the offset texel.
+      float texelX = floor(vertUv.x + effectiveUvOffset.x);
+      ivec2 uv = ivec2(vertTpage.x + texelX * widthMultiplier, vertTpage.y + vertUv.y + effectiveUvOffset.y);
+      uint indexWord = texelFetch(tex15, uv, 0).r;
+      int p = (int(indexWord) >> ((int(texelX) & widthMask) << indexShift)) & indexMask;
 
       // Pull actual pixel colour from CLUT
       uint pixel = texelFetch(tex15, ivec2(vertClut.x + p, vertClut.y), 0).r;

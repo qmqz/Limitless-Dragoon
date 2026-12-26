@@ -124,8 +124,11 @@ public class BigList<T> extends Control {
 
     label.onMouseClick((x, y, button, mods) -> {
       if(button == PLATFORM.getMouseButton(0) && mods.isEmpty()) {
-        if(this.selectionHandler != null) {
-          this.selectionHandler.selection(this.getSelected());
+        // A tap need not be preceded by a move, and deletion shifts the surviving rows.
+        final int row = this.labels.indexOf(label);
+        if(row >= 0) {
+          this.highlight(row);
+          this.confirmSelection();
         }
       }
 
@@ -145,6 +148,15 @@ public class BigList<T> extends Control {
     }
 
     return this.entries.get(this.slot);
+  }
+
+  private void confirmSelection() {
+    // The New Save row has a valid index but a null value.
+    if(this.slot < 0 || this.slot >= this.entries.size()) {
+      playMenuSound(40);
+    } else if(this.selectionHandler != null) {
+      this.selectionHandler.selection(this.entries.get(this.slot));
+    }
   }
 
   private int visibleEntries() {
@@ -280,10 +292,8 @@ public class BigList<T> extends Control {
   }
 
   private void menuNavigateBottom() {
-    final int count = this.entries.size();
-    if(this.slot - this.scroll != Math.min(MAX_VISIBLE_ENTRIES, count) - 1) {
-      playMenuSound(1);
-      this.highlight(this.scroll + Math.min(MAX_VISIBLE_ENTRIES, count) - 1);
+    if(!this.entries.isEmpty()) {
+      this.highlight(this.scroll + this.visibleEntries() - 1);
     }
   }
 
@@ -301,7 +311,7 @@ public class BigList<T> extends Control {
 
   private void menuNavigatePageDown() {
     final int count = this.entries.size();
-    if(this.scroll + MAX_VISIBLE_ENTRIES < count - 1 - MAX_VISIBLE_ENTRIES) {
+    if(this.scroll + MAX_VISIBLE_ENTRIES <= count - MAX_VISIBLE_ENTRIES) {
       this.highlight(this.slot + MAX_VISIBLE_ENTRIES);
       this.scroll += MAX_VISIBLE_ENTRIES;
       this.updateEntries();
@@ -313,7 +323,7 @@ public class BigList<T> extends Control {
   }
 
   private void menuNavigateHome() {
-    if(this.slot != 0) {
+    if(!this.entries.isEmpty() && this.slot != 0) {
       this.scroll = 0;
       this.updateEntries();
       this.highlight(0);
@@ -378,10 +388,7 @@ public class BigList<T> extends Control {
     }
 
     if(action == INPUT_ACTION_MENU_CONFIRM.get() && !repeat) {
-      if(this.selectionHandler != null) {
-        this.selectionHandler.selection(this.getSelected());
-      }
-
+      this.confirmSelection();
       return InputPropagation.HANDLED;
     }
 

@@ -405,15 +405,18 @@ public class LmbAnimationEffect5c implements Effect<EffectManagerParams.AnimType
   private void processLmbType0(final EffectManagerData6c<EffectManagerParams.AnimType> manager, final int tickFip12, final MV managerTransforms) {
     final LmbType0 lmb = (LmbType0)this.lmb_0c;
     final int keyframeIndex = tickFip12 / 0x2000;
-    final int nextKeyframeIndex = (keyframeIndex + 1) % lmb.partAnimations_08[0].keyframeCount_04;
     final float lerpScaleB = (tickFip12 & 0x1fff) / (float)0x2000;
     final float lerpScaleA = 1.0f - lerpScaleB;
 
     //LAB_80116960
     for(int i = 0; i < lmb.objectCount_04; i++) {
       if(this.deffFlags_14[lmb.partAnimations_08[i].partFlagIndex_00] != 0) {
-        final LmbTransforms14 currentKeyframeTransforms = lmb.partAnimations_08[i].keyframes_08[keyframeIndex];
-        final LmbTransforms14 nextKeyframeTransforms = lmb.partAnimations_08[i].keyframes_08[nextKeyframeIndex];
+        // Each part can repeat a shorter track within the manager's cycle.
+        final LmbTransforms14[] keyframes = lmb.partAnimations_08[i].keyframes_08;
+        if(keyframes.length == 0) continue;
+        final int index = keyframeIndex % keyframes.length;
+        final LmbTransforms14 currentKeyframeTransforms = keyframes[index];
+        final LmbTransforms14 nextKeyframeTransforms = keyframes[index + 1 == keyframes.length ? 0 : index + 1];
         manager.params_10.rot_10.set(currentKeyframeTransforms.rot_0c);
         manager.params_10.trans_04.x = (currentKeyframeTransforms.trans_06.x * lerpScaleA + nextKeyframeTransforms.trans_06.x * lerpScaleB);
         manager.params_10.trans_04.y = (currentKeyframeTransforms.trans_06.y * lerpScaleA + nextKeyframeTransforms.trans_06.y * lerpScaleB);

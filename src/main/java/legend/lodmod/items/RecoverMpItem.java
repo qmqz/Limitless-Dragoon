@@ -59,8 +59,11 @@ public class RecoverMpItem extends BattleItem {
       amount = gameState_800babc8.charData_32c.get(charId).stats.getStat(MP_STAT.get()).getMax() * this.percentage / 100;
     }
 
-    this.recover(charId, amount);
-    response.success();
+    if(this.recover(charId, amount) == -2) {
+      response.failure();
+    } else {
+      response.success();
+    }
   }
 
   protected int recover(final int charId,final int amount) {

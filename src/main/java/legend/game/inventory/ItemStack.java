@@ -118,6 +118,13 @@ public class ItemStack implements InventoryEntry<ItemStack> {
     return this;
   }
 
+  /** A removal request can span multiple slots and exceed one stack's limit. */
+  ItemStack removalRequest(final int amount) {
+    final ItemStack request = this.copy();
+    request.size = amount;
+    return request;
+  }
+
   public ItemStack take(final int amount) {
     final ItemStack newStack = new ItemStack(this).setSize(Math.clamp(amount, 0, this.getSize()));
     this.shrink(newStack.getSize());
@@ -157,7 +164,8 @@ public class ItemStack implements InventoryEntry<ItemStack> {
     this.durability -= amount;
 
     while(this.durability <= 0 && this.size > 0) {
-      this.shrink(1);
+      // shrink() ignores stacks whose durability has already reached zero.
+      this.size--;
       if(this.size > 0 && maxDurability > 0) {
         this.durability += maxDurability;
       } else {

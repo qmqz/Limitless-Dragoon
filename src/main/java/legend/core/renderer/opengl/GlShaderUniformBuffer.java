@@ -51,6 +51,11 @@ public class GlShaderUniformBuffer implements ShaderUniformBuffer {
     }
     if(offset == 0L) {
       // Orphan the buffer so back-to-back chunk uploads in large scenes never stall the GL pipeline
+      if((long)buffer.remaining() * Float.BYTES == this.byteSize) {
+        // Replace the store and populate it in one driver call for a complete block.
+        glBufferData(GL_UNIFORM_BUFFER, buffer, GL_STREAM_DRAW);
+        return;
+      }
       glBufferData(GL_UNIFORM_BUFFER, this.byteSize, GL_STREAM_DRAW);
     }
     glBufferSubData(GL_UNIFORM_BUFFER, offset, buffer);

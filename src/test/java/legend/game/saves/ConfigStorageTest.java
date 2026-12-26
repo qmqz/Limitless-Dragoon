@@ -124,6 +124,64 @@ class ConfigStorageTest {
   }
 
   @Test
+  void disablingModBeforeSavingRetainsItsGraphicsPreference() {
+    final RegistryId id = new RegistryId("hd_menus", "hd_portraits");
+    final ConfigRegistry full = new TestConfigRegistry();
+    final ConfigRegistry reduced = new TestConfigRegistry();
+    final BoolConfigEntry portraits = new BoolConfigEntry(true, ConfigStorageLocation.GLOBAL, ConfigCategory.GRAPHICS);
+    full.register(id, portraits);
+    final ConfigCollection config = new ConfigCollection(false);
+    final Path file = this.tempDir.resolve("config.dcnf");
+    ConfigStorage.loadConfig(config, ConfigStorageLocation.GLOBAL, file, full, false);
+    config.setConfig(portraits, false);
+    assertTrue(config.hasUnsavedGlobals());
+
+    config.restoreModGlobals(reduced, config.snapshotModGlobals(full));
+    ConfigStorage.saveConfig(config, ConfigStorageLocation.GLOBAL, file, reduced);
+    assertFalse(config.hasUnsavedGlobals());
+    config.restoreModGlobals(full, config.snapshotModGlobals(reduced));
+    assertFalse(config.getConfig(portraits));
+    final ConfigCollection restarted = new ConfigCollection(false);
+    ConfigStorage.loadConfig(restarted, ConfigStorageLocation.GLOBAL, file, full, false);
+    assertFalse(restarted.getConfig(portraits));
+  }
+
+  @Test
+  void reloadedModDecodesItsGlobalAgainAndDoesNotLeakItIntoCampaigns() {
+    final RegistryId id = new RegistryId("test_mod", "option");
+    final ConfigRegistry old = new TestConfigRegistry();
+    final ConfigRegistry updated = new TestConfigRegistry();
+    final ConfigRegistry migrated = new TestConfigRegistry();
+    final ConfigEntry<Integer> number = new ConfigEntry<>(0, ConfigStorageLocation.GLOBAL, ConfigCategory.GRAPHICS,
+      value -> new byte[]{value.byteValue()}, bytes -> (int)bytes[0]);
+    final BoolConfigEntry toggle = new BoolConfigEntry(false, ConfigStorageLocation.GLOBAL, ConfigCategory.GRAPHICS);
+    final BoolConfigEntry campaign = new BoolConfigEntry(false, ConfigStorageLocation.CAMPAIGN, ConfigCategory.GRAPHICS);
+    old.register(id, number);
+    updated.register(id, toggle);
+    migrated.register(id, campaign);
+    final ConfigCollection config = new ConfigCollection(false);
+    config.setConfig(number, 1);
+    config.restoreModGlobals(updated, config.snapshotModGlobals(old));
+    assertTrue(config.getConfig(toggle));
+    config.restoreModGlobals(migrated, config.snapshotModGlobals(updated));
+    assertFalse(config.getConfig(campaign));
+    assertArrayEquals(new byte[]{1}, config.getUnknownConfigs(ConfigStorageLocation.GLOBAL).get(id));
+  }
+
+  @Test
+  void failedLoadDoesNotArmShutdownSave() throws IOException {
+    final ConfigRegistry registry = new TestConfigRegistry();
+    final BoolConfigEntry flag = new BoolConfigEntry(true, ConfigStorageLocation.GLOBAL, ConfigCategory.GRAPHICS);
+    registry.register(new RegistryId("test_mod", "flag"), flag);
+    final ConfigCollection config = new ConfigCollection(false);
+    final Path file = this.tempDir.resolve("config.dcnf");
+    Files.write(file, new byte[]{1});
+    ConfigStorage.loadConfig(config, ConfigStorageLocation.GLOBAL, file, registry, false);
+    config.setConfig(flag, false);
+    assertFalse(config.hasUnsavedGlobals());
+  }
+
+  @Test
   void boundsChecksMalformedConfigHeadersAndValueLengthsWithoutWipingExistingValues() {
     final ConfigRegistry registry = new TestConfigRegistry();
     final StringConfigEntry greeting = new StringConfigEntry("default", 2, ConfigStorageLocation.GLOBAL, ConfigCategory.GAMEPLAY);
@@ -200,6 +258,15 @@ class ConfigStorageTest {
     assertEquals("kept", loaded.getConfig(before));
     assertTrue(loaded.getConfig(after));
     assertEquals(7, loaded.getConfig(broken));
+
+    final RegistryId id = new RegistryId("test_mod", "broken");
+    final ConfigCollection restarted = new ConfigCollection(false);
+    loaded.setConfig(after, false);
+    ConfigStorage.loadConfig(restarted, ConfigStorageLocation.GLOBAL, serializeConfigs(loaded, ConfigStorageLocation.GLOBAL, registry), registry, false);
+    assertArrayEquals(new byte[]{3}, restarted.getUnknownConfigs(ConfigStorageLocation.GLOBAL).get(id));
+    loaded.setConfig(broken, 7);
+    ConfigStorage.loadConfig(restarted, ConfigStorageLocation.GLOBAL, serializeConfigs(loaded, ConfigStorageLocation.GLOBAL, registry), registry, false);
+    assertArrayEquals(new byte[]{7}, restarted.getUnknownConfigs(ConfigStorageLocation.GLOBAL).get(id));
   }
 
   @Test

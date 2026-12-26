@@ -32,7 +32,7 @@ public final class Awt {
       options.inPreferredConfig = Bitmap.Config.ARGB_8888;
       final Bitmap bitmap = BitmapFactory.decodeStream(in, null, options);
       if(bitmap == null) {
-        return null;
+        throw new IOException("Unreadable image");
       }
       final BufferedImage image = new BufferedImage(bitmap.getWidth(), bitmap.getHeight(), BufferedImage.TYPE_INT_ARGB);
       image.load(bitmap);

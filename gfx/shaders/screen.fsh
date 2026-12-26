@@ -127,9 +127,17 @@ float border(vec2 uv) {
 
 // Adds a vignette shadow to the edges of the image
 float vignette(vec2 uv) {
+	float exponent = vignette_intensity * vignette_opacity;
+	if(exponent <= 0.0) {
+		return 1.0;
+	}
+
+	// Warped samples can lie outside the screen. A negative base makes
+	// pow undefined, even if the border has already set the colour to zero.
+	uv = clamp(uv, 0.0, 1.0);
 	uv *= 1.0 - uv.xy;
 	float vignette = uv.x * uv.y * 15.0;
-	return pow(vignette, vignette_intensity * vignette_opacity);
+	return pow(vignette, exponent);
 }
 
 void main() {

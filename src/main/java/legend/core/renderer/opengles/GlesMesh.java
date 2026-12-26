@@ -251,6 +251,11 @@ public class GlesMesh implements Mesh {
       return;
     }
 
+    // Keep invalid vertex or element ranges out of the driver. Avoid overflowing start + count.
+    if(start < 0 || count < 0 || start > this.count - count) {
+      return;
+    }
+
     bindVao(this.vao);
 
     if(this.useIndices) {

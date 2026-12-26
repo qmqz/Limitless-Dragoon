@@ -225,8 +225,9 @@ public final class HdArtDownload {
     final long before = this.measure() - offset - this.current.length();
     // Only the first entry can have been started or finished by an earlier run
     boolean resumed = true;
-    InputStream in = this.open(part, offset);
+    InputStream in = null;
     try {
+      in = this.open(part, offset);
       while(true) {
         final Entry entry = this.readHeader(in, part, offset);
         if(entry == null) {
@@ -350,16 +351,13 @@ public final class HdArtDownload {
 
     final int code = http.getResponseCode();
     if(code == 404 || code == 410 || code == 416) {
-      http.disconnect();
       throw new Stop(Result.NOT_AVAILABLE);
     }
     if(code != HttpURLConnection.HTTP_PARTIAL) {
-      http.disconnect();
       throw new IOException("HTTP " + code);
     }
     final String range = http.getHeaderField("Content-Range");
     if(range == null || !range.replace(" ", "").equals("bytes" + offset + '-' + (part.size - 1) + '/' + part.size)) {
-      http.disconnect();
       throw new Stop(Result.NOT_AVAILABLE);
     }
     return http.getInputStream();

@@ -289,7 +289,7 @@ public class EquipmentShopExtension extends ShopExtension<Equipment> {
       return false;
     }
 
-    if(gameState_800babc8.gold_94 < entry.price) {
+    if(entry.price < 0 || gameState_800babc8.gold_94 < entry.price) {
       screen.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.shop.not_enough_gold"), MessageBoxType.ALERT, result -> { })));
       this.entry = null;
       return false;
@@ -419,10 +419,9 @@ public class EquipmentShopExtension extends ShopExtension<Equipment> {
                 final EquipItemResult equipResult = equipItem(this.entry.item, characterIndices_800bdbb8.getInt(this.selectedCharSlot));
 
                 if(!equipResult.success) {
-                  gameState_800babc8.charData_32c.get(characterIndices_800bdbb8.getInt(this.selectedCharSlot)).equip(this.entry.item.slot, null);
                   this.screen.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.shop.failed_to_equip", I18n.translate(this.entry.item.getNameTranslationKey())), MessageBoxType.ALERT, onResult -> {})));
                 } else if(equipResult.previousEquipment != null && !giveEquipment(equipResult.previousEquipment)) {
-                  equipItem(equipResult.previousEquipment, characterIndices_800bdbb8.getInt(this.selectedCharSlot));
+                  character.equip(this.entry.item.slot, equipResult.previousEquipment);
                   this.screen.deferAction(() -> menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.shop.inventory_full"), MessageBoxType.ALERT, onResult -> {})));
                 } else {
                   gameState_800babc8.gold_94 -= this.entry.price;

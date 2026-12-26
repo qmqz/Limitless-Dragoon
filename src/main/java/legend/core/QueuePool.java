@@ -6,15 +6,25 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 public class QueuePool<T> {
   private final List<T> queue = new ArrayList<>();
   private final Map<Class<? extends T>, QueueType<? extends T>> pools = new HashMap<>();
+  private final Consumer<? super T> release;
   public boolean ignoreQueues;
 
   private T[] sortArray = (T[])new Object[100];
   private T[] workArray = (T[])new Object[this.sortArray.length];
+
+  public QueuePool() {
+    this(null);
+  }
+
+  public QueuePool(final Consumer<? super T> release) {
+    this.release = release;
+  }
 
   public <U extends T> void addType(final Class<U> cls, final Supplier<U> constructor) {
     this.pools.put(cls, new QueueType<>(constructor));
@@ -47,6 +57,10 @@ public class QueuePool<T> {
     this.queue.clear();
 
     for(final var entry : this.pools.values()) {
+      // Ignored acquisitions are cached too, even though they never enter the queue.
+      if(this.release != null) {
+        entry.releaseAcquired(this.release);
+      }
       entry.reset();
     }
   }

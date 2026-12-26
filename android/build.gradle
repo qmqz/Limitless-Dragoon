@@ -284,8 +284,60 @@ tasks.register('stageSharedSources', Sync) {
 // String.format in bytecode since the receiver is arbitrary.
 // ---------------------------------------------------------------------------
 
+// Android 12 on the Pocket Advance has dispatched fastutil interface calls to
+// unrelated methods in compiled code. Keep this dependency off the Android
+// classpath altogether. Desktop sources and jars retain their original API.
+def androidCollections = { String text ->
+  if(!text.contains('import it.unimi.dsi.fastutil.')) return text
+
+  text = text.replaceAll(/(?m)^import it\.unimi\.dsi\.fastutil\.[\w.]+;/, '')
+  final helpers = 'legend.game.android.AndroidCollections.'
+  // Constant camera and submap tables are read-only. Mutable party and
+  // script lists need primitive getters even in callers without an import.
+  if(text.contains('IntList.of(')) {
+    text = text.replace('IntList.of(', 'java.util.List.of(')
+               .replace('IntList ', 'java.util.List<Integer> ')
+  }
+  text = text.replace('IntSet uniqueIds = new IntOpenHashSet();', 'var uniqueIds = new ' + helpers + 'MonsterIds();')
+             .replaceAll(/\b(IntArrayList|IntList)\b/, helpers + 'IntList')
+             .replaceAll(/\b(FloatArrayList|FloatList)\b/, helpers + 'Depths')
+             .replace('FloatFloatImmutablePair', helpers + 'Pan')
+             .replace('Float2FloatFunction', helpers + 'DistanceModifier')
+             .replace('Int2IntFunction', 'java.util.function.IntUnaryOperator')
+             .replace('BooleanConsumer', 'java.util.function.Consumer<Boolean>')
+             .replace('Object2BooleanFunction<U>', 'java.util.function.Function<U, Boolean>')
+             .replace('IntSets.EMPTY_SET', 'java.util.Collections.emptySet()')
+             .replace('IntSets.unmodifiable(', 'java.util.Collections.unmodifiableSet(')
+             .replaceAll(/\bIntSet\b/, 'java.util.Set<Integer>')
+             .replace('new IntOpenHashSet()', 'new java.util.HashSet<>()')
+             .replace('new IntLinkedOpenHashSet()', 'new java.util.LinkedHashSet<>()')
+
+  text = text.replace('Int2ObjectMap<', 'java.util.Map<Integer, ')
+             .replace('new Int2ObjectOpenHashMap<>()', 'new java.util.HashMap<>()')
+             .replace('Int2IntMap ', 'java.util.Map<Integer, Integer> ')
+             .replace('new Int2IntOpenHashMap()', 'new java.util.HashMap<>()')
+             .replace('fileMap.defaultReturnValue(-1);', '')
+             .replace('fileMap.get(real)', 'fileMap.getOrDefault(real, -1)')
+             .replace('virtualSizeMap.get(virtual)', 'virtualSizeMap.getOrDefault(virtual, 0)')
+             .replace('.int2IntEntrySet()', '.entrySet()')
+             .replace('.getIntKey()', '.getKey()')
+             .replaceAll(/Object2IntMap<(\w+(?:<\?>)?)>/, 'java.util.Map<$1, Integer>')
+             .replace('new Object2IntOpenHashMap<>()', 'new java.util.HashMap<>()')
+             .replace('new Object2IntLinkedOpenHashMap<>()', 'new java.util.LinkedHashMap<>()')
+             .replace('Object2IntMap.Entry::getIntValue', 'java.util.Map.Entry::getValue')
+             .replace('Object2IntMap.Entry::getKey', 'java.util.Map.Entry::getKey')
+             .replace('idMap.getInt(id)', 'idMap.getOrDefault(id, 0)')
+             .replace('indices.getInt(save.locationName)', 'indices.getOrDefault(save.locationName, 0)')
+             .replace('.removeInt(character)', '.remove(character)')
+  return text
+}
+
 // Regexes applied to every staged upstream line.
 def sharedRegexTransforms = [
+  // Includes event and battle consumers that infer the map type with var.
+  [~/\.object2IntEntrySet\(\)/, '.entrySet()'],
+  [~/\.getIntValue\(\)/, '.getValue()'],
+  [~/\.mergeInt\(/, '.merge('],
   // Both `Math.clamp` and `java.lang.Math.clamp` spellings occur upstream
   [~/java\.lang\.Math\.clamp\(/, 'legend.game.android.JdkCompat.clamp('],
   [~/(?<![\w.])Math\.clamp\(/, 'legend.game.android.JdkCompat.clamp('],
@@ -411,6 +463,12 @@ def sharedLiteralTransforms = [
     'public static int vsyncMode_8007a3b8 = Math.max(1, legend.game.android.FrameCap.minVsync());',
   ],
   'legend/game/Scus94491BpeSegment.java': [
+    'targetFps / hz':
+    'legend.game.android.FrameCap.limitInterpolatedFps(targetFps) / hz',
+    'CONFIG.getConfig(CoreMod.SMOOTH_BATTLES_CONFIG.get()).fps / hz':
+    'legend.game.android.FrameCap.limitInterpolatedFps(CONFIG.getConfig(CoreMod.SMOOTH_BATTLES_CONFIG.get()).fps) / hz',
+    '    loadAndRenderMenus();':
+    '    legend.game.android.GameLog.menuStep("Rendering controls");\n    loadAndRenderMenus();\n    legend.game.android.GameLog.menuStep("Controls queued");',
     'vsyncMode_8007a3b8 = 2;':
     'vsyncMode_8007a3b8 = Math.max(2, legend.game.android.FrameCap.minVsync());',
     // Read-side clamps too, so tightening the cap takes effect mid-scene
@@ -495,11 +553,6 @@ def sharedLiteralTransforms = [
     'vsyncMode_8007a3b8 = Math.max(1, legend.game.android.FrameCap.minVsync());',
     'vsyncMode_8007a3b8 = 2;':
     'vsyncMode_8007a3b8 = Math.max(2, legend.game.android.FrameCap.minVsync());',
-    // Issue #58: floorMod float rounding can return exactly TWO_PI, making
-    // radToPsxDeg return 4096 and >>9 index 8 in an 8-slot array. Upstream's
-    // own copy of this pattern at ~5289 masks with & 0xfff — apply the same.
-    'final int directionMaskIndex = MathHelper.radToPsxDeg(MathHelper.floorMod(this.wmapCameraAndLights19c0_800c66b0.currMapRotation_70.y - this.mapState_800c6798.previousPlayerRotation_c2 - 0.875f * MathHelper.PI, MathHelper.TWO_PI)) >> 9;':
-    'final int directionMaskIndex = (MathHelper.radToPsxDeg(MathHelper.floorMod(this.wmapCameraAndLights19c0_800c66b0.currMapRotation_70.y - this.mapState_800c6798.previousPlayerRotation_c2 - 0.875f * MathHelper.PI, MathHelper.TWO_PI)) & 0xfff) >> 9;',
   ],
   'legend/game/credits/Credits.java': [
     'vsyncMode_8007a3b8 = 1;':
@@ -523,10 +576,27 @@ def sharedLiteralTransforms = [
       final Addition addition = REGISTRIES.additions.getEntry(id).get();''',
   ],
   'legend/game/saves/ConfigCollection.java': [
+    // Mod boots reset event listeners. Observe only live edits here, before
+    // posting the source-less event shared by live and detached collections.
+    'EVENTS.postEvent(new ConfigUpdatedEvent(config));':
+    '''if(this == legend.core.GameEngine.CONFIG) {
+        ((legend.core.platform.AndroidPlatformManager)legend.core.GameEngine.PLATFORM).onConfigUpdated(config);
+      }
+      EVENTS.postEvent(new ConfigUpdatedEvent(config));''',
     'final Class<?> caller = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).getCallerClass();':
     'final Class<?> caller = legend.game.android.JdkCompat.callerClass();',
   ],
   'legend/core/renderer/opengles/GlesMesh.java': [
+    // Retiring the title meshes when entering a menu also uses fastutil.
+    // These are lifetime checks only, never per-draw lookups.
+    'import it.unimi.dsi.fastutil.ints.Int2ObjectMap;': '',
+    'import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;': '',
+    'Int2ObjectMap<Mesh>': 'java.util.HashMap<Integer, Mesh>',
+    'new Int2ObjectOpenHashMap<>()': 'new java.util.HashMap<>()',
+    '    if(this.useIndices) {\n      glDrawElements(this.mode, this.count,':
+    '    legend.game.android.KonkrDiagnostics.draw(this.name, 0, this.count, this.count);\n    if(this.useIndices) {\n      glDrawElements(this.mode, this.count,',
+    '    if(this.useIndices) {\n      glDrawElements(this.mode, count,':
+    '    legend.game.android.KonkrDiagnostics.draw(this.name, start, count, this.count);\n    if(this.useIndices) {\n      glDrawElements(this.mode, count,',
     // Adreno drivers emit a HIGH-severity debug message ("unable to generate a
     // triangle primitive because there are less than 3 vertices") and can
     // misbehave when a triangle mode is drawn with fewer than 3 vertices. Skip
@@ -610,8 +680,19 @@ import java.awt.image.BufferedImage;
       throw new RuntimeException(e);
     }''',
   ],
+  // Android 12 on the KONKR failed in both fastutil values() and fastIterator().
+  // Use the same direct glyph table for every font producer and consumer.
   'legend/core/font/FontManager.java': [
+    'import it.unimi.dsi.fastutil.chars.Char2ObjectMap;': '',
+    'import it.unimi.dsi.fastutil.chars.Char2ObjectMaps;': '',
+    'import it.unimi.dsi.fastutil.chars.Char2ObjectOpenHashMap;': '',
+    'Char2ObjectMaps.emptyMap()': 'new AndroidGlyphs()',
+    'Char2ObjectMap<Glyph> glyphs = new Char2ObjectOpenHashMap<>()': 'AndroidGlyphs glyphs = new AndroidGlyphs()',
     'jsonGlyphs.keySet()': 'legend.game.android.JdkCompat.keySet(jsonGlyphs)',
+  ],
+  'legend/core/font/JapaneseFont.java': [
+    'import it.unimi.dsi.fastutil.chars.Char2ObjectOpenHashMap;': '',
+    'new Char2ObjectOpenHashMap<Glyph>()': 'new AndroidGlyphs()',
   ],
   // Upstream's INVALID font fallback (FontManager.get's catch path) is itself
   // a crash: path is null → init() NPEs at getFileName, and a null/absent
@@ -619,12 +700,14 @@ import java.awt.image.BufferedImage;
   // all of them — a broken font renders per-char lineBox fallbacks instead of
   // taking the game down (observed on-device as Font.init NPE at title).
   'legend/core/font/Font.java': [
+    'import it.unimi.dsi.fastutil.chars.Char2ObjectMap;': '',
+    'Char2ObjectMap<Glyph> glyphs': 'AndroidGlyphs glyphs',
     '    if(this.texture == null) {':
       '    if(this.texture == null && this.path != null) {',
     '    if(this.obj == null) {':
       '    if(this.obj == null && this.glyphs != null) {',
     '      for(final Glyph glyph : this.glyphs.values()) {':
-      '      for(final Glyph glyph : AndroidGlyphs.inMeshOrder(this.glyphs)) {',
+      '      for(final Glyph glyph : this.glyphs.inMeshOrder()) {',
     '    final Glyph glyph = this.glyphs.get(chr);':
       '    final Glyph glyph = this.glyphs == null ? null : this.glyphs.get(chr);',
     '    if(!this.glyphs.containsKey(chr)) {':
@@ -805,11 +888,45 @@ import java.awt.image.BufferedImage;
     // Options > Save location — Android-only storage picker, available in
     // both the title-menu and in-game Options screens.
     '  public static final RegistryDelegate<MonitorConfigEntry> MONITOR_CONFIG = CONFIG_REGISTRAR.register("monitor", MonitorConfigEntry::new);':
-      '  public static final RegistryDelegate<MonitorConfigEntry> MONITOR_CONFIG = CONFIG_REGISTRAR.register("monitor", MonitorConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.SaveLocationConfigEntry> SAVE_LOCATION_CONFIG = CONFIG_REGISTRAR.register("save_location", legend.game.android.SaveLocationConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.GameDataConfigEntry> GAME_DATA_LOCATION_CONFIG = CONFIG_REGISTRAR.register("game_data_location", legend.game.android.GameDataConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.DynamicResolutionConfigEntry> DYNAMIC_RESOLUTION_CONFIG = CONFIG_REGISTRAR.register("dynamic_resolution", legend.game.android.DynamicResolutionConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.RendererConfigEntry> RENDERER_BACKEND_CONFIG = CONFIG_REGISTRAR.register("renderer_backend", legend.game.android.RendererConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.FrameRateCapConfigEntry> FRAME_RATE_CAP_CONFIG = CONFIG_REGISTRAR.register("fps_cap", legend.game.android.FrameRateCapConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.DebugLogConfigEntry> DEBUG_LOGGING_CONFIG = CONFIG_REGISTRAR.register("debug_logging", legend.game.android.DebugLogConfigEntry::new);',
+      '  public static final RegistryDelegate<MonitorConfigEntry> MONITOR_CONFIG = CONFIG_REGISTRAR.register("monitor", MonitorConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.SaveLocationConfigEntry> SAVE_LOCATION_CONFIG = CONFIG_REGISTRAR.register("save_location", legend.game.android.SaveLocationConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.GameDataConfigEntry> GAME_DATA_LOCATION_CONFIG = CONFIG_REGISTRAR.register("game_data_location", legend.game.android.GameDataConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.DynamicResolutionConfigEntry> DYNAMIC_RESOLUTION_CONFIG = CONFIG_REGISTRAR.register("dynamic_resolution", legend.game.android.DynamicResolutionConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.RendererConfigEntry> RENDERER_BACKEND_CONFIG = CONFIG_REGISTRAR.register("renderer_backend", legend.game.android.RendererConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.BatterySaverConfigEntry> BATTERY_SAVER_CONFIG = CONFIG_REGISTRAR.register("battery_saver", legend.game.android.BatterySaverConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.FrameRateCapConfigEntry> FRAME_RATE_CAP_CONFIG = CONFIG_REGISTRAR.register("fps_cap", legend.game.android.FrameRateCapConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.DebugLogConfigEntry> DEBUG_LOGGING_CONFIG = CONFIG_REGISTRAR.register("debug_logging", legend.game.android.DebugLogConfigEntry::new);',
+  ],
+  // Keep row visibility off the same fastutil interface dispatch path that
+  // failed in Font.init. The lists are small and Boolean values are cached.
+  'legend/game/inventory/screens/VerticalLayoutScreen.java': [
+    'import it.unimi.dsi.fastutil.booleans.BooleanArrayList;': '',
+    'import it.unimi.dsi.fastutil.booleans.BooleanList;': '',
+    'BooleanList visible = new BooleanArrayList();': 'List<Boolean> visible = new ArrayList<>();',
+    'this.visible.getBoolean(': 'this.visible.get(',
+  ],
+  'legend/game/inventory/screens/NewCampaignScreen.java': [
+    '    ConfigPresetManager.loadPresetList().forEach(this.optionPresets::addOption);':
+    '    legend.game.android.GameLog.watchPresetMenu("New Game");\n    ConfigPresetManager.loadPresetList().forEach(this.optionPresets::addOption);\n    legend.game.android.GameLog.menuStep("Selecting campaign preset");',
+    '    final Button editPresets = new Button(':
+    '    legend.game.android.GameLog.menuStep("Creating campaign buttons");\n    final Button editPresets = new Button(',
+  ],
+  'legend/game/inventory/screens/OptionsPresetsScreen.java': [
+    '    ConfigPresetManager.loadPresetList().forEach(this.presetList::addOption);':
+    '    legend.game.android.GameLog.watchPresetMenu("Options");\n    ConfigPresetManager.loadPresetList().forEach(this.presetList::addOption);\n    legend.game.android.GameLog.menuStep("Selecting options preset");',
+    '    this.edit = new Button(':
+    '    legend.game.android.GameLog.menuStep("Creating options buttons");\n    this.edit = new Button(',
+  ],
+  // KONKR Android 12: after JIT compilation the IntList.contains(int) call
+  // in renderUi lands in AbstractIntCollection.removeAll and crashes ART.
+  // The only operation besides membership is hiding tile 18 on blank saves.
+  'legend/game/types/Renderable58.java': [
+    'import it.unimi.dsi.fastutil.ints.IntArrayList;': '',
+    'import it.unimi.dsi.fastutil.ints.IntList;': '',
+    'IntList metricsBlacklist = new IntArrayList();': 'java.util.BitSet metricsBlacklist = new java.util.BitSet(0);',
+  ],
+  'legend/game/inventory/screens/controls/BlankSaveCard.java': [
+    'metricsBlacklist.add(18)': 'metricsBlacklist.set(18)',
+  ],
+  'legend/game/Menus.java': [
+    'renderable.metricsBlacklist.contains(metricsIndex)': 'renderable.metricsBlacklist.get(metricsIndex)',
+    '      menuStack.pushScreen(destScreen.get());':
+    '      final MenuScreen destination = destScreen.get();\n      legend.game.android.GameLog.menuStep("Screen constructed");\n      menuStack.pushScreen(destination);\n      legend.game.android.GameLog.menuStep("Screen pushed");',
   ],
   'legend/game/saves/ConfigPresetManager.java': [
-    '    LOGGER.info("Loading options presets");':
-    '    LOGGER.info("Loading options presets");\n    legend.game.android.GameLog.watchPresetMenu();',
     'Files.createDirectories(path.toAbsolutePath().getParent());':
     'Files.createDirectories(legend.game.android.JdkCompat.absolute(path).getParent());',
     'Files.createTempFile(path.toAbsolutePath().getParent(), "preset-", ".tmp")':
@@ -846,6 +963,8 @@ import java.awt.image.BufferedImage;
     'super(0.65f, ConfigStorageLocation.GLOBAL, ConfigCategory.CONTROLS, TouchControlsOpacityConfigEntry::serializer, data -> deserializer(data, 0.65f));',
   ],
   'legend/core/GameEngine.java': [
+    'ConfigStorage.loadConfig(CONFIG, ConfigStorageLocation.GLOBAL, Path.of("config.dcnf"));':
+    'ConfigStorage.loadConfig(CONFIG, ConfigStorageLocation.GLOBAL, legend.game.android.JdkCompat.absolute(Path.of("config.dcnf")));\n      legend.game.android.FrameCap.setBatterySaver(CONFIG.getConfig(CoreMod.BATTERY_SAVER_CONFIG.get()));',
     'Files.createDirectories(Path.of("saves"));':
     'Files.createDirectories(legend.game.android.AndroidEnv.savesPath());',
     // patchDir stays internal (shipped scripts); filesDir/cache/backups
@@ -892,13 +1011,11 @@ import java.awt.image.BufferedImage;
     }''',
   ],
   'legend/core/platform/PlatformManager.java': [
-    // The ms-floored Thread.sleep here both truncates the nanos budget and
-    // overshoots — parkNanos wakes much closer to the tick deadline, which
-    // (with eglSwapInterval(1)) is what paces frames to vsync boundaries.
-    'DebugHelper.sleep(Math.max(0, nextAction.nanosUntilNextRun() / 1_000_000));':
-    'legend.game.android.PerfLog.loopSample(System.nanoTime() - legend.game.android.PerfLog.loopIterStart);\n      legend.game.android.JdkCompat.sleepNanos(nextAction.nanosUntilNextRun());',
+    // Instrument the same nanosecond wait used on desktop.
+    'java.util.concurrent.locks.LockSupport.parkNanos(nextAction.nanosUntilNextRun());':
+    'if(legend.game.android.PerfLog.enabled && legend.game.android.PerfLog.loopIterStart != 0) legend.game.android.PerfLog.loopSample(System.nanoTime() - legend.game.android.PerfLog.loopIterStart);\n      legend.game.android.JdkCompat.sleepNanos(nextAction.nanosUntilNextRun());',
     '      this.removeWindows(toRemove);':
-    '      this.removeWindows(toRemove);\n      legend.game.android.PerfLog.loopIterStart = System.nanoTime();',
+    '      this.removeWindows(toRemove);\n      legend.game.android.PerfLog.loopIterStart = legend.game.android.PerfLog.enabled ? System.nanoTime() : 0;',
   ],
   'legend/game/unpacker/scripts/ScriptPatcher.java': [
     // Issues #61-64: upstream's script patches are authored against retail
@@ -981,6 +1098,7 @@ import java.awt.image.BufferedImage;
         this.delete();
       }
       this.shader = cachedProgram;
+      this.refreshUniforms();
       this.options = this.optionsSupplier.apply(this);
       return;
     }''',
@@ -990,6 +1108,8 @@ import java.awt.image.BufferedImage;
     '    if(glGetProgrami(shader, GL_LINK_STATUS) == 0) {\n      LOGGER.error("Program link error: %s", glGetProgramInfoLog(shader));\n      glDeleteProgram(shader);\n      return 0;\n    } else {\n      legend.game.android.ShaderBinaryCache.store(this.name, this.shaderCacheMaterial.toString(), shader);\n    }',
   ],
   'legend/core/renderer/RenderEngine.java': [
+    '          this.renderBatch(this.mainBatch, applyEffects);':
+    '          legend.game.android.GameLog.menuStep("Drawing main batch");\n          this.renderBatch(this.mainBatch, applyEffects);\n          legend.game.android.GameLog.menuStep("Main batch drawn");',
     // Deque, not List, so the List-based addLast rewrite can't take it
     'this.tasks.addLast(task);': 'this.tasks.offerLast(task);',
     // Driver pipeline finalization is deferred to first draw on mobile; draw
@@ -998,13 +1118,13 @@ import java.awt.image.BufferedImage;
     '    this.battleTmdShaderOptions = this.battleTmdShader.makeOptions();\n    legend.game.android.ShaderWarmup.warmup();',
     // Slow-frame + p50/p95/max logging for in-game perf hunting (PerfLog)
     '        final long frameTime = System.nanoTime() - this.lastFrame;':
-    '        final long frameTime = System.nanoTime() - this.lastFrame;\n        legend.game.android.PerfLog.frame(frameTime);',
+    '        final long frameTime = System.nanoTime() - this.lastFrame;\n        if(legend.game.android.PerfLog.enabled) legend.game.android.PerfLog.frame(frameTime);',
     // 45fps cap: not expressible as a vsync divisor, so FrameCap drives the
     // same frameSkip path upstream uses for gameSpeedMultiplier — the 60Hz
     // sim tick is untouched while every 4th tick drops GL submission and
     // re-presents the previous buffer (pacing preserved, 45fps out).
     '    if(this.frameSkip) {\n      if(this.frameSkipIndex == Config.getGameSpeedMultiplier() - 1) {':
-    '    if(legend.game.android.FrameCap.renderSkipActive(this.window.getFpsLimit())) {\n      this.frameSkipIndex = legend.game.android.FrameCap.skipIndex();\n      if(this.frameSkipIndex == 0) {\n        this.renderBufferIndex = (this.renderBufferIndex + 1) % RENDER_BUFFER_COUNT;\n      }\n    } else if(this.frameSkip) {\n      if(this.frameSkipIndex == Config.getGameSpeedMultiplier() - 1) {',
+    '    if(legend.game.android.FrameCap.renderSkipActive(this.window.getFpsLimit())) {\n      this.frameSkipIndex = legend.game.android.FrameCap.skipIndex(this.window.getFpsLimit());\n      if(this.frameSkipIndex == 0) {\n        this.renderBufferIndex = (this.renderBufferIndex + 1) % RENDER_BUFFER_COUNT;\n      }\n    } else if(this.frameSkip) {\n      if(this.frameSkipIndex == Config.getGameSpeedMultiplier() - 1) {',
     // Publish the frame's captured UI text for GameInspector (a11y nodes on
     // the surface + the loopback /screen endpoint).
     '''  private void renderFrame() {
@@ -1059,6 +1179,8 @@ import java.awt.image.BufferedImage;
     'catch(IllegalAccessException | RuntimeException | LinkageError | OutOfMemoryError e) {fail(e);}',
   ],
   'seraphim/hdmenus/Lettering.java': [
+    'Char2ObjectMap<Glyph>': 'AndroidGlyphs',
+    'import it.unimi.dsi.fastutil.chars.Char2ObjectMap;': 'import legend.core.font.AndroidGlyphs;',
     'Ink ink=cache.computeIfAbsent(chr,this::typeset);':
     '''Ink ink=null;
         try {ink=cache.computeIfAbsent(chr,this::typeset);}
@@ -1080,6 +1202,8 @@ import java.awt.image.BufferedImage;
     'HexFormat.of().formatHex(hash.digest())': 'String.format("%064x",new java.math.BigInteger(1,hash.digest()))',
   ],
   'legend/game/title/Ttle.java': [
+    '      this.menuTransitionState_800c6728 = 3;':
+    '      legend.game.android.GameLog.menuStep("Title objects released");\n      this.menuTransitionState_800c6728 = 3;',
     'vsyncMode_8007a3b8 = 2;':
     'vsyncMode_8007a3b8 = Math.max(2, legend.game.android.FrameCap.minVsync());',
   ],
@@ -1148,6 +1272,7 @@ tasks.register('patchStagedSources', Sync) {
         text = text.replace(needle, needle.contains('\r\n') ? replacement.replace('\n', '\r\n') : replacement)
       }
 
+      text = androidCollections(text)
       sharedRegexTransforms.each { pattern, replacement ->
         text = text.replaceAll(pattern, replacement)
       }
@@ -1406,6 +1531,24 @@ tasks.register('packageSharedClasses', Jar) {
     }
   }
   from('../src/main/resources') {
+    // Android-only options share the engine's normal translation and help lookup.
+    filesMatching('lod_core/lang/*.lang') { details ->
+      final labels = [
+        'en.lang': ['Battery Saver', 'Limits gameplay rendering to 30 fps and 720p.\\nTurn off to restore your usual settings.'],
+        'de.lang': ['Energiesparmodus', 'Begrenzt die Darstellung auf 30 FPS und 720p.\\nAusschalten stellt die bisherigen Werte wieder her.'],
+        'es.lang': ['Ahorro de batería', 'Limita el juego a 30 FPS y 720p. Al desactivarlo,\\nse recuperan tus ajustes habituales.'],
+        'fr.lang': ['Économie de batterie', 'Limite le rendu à 30 IPS et 720p. Désactivez cette\\noption pour rétablir vos réglages.'],
+        'it.lang': ['Risparmio energetico', 'Limita la grafica a 30 FPS e 720p. Disattiva per\\nripristinare le tue impostazioni.'],
+        'ja.lang': ['省電力モード', '描画を最大30FPS・720pに制限します。\\nオフにすると元の設定に戻ります。'],
+        'pt_BR.lang': ['Economia de bateria', 'Limita a renderização a 30 FPS e 720p. Desative\\npara restaurar as configurações anteriores.'],
+      ][details.name]
+      if(labels != null) {
+        filter { line ->
+          line.startsWith('lod_core.config.resolution.label=') ?
+            line + '\nlod_core.config.battery_saver.label=' + labels[0] + '\nlod_core.config.battery_saver.help=' + labels[1] : line
+        }
+      }
+    }
     filesMatching('lod_core/lang/en.lang') {
       // Labels for the Resolution enum rungs added by the staged-source
       // transform (960/1200/1680/1920/2400/2880). Filter is per line.
@@ -1597,7 +1740,6 @@ dependencies {
   sharedDeps 'commons-io:commons-io:2.18.0'
 
   sharedDeps 'com.github.slugify:slugify:3.0.7'
-  sharedDeps 'it.unimi.dsi:fastutil:8.5.15'
   sharedDeps 'com.google.code.findbugs:jsr305:3.0.2'
   sharedDeps 'org.jspecify:jspecify:1.0.0'
 

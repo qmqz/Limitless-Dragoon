@@ -76,19 +76,16 @@ public final class LegacyUI {
         try(var in=Art.open(LegacyUI.class,"LegacyUI",key+".png")){
             if(in==null)throw new IOException("Missing resource "+key);
             byte[] bytes=in.readAllBytes();
-            var data=java.nio.ByteBuffer.allocate(bytes.length);
-            try{
-                data.put(bytes).flip();
-                var t=Texture.create("Legacy UI "+key,b->{
-                    Art.pixels(b,data);
-                    b.minFilter(true);b.magFilter(true);
-                    b.wrapS(false);b.wrapT(false);
-                });
-                t.persistent=true;
-                textures.put(key,t);
-                if(TRACE)System.out.printf("LEGACY_DRAW %s %dx%d%n",key,t.width,t.height);
-                return t;
-            }finally{}
+            var data=java.nio.ByteBuffer.wrap(bytes);
+            var t=Texture.create("Legacy UI "+key,b->{
+                Art.pixels(b,data);
+                b.minFilter(true);b.magFilter(true);
+                b.wrapS(false);b.wrapT(false);
+            });
+            t.persistent=true;
+            textures.put(key,t);
+            if(TRACE)System.out.printf("LEGACY_DRAW %s %dx%d%n",key,t.width,t.height);
+            return t;
         }
     }
     private Obj quad(int w,int h,boolean credit){

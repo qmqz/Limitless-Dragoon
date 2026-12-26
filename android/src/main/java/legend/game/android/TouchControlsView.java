@@ -11,7 +11,6 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.util.SparseArray;
 import android.view.MotionEvent;
 import android.view.View;
@@ -170,6 +169,8 @@ public class TouchControlsView extends View {
   private volatile float opacity = 1.0f;
   /** pointerId -> x,y for fingers that landed on a control or the d-pad */
   private final SparseArray<float[]> active = new SparseArray<>();
+  /** Accessibility taps must never share an Android finger ID (0 and above). */
+  private int nextTapId = -2;
   /** Tokens (InputButton / InputAxis) currently held by active pointers */
   private final Set<Object> heldTokens = new HashSet<>();
   private final Set<Object> tmpTokens = new HashSet<>();
@@ -248,6 +249,11 @@ public class TouchControlsView extends View {
     this.symbolPaint.setStrokeCap(Paint.Cap.ROUND);
     this.letterPaint.setTextAlign(Paint.Align.CENTER);
     this.letterPaint.setFakeBoldText(true);
+  }
+
+  @Override
+  protected void onAttachedToWindow() {
+    super.onAttachedToWindow();
     AndroidInput.overlay = this;
   }
 
@@ -491,7 +497,8 @@ public class TouchControlsView extends View {
     this.layout();
   }
 
-  private void releaseAllInputs() {
+  /** UI thread. A focus change or detachment need not deliver ACTION_CANCEL. */
+  public void releaseAllInputs() {
     for(final Object token : this.heldTokens) {
       this.emit(token, false);
     }
@@ -523,7 +530,7 @@ public class TouchControlsView extends View {
   /** Called from AndroidInput when a physical gamepad reports input. */
   public void onPhysicalGamepadInput() {
     this.post(() -> {
-      if(!this.editing) {
+      if(!this.editing && this.active.size() == 0) {
         this.setVisibility(GONE);
       }
     });
@@ -608,7 +615,7 @@ public class TouchControlsView extends View {
 
     this.updateHeldTokens();
 
-    if(this.active.size() == 0 && ev.getActionMasked() != MotionEvent.ACTION_MOVE || ev.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+    if(ev.getActionMasked() == MotionEvent.ACTION_UP) {
       this.gestureConsumed = false;
     }
 
@@ -1003,16 +1010,25 @@ public class TouchControlsView extends View {
     return c.label;
   }
 
-  /** Feed a brief tap at view coords through the normal touch path. */
+  /** A synthetic ACTION_UP with ID 0 would release the player's first finger. */
   private void tapAt(final float x, final float y) {
-    final long now = SystemClock.uptimeMillis();
-    final MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0);
-    this.handleTouch(down);
-    down.recycle();
+    if(this.editing) {
+      final Ctrl button = hit(this.editButtons, x, y);
+      if(button != null) this.pressEditButton(button);
+      return;
+    }
+    final int id = this.nextTapId--;
+    if(this.hit(x, y) == null) {
+      if(!this.dpadShown() || !this.inDpad(x, y)) return;
+      this.dpadPointers.add(id);
+    }
+    this.active.put(id, new float[] {x, y});
+    this.updateHeldTokens();
     this.postDelayed(() -> {
-      final MotionEvent up = MotionEvent.obtain(now, now + 60, MotionEvent.ACTION_UP, x, y, 0);
-      this.handleTouch(up);
-      up.recycle();
+      if(this.active.get(id) == null) return;
+      this.active.remove(id);
+      this.dpadPointers.remove(id);
+      this.updateHeldTokens();
     }, 60);
   }
 
@@ -1299,6 +1315,7 @@ public class TouchControlsView extends View {
 
   @Override
   protected void onDetachedFromWindow() {
+    this.releaseAllInputs();
     super.onDetachedFromWindow();
     if(AndroidInput.overlay == this) {
       AndroidInput.overlay = null;

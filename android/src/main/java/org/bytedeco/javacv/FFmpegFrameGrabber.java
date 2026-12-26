@@ -64,7 +64,8 @@ public class FFmpegFrameGrabber implements AutoCloseable {
   private int sampleRate;
   private int audioChannels;
   private long lengthInTime;
-  private int pixelFormat;
+  private boolean videoOnly;
+  private boolean hasAudioTrack;
   private boolean closeInputStream;
   private boolean audioOnly;
 
@@ -85,7 +86,9 @@ public class FFmpegFrameGrabber implements AutoCloseable {
   }
 
   public void setPixelFormat(final int pixelFormat) {
-    this.pixelFormat = pixelFormat;
+    // VideoPlayer uses separate grabbers. Its image reader only needs audio
+    // metadata to decide whether to open the sample reader.
+    this.videoOnly = true;
   }
 
   /**
@@ -102,7 +105,7 @@ public class FFmpegFrameGrabber implements AutoCloseable {
   }
 
   public boolean hasAudio() {
-    return this.audioDecoder != null;
+    return this.hasAudioTrack;
   }
 
   public void setCloseInputStream(final boolean closeInputStream) {
@@ -113,27 +116,35 @@ public class FFmpegFrameGrabber implements AutoCloseable {
     try {
       // File.getAbsolutePath() resolves against user.dir ("/"), not the real cwd
       final String path = legend.game.android.JdkCompat.absolute(this.file.toPath()).toString();
-      this.videoExtractor = new MediaExtractor();
-      this.videoExtractor.setDataSource(path);
-      this.audioExtractor = new MediaExtractor();
-      this.audioExtractor.setDataSource(path);
+      final MediaExtractor tracks;
+      if(this.audioOnly) {
+        tracks = this.audioExtractor = new MediaExtractor();
+      } else {
+        tracks = this.videoExtractor = new MediaExtractor();
+      }
+      tracks.setDataSource(path);
+      final int videoTrack = this.audioOnly ? -1 : findTrack(tracks, "video/");
+      final int audioTrack = findTrack(tracks, "audio/");
 
-      final int videoTrack = findTrack(this.videoExtractor, "video/");
-      final int audioTrack = findTrack(this.audioExtractor, "audio/");
-
-      if(videoTrack >= 0 && !this.audioOnly) {
+      if(videoTrack >= 0) {
         this.startVideo(videoTrack);
       }
 
       if(audioTrack >= 0) {
-        this.audioExtractor.selectTrack(audioTrack);
-        final MediaFormat audioFormat = this.audioExtractor.getTrackFormat(audioTrack);
+        this.hasAudioTrack = true;
+        final MediaFormat audioFormat = tracks.getTrackFormat(audioTrack);
         this.sampleRate = audioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE);
         this.audioChannels = audioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
         if(audioFormat.containsKey(MediaFormat.KEY_DURATION)) {
           this.lengthInTime = Math.max(this.lengthInTime, audioFormat.getLong(MediaFormat.KEY_DURATION));
         }
 
+        if(this.videoOnly && !this.audioOnly) return;
+        if(this.audioExtractor == null) {
+          this.audioExtractor = new MediaExtractor();
+          this.audioExtractor.setDataSource(path);
+        }
+        this.audioExtractor.selectTrack(audioTrack);
         this.audioDecoder = MediaCodec.createDecoderByType(audioFormat.getString(MediaFormat.KEY_MIME));
         this.audioDecoder.configure(audioFormat, null, null, 0);
         this.audioDecoder.start();
@@ -385,7 +396,9 @@ public class FFmpegFrameGrabber implements AutoCloseable {
     final int cropTop = crop != null ? crop.top : 0;
     final int width = crop != null ? crop.width() : image.getWidth();
     final int height = crop != null ? crop.height() : image.getHeight();
-    final int totalBytes = width * height * 3;
+    final int totalBytes = Math.multiplyExact(Math.multiplyExact(width, height), 3);
+    this.imageWidth = width;
+    this.imageHeight = height;
 
     if(this.rgbBuffer == null || this.rgbBuffer.capacity() < totalBytes) {
       this.rgbBuffer = ByteBuffer.allocateDirect(totalBytes);
@@ -402,9 +415,9 @@ public class FFmpegFrameGrabber implements AutoCloseable {
     final int vRow = planes[2].getRowStride();
     final int vPix = planes[2].getPixelStride();
 
-    final int yOff = yBuf.position() + cropTop * yRow + cropLeft * yPix;
-    final int uOff = uBuf.position() + (cropTop >> 1) * uRow + (cropLeft >> 1) * uPix;
-    final int vOff = vBuf.position() + (cropTop >> 1) * vRow + (cropLeft >> 1) * vPix;
+    final int yOff = planeOffset(yBuf, yRow, yPix, cropLeft, cropTop, width, height);
+    final int uOff = planeOffset(uBuf, uRow, uPix, cropLeft >> 1, cropTop >> 1, (width + 1) >> 1, (height + 1) >> 1);
+    final int vOff = planeOffset(vBuf, vRow, vPix, cropLeft >> 1, cropTop >> 1, (width + 1) >> 1, (height + 1) >> 1);
 
     yuv2rgb(
       yBuf, yOff, yRow, yPix,
@@ -413,6 +426,17 @@ public class FFmpegFrameGrabber implements AutoCloseable {
       this.rgbBuffer, width, height);
     this.rgbBuffer.position(0).limit(totalBytes);
     return width * 3;
+  }
+
+  // JNI gets raw addresses. Check the last sample the converter will actually
+  // read, allowing a final row without trailing stride padding.
+  static int planeOffset(final ByteBuffer buf, final int row, final int pixel, final int left, final int top, final int width, final int height) {
+    final long start = buf.position() + (long)top * row + (long)left * pixel;
+    final long last = start + (height - 1L) * row + (width - 1L) * pixel;
+    if(!buf.isDirect() || row <= 0 || pixel <= 0 || left < 0 || top < 0 || width <= 0 || height <= 0 || start >= buf.limit() || last >= buf.limit()) {
+      throw new IllegalArgumentException("Invalid YUV plane extent");
+    }
+    return (int)start;
   }
 
   /**
@@ -441,8 +465,8 @@ public class FFmpegFrameGrabber implements AutoCloseable {
   public void setFrameNumber(final int frameNumber) throws Exception {
     // Upstream only seeks back to the start; seek to the closest sync point
     // before the target timestamp either way.
-    this.videoExtractor.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
     if(this.videoDecoder != null) {
+      this.videoExtractor.seekTo(0, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
       this.videoDecoder.flush();
     }
     this.videoInputDone = false;
@@ -473,6 +497,7 @@ public class FFmpegFrameGrabber implements AutoCloseable {
   }
 
   public void release() throws Exception {
+    this.hasAudioTrack = false;
     if(this.videoDecoder != null) {
       this.videoDecoder.release();
       this.videoDecoder = null;

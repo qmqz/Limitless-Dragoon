@@ -140,6 +140,10 @@ public final class AudioThread implements Runnable {
     LOGGER.info("Reinitializing audio");
 
     synchronized(this) {
+      if(this.destroyed) {
+        return;
+      }
+
       final boolean overrideWasPlaying = this.musicOverride != null && this.musicOverride.isPlaying();
       final boolean[] active = new boolean[this.sources.size()];
       for(int i = 0; i < this.sources.size(); i++) {
@@ -215,7 +219,12 @@ public final class AudioThread implements Runnable {
         return;
       }
 
-      alcMakeContextCurrent(this.audioContext);
+      if(!alcMakeContextCurrent(this.audioContext)) {
+        LOGGER.error("Failed to activate audio context: %#x", alcGetError(this.audioDevice));
+        this.destroyInternal();
+        this.paused = true;
+        return;
+      }
       LOGGER.info(AUDIO_THREAD_MARKER, "Created audio context %#x", this.audioContext);
 
       this.alcCapabilities = ALC.createCapabilities(this.audioDevice);
@@ -252,9 +261,10 @@ public final class AudioThread implements Runnable {
 
     synchronized(this) {
       this.pendingXa = null;
+      // A decoder can be open even when there was no device to initialize its source.
+      this.clearMusicOverride();
 
       if(!this.runStarted && this.audioDevice != 0) {
-        this.clearMusicOverride();
         this.destroyInternal();
         if(this.xaPlayer != null) {
           this.xaPlayer.unloadOpusFile();
@@ -601,12 +611,12 @@ public final class AudioThread implements Runnable {
       if(this.musicOverride != null) {
         // Nothing ticks without a device, so the change has to happen right away
         synchronized(this.musicOverride) {
-          return this.musicOverride.changeSequenceVolumeOverTime(volume, this.audioDevice != 0 ? time : 0);
+          return this.musicOverride.changeSequenceVolumeOverTime(volume, this.musicOverride.isInitialized() ? time : 0);
         }
       }
 
       synchronized(this.sequencer) {
-        return this.sequencer.changeSequenceVolumeOverTime(volume, time);
+        return this.sequencer.changeSequenceVolumeOverTime(volume, this.sequencer.isInitialized() ? time : 0);
       }
     }
   }
@@ -746,12 +756,13 @@ public final class AudioThread implements Runnable {
     synchronized(this) {
       if(this.musicOverride != null) {
         synchronized(this.musicOverride) {
-          return this.musicOverride.getSequenceVolumeOverTimeFlags();
+          return this.musicOverride.isInitialized() ? this.musicOverride.getSequenceVolumeOverTimeFlags() : 0;
         }
       }
 
       synchronized(this.sequencer) {
-        return this.sequencer.getVolumeOverTimeFlags();
+        // A device loss can suspend an in-progress ramp indefinitely. Release waiting scripts.
+        return this.sequencer.isInitialized() ? this.sequencer.getVolumeOverTimeFlags() : 0;
       }
     }
   }

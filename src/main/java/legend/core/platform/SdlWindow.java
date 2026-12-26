@@ -123,6 +123,8 @@ public class SdlWindow extends Window {
 
   public SdlWindow(final SdlPlatformManager manager, final String title, final int width, final int height) {
     this.manager = manager;
+    this.width = width;
+    this.height = height;
     this.monitor = this.getMonitorFromConfig();
     this.vidMode = SDL_GetDesktopDisplayMode(this.monitor);
 
@@ -312,7 +314,9 @@ public class SdlWindow extends Window {
       final IntBuffer y = stack.mallocInt(1);
       if(!SDL_GetWindowSizeInPixels(this.window, x, y)) {
         LOGGER.warn("SDL_GetWindowSizeInPixels failed (%s); falling back to SDL_GetWindowSize", SDL_GetError());
-        SDL_GetWindowSize(this.window, x, y);
+        if(!this.err(SDL_GetWindowSize(this.window, x, y), "GetWindowSize")) {
+          return;
+        }
       }
 
       this.width = x.get(0);
@@ -414,8 +418,10 @@ public class SdlWindow extends Window {
       final IntBuffer pHeight = stack.mallocInt(1);
       final SDL_Rect displayRect = SDL_Rect.malloc(stack);
 
-      this.err(SDL_GetWindowSize(this.window, pWidth, pHeight), "GetWindowSize");
-      this.err(SDL_GetDisplayBounds(this.monitor, displayRect), "GetDisplayBounds");
+      if(!this.err(SDL_GetWindowSize(this.window, pWidth, pHeight), "GetWindowSize") ||
+         !this.err(SDL_GetDisplayBounds(this.monitor, displayRect), "GetDisplayBounds")) {
+        return;
+      }
 
       LOGGER.info("Centering window (window [%d, %d], display [%d, %d, %d, %d])", pWidth.get(0), pHeight.get(0), displayRect.x(), displayRect.y(), displayRect.w(), displayRect.h());
 
@@ -430,16 +436,19 @@ public class SdlWindow extends Window {
   private void moveToMonitor() {
     try(final MemoryStack stack = stackPush()) {
       final SDL_Rect displayRect = SDL_Rect.malloc(stack);
-      this.err(SDL_GetDisplayBounds(this.monitor, displayRect), "GetDisplayBounds");
+      if(!this.err(SDL_GetDisplayBounds(this.monitor, displayRect), "GetDisplayBounds")) {
+        return;
+      }
       LOGGER.info("Moving to display [%d, %d, %d, %d]", displayRect.x(), displayRect.y(), displayRect.w(), displayRect.h());
       this.err(SDL_SetWindowPosition(this.window, displayRect.x(), displayRect.y()), "SetWindowPosition");
     }
   }
 
-  private void err(final boolean status, final String action) {
+  private boolean err(final boolean status, final String action) {
     if(!status) {
       LOGGER.error("SDL error (%s): %s", action, SDL_GetError());
     }
+    return status;
   }
 
   @Override

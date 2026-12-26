@@ -108,11 +108,10 @@ final class LanguageDiscs {
   }
 
   /**
-   * For the setup screen. Doesn't ask the unpacker, because that remembers the
-   * game data location from when it's first used, and it can still be changed.
+   * Pass the current folder explicitly because setup can still change the game data location.
    */
   static boolean installed(final LanguageDisc language) {
-    return Files.isRegularFile(root(language).resolve(LanguageDiscUnpacker.VERSION_FILE));
+    return LanguageDiscUnpacker.isUnpacked(language, root(language));
   }
 
   private static Path root(final LanguageDisc language) {
@@ -181,10 +180,23 @@ final class LanguageDiscs {
   /** The files can get lost after they were unpacked, for example on an SD card. Without the text nothing else is used either. */
   private static void clearIfDamaged(final LanguageDisc language) {
     final Path root = root(language);
-    if(!installed(language)) {
+    final Path version = root.resolve(LanguageDiscUnpacker.VERSION_FILE);
+    if(!Files.isRegularFile(version)) {
       return;
     }
 
+    final File damaged = damagedFile(language, root);
+    if(damaged != null) {
+      Log.w(TAG, damaged + " is missing or invalid, unpacking " + name(language) + " again");
+      try {
+        Files.deleteIfExists(version);
+      } catch(final IOException | RuntimeException e) {
+        Log.w(TAG, "Failed to clear the version of " + name(language), e);
+      }
+    }
+  }
+
+  private static File damagedFile(final LanguageDisc language, final Path root) {
     final List<String> required = new ArrayList<>(List.of(LanguageDiscUnpacker.TEXT_FILE, LanguageDiscUnpacker.NAMES_FILE));
     if(language == LanguageDisc.JAPANESE) {
       required.add("font.bin");
@@ -192,14 +204,9 @@ final class LanguageDiscs {
     for(final String name : required) {
       final File file = root.resolve(name).toFile();
       if(!file.isFile() || file.length() == 0 || name.equals("font.bin") && file.length() != language.characters().length() * 144L) {
-        Log.w(TAG, file + " is missing, unpacking " + name(language) + " again");
-        try {
-          Files.deleteIfExists(root.resolve(LanguageDiscUnpacker.VERSION_FILE));
-        } catch(final IOException | RuntimeException e) {
-          Log.w(TAG, "Failed to clear the version of " + name(language), e);
-        }
-        return;
+        return file;
       }
     }
+    return null;
   }
 }

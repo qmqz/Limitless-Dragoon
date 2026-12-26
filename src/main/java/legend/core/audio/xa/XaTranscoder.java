@@ -152,7 +152,9 @@ public class XaTranscoder {
 
     this.interpolationCounter = 160;
     for(int channel = 0; channel < this.channels; channel++) {
-      System.arraycopy(EMPTY, 0, this.sourceBuffer[channel], 0, EMPTY.length);
+      // processSector copies this tail into the interpolation history before decoding.
+      final short[] source = this.sourceBuffer[channel];
+      System.arraycopy(EMPTY, 0, source, source.length - EMPTY.length, EMPTY.length);
     }
   }
 

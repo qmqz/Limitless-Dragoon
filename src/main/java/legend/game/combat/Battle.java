@@ -859,7 +859,7 @@ public class Battle extends EngineState<Battle> {
       gameState.items_2e9.clear();
       gameState.items_2e9.setMaxSize(snapshot.inventory.getMaxSize());
       for(int i = 0; i < snapshot.inventory.getSize(); i++) {
-        gameState.items_2e9.give(snapshot.inventory.get(i).copy());
+        gameState.items_2e9.give(snapshot.inventory.get(i).copy(), true);
       }
     } finally {
       gameState.items_2e9.enableEvents();
@@ -4710,8 +4710,8 @@ public class Battle extends EngineState<Battle> {
 
         if(state.hasFlag(FLAG_MONSTER)) { // Monster
           final CombatantStruct1a8 enemyCombatant = data.combatant_144;
-          goldGainedFromCombat_800bc920 += enemyCombatant.gold_196;
-          totalXpFromCombat_800bc95c += enemyCombatant.xp_194;
+          goldGainedFromCombat_800bc920 = addReward(goldGainedFromCombat_800bc920, enemyCombatant.gold_196, CONFIG.getConfig(CoreMod.BATTLE_GOLD_MULTIPLIER.get()));
+          totalXpFromCombat_800bc95c = addReward(totalXpFromCombat_800bc95c, enemyCombatant.xp_194, CONFIG.getConfig(CoreMod.BATTLE_XP_MULTIPLIER.get()));
 
           if(!state.hasFlag(FLAG_NO_LOOT)) { // Hasn't already dropped loot
             for(final CombatantStruct1a8.ItemDrop drop : enemyCombatant.drops) {
@@ -8874,6 +8874,18 @@ public class Battle extends EngineState<Battle> {
     //LAB_800ef798
   }
 
+  static int addReward(final int total, final int amount, final int multiplier) {
+    if(multiplier == 1 || amount <= 0) return total + amount;
+    return (int)java.lang.Math.min(99_999_999L, total + (long)amount * multiplier);
+  }
+
+  private int adjustPlayerDamage(final BattleEntity27c attacker, final BattleEntity27c defender, final int damage) {
+    if(damage > 0 && attacker instanceof PlayerBattleEntity && defender instanceof MonsterBattleEntity && CONFIG.getConfig(CoreMod.ONE_HIT_KILLS.get())) {
+      return java.lang.Math.max(damage, defender.stats.getStat(HP_STAT.get()).getCurrent());
+    }
+    return damage;
+  }
+
   public void initPlayerBattleEntityStats(final PlayerBattleEntity player) {
     player.spells.clear();
     for(final RegistryId spellId : player.character.getUnlockedSpells()) {
@@ -8882,6 +8894,12 @@ public class Battle extends EngineState<Battle> {
 
     //LAB_800ef400
     player.stats.set(player.character.stats);
+    player.stats.getStat(HP_STAT.get()).bindUnlimited(() -> CONFIG.getConfig(CoreMod.INFINITE_HP.get()));
+    final VitalsStat mp = player.stats.getStat(MP_STAT.get());
+    if(mp != null) {
+      mp.bindUnlimited(() -> CONFIG.getConfig(CoreMod.INFINITE_MP.get()));
+    }
+    player.stats.getStat(SP_STAT.get()).bindUnlimited(() -> CONFIG.getConfig(CoreMod.INFINITE_SP.get()));
 
     final UnaryStat attack = player.stats.getStat(ATTACK_STAT.get());
     final UnaryStat magicAttack = player.stats.getStat(MAGIC_ATTACK_STAT.get());
@@ -9136,7 +9154,7 @@ public class Battle extends EngineState<Battle> {
 
     final int damage = EVENTS.postEvent(new AttackEvent(this, attacker, defender, AttackType.PHYSICAL, CoreMod.PHYSICAL_DAMAGE_FORMULA.calculate(attacker, defender))).damage;
 
-    script.params_20[2].set(damage);
+    script.params_20[2].set(this.adjustPlayerDamage(attacker, defender, damage));
     script.params_20[3].set(this.determineAttackSpecialEffects(attacker, defender, AttackType.PHYSICAL));
     return FlowControl.CONTINUE;
   }
@@ -9173,7 +9191,7 @@ public class Battle extends EngineState<Battle> {
     }
 
     //LAB_800f27ec
-    script.params_20[3].set(damage);
+    script.params_20[3].set(this.adjustPlayerDamage(attacker, defender, damage));
     script.params_20[4].set(this.determineAttackSpecialEffects(attacker, defender, AttackType.DRAGOON_MAGIC_STATUS_ITEMS));
     return FlowControl.CONTINUE;
   }
@@ -9209,7 +9227,7 @@ public class Battle extends EngineState<Battle> {
     }
 
     //LAB_800f2970
-    script.params_20[3].set(damage);
+    script.params_20[3].set(this.adjustPlayerDamage(attacker, defender, damage));
     script.params_20[4].set(this.determineAttackSpecialEffects(attacker, defender, AttackType.ITEM_MAGIC));
     this.applyItemSpecialEffects(attacker, defender);
     return FlowControl.CONTINUE;
@@ -9444,10 +9462,11 @@ public class Battle extends EngineState<Battle> {
 
   @Method(0x800f9380L)
   public static void applyBuffOrDebuff(final BattleEntity27c attacker, final BattleEntity27c defender) {
-         for(int i = 0; i < 8; i++) {
+    // Only self-casts tick down immediately. Multiple monsters can share a character ID.
+    final int turnCount = attacker == defender ? 4 : 3;
+    for(int i = 0; i < 8; i++) {
       // This has been intentionally changed to attacker.buffType. Defender.buffType was always set to attacker.buffType anyway.
       if((attacker.spell_94.buffType_0a & (0x80 >> i)) != 0) {
-        final int turnCount = attacker.charId_272 != defender.charId_272 ? 3 : 4;
         final int amount = i < 4 ? 50 : -50;
 
         switch(i % 4) {

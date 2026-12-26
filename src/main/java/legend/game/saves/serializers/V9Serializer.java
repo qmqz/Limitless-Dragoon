@@ -99,13 +99,13 @@ public final class V9Serializer {
     }
 
     for(int i = 0; i < goodsCount; i++) {
-      savedGame.goodsIds.add(data.readRegistryId(offset));
+      savedGame.goodsIds.add(SaveMigrator.resolveId(REGISTRIES.goods, data.readRegistryId(offset)));
     }
 
     final int charDataCount = data.readUShort(offset);
 
     for(int charIndex = 0; charIndex < charDataCount; charIndex++) {
-      final RegistryId templateId = data.readRegistryId(offset);
+      final RegistryId templateId = SaveMigrator.resolveId(REGISTRIES.characterTemplates, data.readRegistryId(offset));
       final CharacterTemplate template = REGISTRIES.characterTemplates.getEntry(templateId).get();
       savedGame.characters.add(template.deserialize(data, offset));
       savedGame.charPortraits.add(new Rect4i(data.readShort(offset), data.readShort(offset), data.readShort(offset), data.readShort(offset)));

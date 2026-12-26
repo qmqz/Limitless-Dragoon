@@ -8,6 +8,7 @@ import legend.game.saves.ConfigStorage;
 import legend.game.saves.ConfigStorageLocation;
 import legend.game.saves.InventoryEntry;
 import legend.game.saves.RetailSavedGame;
+import legend.game.saves.SaveMigrator;
 import legend.game.saves.SaveVersion;
 import legend.game.saves.SavedGame;
 import legend.game.saves.SeveredSavedCharacterV1;
@@ -99,7 +100,7 @@ public final class LegacySerializer {
       for(int i = 0; i < 2; i++) {
         final int packed = data.readInt(offset);
 
-        for(int bit = 0; bit < 32; bit++) {
+        for(int bit = 0; bit < 32 && i * 32 + bit < LodMod.GOODS_IDS.length; bit++) {
           if((packed & (1 << bit)) != 0) {
             savedGame.goodsIds.add(LodMod.id(LodMod.GOODS_IDS[i * 32 + bit]));
           }
@@ -131,7 +132,7 @@ public final class LegacySerializer {
         equipmentId = data.readRegistryId(offset);
       } else {
         final int id = data.readUByte(offset);
-        final String idStr = LodMod.EQUIPMENT_IDS[id];
+        final String idStr = id < LodMod.EQUIPMENT_IDS.length ? LodMod.EQUIPMENT_IDS[id] : "";
 
         if(idStr.isBlank()) {
           LOGGER.warn("Skipping unknown equipment ID %#x", id);
@@ -151,7 +152,7 @@ public final class LegacySerializer {
         itemId = data.readRegistryId(offset);
       } else {
         final int id = data.readUByte(offset);
-        final String idStr = LodMod.ITEM_IDS[id - 192];
+        final String idStr = id >= 192 && id - 192 < LodMod.ITEM_IDS.length ? LodMod.ITEM_IDS[id - 192] : "";
 
         if(idStr.isBlank()) {
           LOGGER.warn("Skipping unknown item ID %#x", id);
@@ -203,18 +204,14 @@ public final class LegacySerializer {
       }
 
       for(int i = 0; i < equipmentSlotCount; i++) {
-        final EquipmentSlot slot;
-        final RegistryId equipmentId;
-
         if(version.ordinal() >= SaveVersion.V4.ordinal()) {
-          slot = EquipmentSlot.valueOf(data.readAscii(offset));
-          equipmentId = data.readRegistryId(offset);
+          SaveMigrator.readEquipmentSlot(data, offset, charData.equipmentIds);
         } else {
-          slot = EquipmentSlot.fromLegacy(i);
-          equipmentId = LodMod.id(LodMod.EQUIPMENT_IDS[data.readUByte(offset)]);
+          final int id = data.readUByte(offset);
+          if(id < LodMod.EQUIPMENT_IDS.length && !LodMod.EQUIPMENT_IDS[id].isBlank()) {
+            charData.equipmentIds.put(EquipmentSlot.fromLegacy(i), LodMod.id(LodMod.EQUIPMENT_IDS[id]));
+          }
         }
-
-        charData.equipmentIds.put(slot, equipmentId);
       }
 
       if(version.ordinal() >= SaveVersion.V7.ordinal()) {
@@ -223,7 +220,7 @@ public final class LegacySerializer {
         final int oldAdditionIndex = data.readShort(offset) - additionOffsets_8004f5ac[charIndex];
 
         if(CHARACTER_ADDITIONS[charIndex].length != 0) {
-          if(oldAdditionIndex >= 0) {
+          if(oldAdditionIndex >= 0 && oldAdditionIndex < CHARACTER_ADDITIONS[charIndex].length) {
             charData.selectedAddition = CHARACTER_ADDITIONS[charIndex][oldAdditionIndex].getId();
           } else {
             charData.selectedAddition = CHARACTER_ADDITIONS[charIndex][0].getId();

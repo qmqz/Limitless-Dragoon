@@ -1,0 +1,23 @@
+Limestone Cave, waterfall slide
+SC computes fractional travel times. Movement and rotation read rounded integer
+ticks, but subtracting 1 from a fractional counter never reaches exactly zero.
+Shift by zero to read the same integer tick count and store it as an integer.
+Only repeat while ticks remain, including when the segment is already complete.
+--- original
++++ modified
+@@ -480,6 +480,7 @@
+ jmp_cmp !=, 0x0, stor[24], inl[:LABEL_55]
+ return
+ LABEL_56:
+ mov stor[27], stor[31]
++shr 0x0, stor[31]
+ call 102, stor[0], stor[28], stor[29], stor[30]
+ sub stor[28], stor[24]
+@@ -500,6 +501,6 @@
+ gosub inl[:LABEL_60]
+ yield
+ decr stor[31]
+-jmp_cmp !=, 0x0, stor[31], inl[:LABEL_59]
++jmp_cmp >, stor[31], 0x0, inl[:LABEL_59]
+ return
+ LABEL_60:

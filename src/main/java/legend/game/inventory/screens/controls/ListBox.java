@@ -329,11 +329,8 @@ public class ListBox<T> extends Control {
       this.scroll--;
       this.updateEntries();
       this.select(this.slot);
-    } else if(this.visibleEntries() > 1 && this.allowWrapY) {
-      playMenuSound(1);
-      this.scroll = this.getEntries().size() > 7 ? this.getEntries().size() - 7 : 0;
-      this.updateEntries();
-      this.select(this.getEntries().size() > 6 ? 6 : this.getEntries().size() - 1);
+    } else if(this.allowWrapY) {
+      this.menuNavigateEnd();
     }
   }
 
@@ -346,11 +343,8 @@ public class ListBox<T> extends Control {
       this.scroll++;
       this.updateEntries();
       this.select(this.slot);
-    } else if(this.visibleEntries() > 1 && this.allowWrapY) {
-      playMenuSound(1);
-      this.scroll = 0;
-      this.updateEntries();
-      this.select(0);
+    } else if(this.allowWrapY) {
+      this.menuNavigateHome();
     }
   }
 

@@ -82,7 +82,7 @@ public class Inventory implements Iterable<ItemStack> {
    * @return Any portion of the stack that couldn't fit into the inventory, or EMPTY if the whole stack was added
    */
   public ItemStack give(final ItemStack stack) {
-    return this.give(stack.copy(), false);
+    return stack.isEmpty() ? ItemStack.EMPTY : this.give(stack.copy(), false);
   }
 
   /**
@@ -93,8 +93,12 @@ public class Inventory implements Iterable<ItemStack> {
    * @return Any portion of the stack that couldn't fit into the inventory, or EMPTY if the whole stack was added
    */
   public ItemStack give(final ItemStack stack, final boolean force) {
+    if(stack.isEmpty()) {
+      return ItemStack.EMPTY;
+    }
+
     if(!this.enableEvents) {
-      return this.giveImpl(stack, false);
+      return this.giveImpl(stack, force);
     }
 
     final GiveItemEvent event = EVENTS.postEvent(new GiveItemEvent(this, stack, force ? OverflowMode.OVERFLOW : OverflowMode.FAIL));
@@ -103,23 +107,37 @@ public class Inventory implements Iterable<ItemStack> {
       return stack;
     }
 
-    final Inventory temp = new Inventory(this);
-    temp.disableEvents();
-
-    boolean overflowed = false;
-    for(int i = 0; i < event.givenItems.size(); i++) {
-      if(!temp.give(event.givenItems.get(i)).isEmpty()) {
-        overflowed = true;
-        break;
+    // Only multi-item, all-or-nothing grants need a simulated inventory.
+    if(event.overflowMode == OverflowMode.FAIL) {
+      if(event.givenItems.size() == 1) {
+        if(!this.hasRoom(event.givenItems.get(0))) {
+          return stack;
+        }
+      } else {
+        final Inventory temp = new Inventory(this);
+        temp.disableEvents();
+        for(int i = 0; i < event.givenItems.size(); i++) {
+          if(!temp.give(event.givenItems.get(i)).isEmpty()) {
+            return stack;
+          }
+        }
       }
     }
 
-    if(event.overflowMode == OverflowMode.FAIL && overflowed) {
-      return stack;
-    }
-
-    for(int i = 0; i < event.givenItems.size(); i++) {
-      this.giveImpl(event.givenItems.get(i), event.overflowMode == OverflowMode.OVERFLOW);
+    final boolean overflow = event.overflowMode == OverflowMode.OVERFLOW;
+    if(event.givenItems.size() == 1) {
+      this.giveImpl(event.givenItems.get(0), overflow);
+    } else {
+      // Mods may repeat the same mutable stack. Snapshot all grants before
+      // merging any of them, just as the capacity check does.
+      final ItemStack[] grants = new ItemStack[event.givenItems.size()];
+      for(int i = 0; i < grants.length; i++) {
+        final ItemStack item = event.givenItems.get(i);
+        grants[i] = item.isEmpty() ? ItemStack.EMPTY : item.copy();
+      }
+      for(final ItemStack grant : grants) {
+        this.giveImpl(grant, overflow);
+      }
     }
 
     return ItemStack.EMPTY;
@@ -133,6 +151,7 @@ public class Inventory implements Iterable<ItemStack> {
    * @return Any portion of the stack that couldn't fit into the inventory, or EMPTY if the whole stack was added
    */
   private ItemStack giveImpl(final ItemStack stack, final boolean force) {
+    if(stack.isEmpty()) return ItemStack.EMPTY;
     ItemStack remaining = stack;
 
     // Try to merge the stack into our current stacks
@@ -183,16 +202,28 @@ public class Inventory implements Iterable<ItemStack> {
    * @return Any portion of the stack that couldn't be removed, or EMPTY if all items were removed
    */
   public ItemStack take(ItemStack stack) {
+    if(stack.isEmpty()) return ItemStack.EMPTY;
     if(this.enableEvents) {
-      final TakeItemEvent event = EVENTS.postEvent(new TakeItemEvent(this, stack));
+      // A listener can edit the quantity in place before another cancels.
+      final ItemStack request = stack.removalRequest(stack.getSize());
+      final TakeItemEvent event = EVENTS.postEvent(new TakeItemEvent(this, request));
 
       if(event.isCanceled() || event.stack.isEmpty()) {
         return stack;
       }
 
-      stack = event.stack;
+      if(event.stack == request) {
+        // Consume the caller's request as before, but only after approval.
+        stack.shrink(stack.getSize() - request.getSize());
+      } else {
+        stack = event.stack;
+      }
     }
 
+    return this.takeImpl(stack);
+  }
+
+  private ItemStack takeImpl(final ItemStack stack) {
     for(int i = 0; i < this.stacks.size(); i++) {
       final ItemStack invStack = this.stacks.get(i);
 
@@ -236,19 +267,19 @@ public class Inventory implements Iterable<ItemStack> {
    */
   public ItemStack takeFromSlot(final int slot, final int amount) {
     final ItemStack stack = this.stacks.get(slot);
-    ItemStack toTake = new ItemStack(stack).setSize(Math.clamp(amount, 0, stack.getSize()));
+    if(amount <= 0) return ItemStack.EMPTY;
+    ItemStack toTake = stack.removalRequest(amount);
 
     if(this.enableEvents) {
       final TakeItemEvent event = EVENTS.postEvent(new TakeItemEvent(this, toTake));
 
       if(event.isCanceled() || event.stack.isEmpty()) {
-        return new ItemStack(stack).setSize(amount);
+        return stack.removalRequest(amount);
       }
 
-      if(!event.stack.isSameItem(toTake)) {
-        // Event changed the item, use the regular take method to take from
-        // wherever we can since it no longer matches the item in this slot
-        return this.take(event.stack);
+      if(!stack.isSameItem(event.stack)) {
+        // The event has already been processed for this request.
+        return this.takeImpl(event.stack);
       }
 
       toTake = event.stack;
@@ -267,7 +298,7 @@ public class Inventory implements Iterable<ItemStack> {
     final int remaining = toTake.getSize() - originalSize;
     if(remaining > 0) {
       // The selected slot didn't have enough items in it, try to pull the rest from elsewhere in the inventory
-      return this.take(new ItemStack(toTake.getItem(), remaining));
+      return this.takeImpl(toTake.removalRequest(remaining));
     }
 
     // We took all items, nothing to see here
@@ -296,26 +327,17 @@ public class Inventory implements Iterable<ItemStack> {
    * Check if there's room to fit the entire stack in this inventory
    */
   public boolean hasRoom(final ItemStack stack) {
-    if(stack.canStack()) {
-      // Check if we can merge into other stacks
-      int remaining = stack.getSize();
-
-      for(int i = 0; i < this.stacks.size(); i++) {
-        final ItemStack s = this.stacks.get(i);
-
-        if(s.isSameItem(stack)) {
-          remaining -= s.getRemainingCapacity();
-
-          if(remaining <= 0) {
-            // Other stacks of this item had enough room
-            return true;
-          }
-        }
+    if(this.maxSize == 0 || this.stacks.size() < this.maxSize) return true;
+    int remaining = stack.getSize();
+    for(int i = 0; i < this.stacks.size(); i++) {
+      final ItemStack current = this.stacks.get(i);
+      if(current.isEmpty()) return true;
+      if(current.isSameItem(stack)) {
+        remaining -= current.getRemainingCapacity();
+        if(remaining <= 0) return true;
       }
     }
-
-    // Return true if there's room for a new stack
-    return this.maxSize == 0 || this.stacks.size() < this.maxSize;
+    return remaining <= 0;
   }
 
   @Override

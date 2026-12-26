@@ -64,7 +64,7 @@ public class Credits extends EngineState<Credits> {
 
   private List<FileData> creditTims_800d1ae0;
   private int fadeOutTicks_800d1ae4;
-  private boolean creditTimsLoaded_800d1ae8;
+  private volatile boolean creditTimsLoaded_800d1ae8;
   private int creditsPassed_800d1aec;
   private int creditIndex_800d1af0;
 
@@ -574,7 +574,7 @@ public class Credits extends EngineState<Credits> {
           //LAB_800eca68
         } else {
           //LAB_800eca70
-          credit.brightnessAngle_14 = credit.brightnessAngle_14 + 1.0f / (3 - vsyncMode_8007a3b8);
+          credit.brightnessAngle_14 += vsyncMode_8007a3b8 * 0.5f;
 
           final float brightnessAngle = credit.brightnessAngle_14;
           if(prevCredit.type_08 == CreditsType.DIRECTOR_3) {
@@ -597,7 +597,7 @@ public class Credits extends EngineState<Credits> {
       //LAB_800ecd90
       case UNUSED_4 -> {
         if(credit.y_0c < -credit.height_10 / 2 && scroll != 0) {
-          credit.brightnessAngle_14 += 6.0f / (3 - vsyncMode_8007a3b8);
+          credit.brightnessAngle_14 += vsyncMode_8007a3b8 * 3.0f;
           final float brightnessAngle = credit.brightnessAngle_14;
           credit.colour_00.x = cos(MathHelper.psxDegToRad(brightnessAngle)) * 0.5f;
           credit.colour_00.y = cos(MathHelper.psxDegToRad(brightnessAngle)) * 0.5f;
@@ -664,7 +664,7 @@ public class Credits extends EngineState<Credits> {
           this.renderQuad(credit, x, y);
 
           //LAB_800eba4c
-          credit.scroll_12 = credit.scroll_12 + 1.0f / (3 - vsyncMode_8007a3b8);
+          credit.scroll_12 += vsyncMode_8007a3b8 * 0.5f;
         }
 
         //LAB_800eb3a4
@@ -676,7 +676,7 @@ public class Credits extends EngineState<Credits> {
             credit.state_16 = CreditState.LOAD_0;
           } else {
             //LAB_800ebb84
-            credit.scroll_12 = credit.scroll_12 + 1.0f / (3 - vsyncMode_8007a3b8);
+            credit.scroll_12 += vsyncMode_8007a3b8 * 0.5f;
           }
         }
       }
@@ -698,9 +698,9 @@ public class Credits extends EngineState<Credits> {
 
   @Method(0x800eae6cL)
   private void waitForCreditsFadeOut() {
-    this.fadeOutTicks_800d1ae4++;
+    this.fadeOutTicks_800d1ae4 += vsyncMode_8007a3b8;
 
-    if(this.fadeOutTicks_800d1ae4 >= 16 * (3 - vsyncMode_8007a3b8)) {
+    if(this.fadeOutTicks_800d1ae4 >= 32) {
       //LAB_800eaea0
       this.loadingStage++;
     }

@@ -39,6 +39,8 @@ public class TmdParticle extends ParticleEffectData98 {
   private int tpage_56;
 
   private final MV particleTransforms = new MV();
+  private final ParticleMetrics48 metrics = new ParticleMetrics48();
+  private final Vector3f rotatedPosition = new Vector3f();
   private final Matrix4f glTransforms = new Matrix4f();
 
   public TmdParticle(final ParticleManager manager, @Nullable final BattleObject parentBobj, final ParticleEffectData98Inner24 effectInner, final int type, final int count) {
@@ -154,15 +156,12 @@ public class TmdParticle extends ParticleEffectData98 {
 
       if(inst.tick(manager)) {
         inst.beforeRender(manager);
-        final Vector3f colour = new Vector3f();
-        inst.tickAttributes(manager, colour);
+        final ParticleMetrics48 particleMetrics = this.metrics;
+        inst.tickAttributes(manager, particleMetrics.colour0_40);
+        rotateAndTranslateEffect(manager, null, inst.particlePosition_50, this.rotatedPosition);
 
-        final Vector3f rotatedAndTranslatedPosition = new Vector3f();
-        rotateAndTranslateEffect(manager, null, inst.particlePosition_50, rotatedAndTranslatedPosition);
-
-        final ParticleMetrics48 particleMetrics = new ParticleMetrics48();
         particleMetrics.flags_00 = manager.params_10.flags_00;
-        particleMetrics.translation_18.set(inst.managerTranslation_2c).add(rotatedAndTranslatedPosition);
+        particleMetrics.translation_18.set(inst.managerTranslation_2c).add(this.rotatedPosition);
 
         particleMetrics.scale_28.set(
           manager.params_10.scale_16.x + inst.scaleHorizontal_06,
@@ -171,7 +170,6 @@ public class TmdParticle extends ParticleEffectData98 {
         );
 
         particleMetrics.rotation_38.set(inst.spriteRotation_70).add(inst.managerRotation_68);
-        particleMetrics.colour0_40.set(colour.x, colour.y, colour.z);
         particleMetrics.colour1_44.set(0, 0, 0);
         this.renderTmdParticle(manager, inst, this.obj, particleMetrics, this.tpage_56);
       }

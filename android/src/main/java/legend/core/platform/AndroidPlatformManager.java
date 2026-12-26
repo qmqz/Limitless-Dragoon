@@ -12,13 +12,6 @@ import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.util.Base64;
 import android.view.InputDevice;
-import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
-import it.unimi.dsi.fastutil.ints.IntSet;
-import it.unimi.dsi.fastutil.longs.Long2FloatMap;
-import it.unimi.dsi.fastutil.longs.Long2FloatOpenHashMap;
-import it.unimi.dsi.fastutil.longs.LongIterator;
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
-import it.unimi.dsi.fastutil.longs.LongSet;
 import legend.core.platform.input.AxisInputActivation;
 import legend.core.platform.input.ButtonInputActivation;
 import legend.core.platform.input.InputAction;
@@ -41,8 +34,6 @@ import legend.core.renderer.WidescreenMode;
 import legend.game.android.AndroidEnv;
 import legend.game.android.MenuNav;
 import legend.game.android.TouchControlsView;
-import legend.game.modding.events.config.ConfigLoadedEvent;
-import legend.game.modding.events.config.ConfigUpdatedEvent;
 import legend.game.modding.events.input.InputPressedEvent;
 import legend.game.modding.events.input.InputReleasedEvent;
 import legend.game.i18n.I18n;
@@ -55,12 +46,12 @@ import legend.game.saves.ConfigCategory;
 import legend.game.saves.ConfigStorageLocation;
 import legend.game.saves.ConfigStorage;
 import legend.game.saves.ConfigEntry;
+import legend.game.modding.coremod.config.WidescreenModeConfig;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.Marker;
 import org.apache.logging.log4j.MarkerManager;
 import org.joml.Math;
-import org.legendofdragoon.modloader.events.EventListener;
 import org.legendofdragoon.modloader.registries.RegistryId;
 
 import java.nio.file.Path;
@@ -111,6 +102,7 @@ public class AndroidPlatformManager extends PlatformManager {
 
   private final Set<InputAction> pressed = new HashSet<>();
   private final Map<InputAction, InputActionState> actionStates = new HashMap<>();
+  private final Map<InputAction, Set<ButtonSource>> buttonSources = new HashMap<>();
   private final Map<InputAction, AxisInputState> axisActionStates = new HashMap<>();
   private boolean clearActionStates;
   private TouchFaceButtonStyle lastFaceButtonStyle;
@@ -128,12 +120,11 @@ public class AndroidPlatformManager extends PlatformManager {
   private Boolean effectivePortrait;
   private float lastTouchOpacity = Float.NaN;
   private TouchControlsView lastOverlay;
-  private boolean eventsRegistered;
   private boolean suppressAutoSave;
   private boolean globalConfigDirty;
   private boolean campaignConfigDirty;
 
-  private final IntSet gamepads = new IntOpenHashSet();
+  private final Set<Integer> gamepads = new HashSet<>();
   private int lastGamepad = -1;
   private int lastRumbleGamepad = -1;
   private int detectedGamepad = -1;
@@ -152,17 +143,6 @@ public class AndroidPlatformManager extends PlatformManager {
   public void init() {
     this.gamepads.clear();
     AndroidInput.scanGamepads();
-    if(!this.eventsRegistered) {
-      this.eventsRegistered = true;
-      EVENTS.register(this);
-    }
-  }
-
-  @EventListener
-  public void onConfigLoaded(final ConfigLoadedEvent event) {
-    if(event.storageLocation == ConfigStorageLocation.GLOBAL && event.configCollection == CONFIG) {
-      this.syncDynamicResolutionConfig();
-    }
   }
 
   private void syncDynamicResolutionConfig() {
@@ -184,17 +164,36 @@ public class AndroidPlatformManager extends PlatformManager {
     }
   }
 
-  @EventListener
-  public void onConfigUpdated(final ConfigUpdatedEvent event) {
-    if(this.suppressAutoSave || event.config == null) {
+  /** Called only for live CONFIG edits, after onChange. Ignore startup and temporary overrides. */
+  public void onConfigUpdated(final ConfigEntry<?> entry) {
+    if(this.suppressAutoSave || this.effectivePortrait == null || this.movie) {
       return;
     }
 
-    if(event.config.storageLocation == ConfigStorageLocation.GLOBAL) {
+    if(entry.storageLocation == ConfigStorageLocation.GLOBAL) {
       this.globalConfigDirty = true;
-    } else if(event.config.storageLocation == ConfigStorageLocation.CAMPAIGN) {
+      if(this.useOrientationProfile(entry, this.effectivePortrait)) {
+        this.stashOrientationConfig(this.effectivePortrait, entry.getRegistryId(), entry);
+      }
+    } else if(entry.storageLocation == ConfigStorageLocation.CAMPAIGN && inCampaign()) {
       this.campaignConfigDirty = true;
     }
+  }
+
+  private static boolean inCampaign() {
+    final EngineState<?> state = EngineStates.currentEngineState_8004dd04;
+    return state != null && !(state instanceof legend.game.title.Ttle) && gameState_800babc8 != null && gameState_800babc8.campaign != null;
+  }
+
+  private boolean useOrientationProfile(final ConfigEntry<?> entry, final boolean portrait) {
+    // Renderer selection and its driver-crash fallback are process-wide.
+    // The legacy widescreen flags are derived from WidescreenMode.onChange.
+    return entry.storageLocation == ConfigStorageLocation.GLOBAL && entry.category == ConfigCategory.GRAPHICS
+      && !((portrait || this.movie) && entry instanceof WidescreenModeConfig)
+      && !(entry instanceof legend.game.android.RendererConfigEntry)
+      && !(entry instanceof legend.game.android.BatterySaverConfigEntry)
+      && !(entry instanceof legend.game.modding.coremod.config.AllowWidescreenConfigEntry)
+      && !(entry instanceof legend.game.modding.coremod.config.LegacyWidescreenModeConfig);
   }
 
   @Override
@@ -275,7 +274,26 @@ public class AndroidPlatformManager extends PlatformManager {
     this.clearActionStates = true;
   }
 
-  private final LongSet axesHeld = new LongOpenHashSet();
+  private final Set<Long> axesHeld = new HashSet<>();
+
+  private record ButtonSource(int deviceId, InputButton button) { }
+
+  private void releaseInactiveInput() {
+    this.pressed.clear();
+    this.buttonSources.clear();
+    this.axesHeld.clear();
+    for(final var entry : this.actionStates.entrySet()) {
+      final InputAction action = entry.getKey();
+      final InputActionState state = entry.getValue();
+      if(state.isHeld()) {
+        LOGGER.info(ACTIONS_MARKER, "Triggering release input action %s", action);
+        this.lastActiveWindow.events().onInputActionReleased(action);
+        state.release();
+        EVENTS.postEvent(new InputReleasedEvent(action));
+      }
+    }
+    this.axisActionStates.clear();
+  }
 
   @Override
   protected void tickInput() {
@@ -291,6 +309,10 @@ public class AndroidPlatformManager extends PlatformManager {
               }
               window.hasFocus = focus.focused();
               window.events().onFocus(focus.focused());
+              // Android can queue focus loss and regain between two ticks.
+              if(!focus.focused() && this.lastActiveWindow == window && !CONFIG.getConfig(RECEIVE_INPUT_ON_INACTIVE_WINDOW_CONFIG.get())) {
+                this.releaseInactiveInput();
+              }
             }
           }
 
@@ -398,6 +420,12 @@ public class AndroidPlatformManager extends PlatformManager {
             }
           }
 
+          case AndroidInput.Event.DeleteText edit -> {
+            if(this.getWindow() != null) {
+              edit.deletion().apply(SItem.menuStack.peek());
+            }
+          }
+
           case AndroidInput.Event.MouseMove mouse -> {
             final AndroidWindow window = this.getWindow();
 
@@ -422,7 +450,9 @@ public class AndroidPlatformManager extends PlatformManager {
           }
 
           case AndroidInput.Event.GamepadAdded added -> {
-            this.gamepads.add(added.deviceId());
+            if(!this.gamepads.add(added.deviceId())) {
+              break;
+            }
             this.lastGamepad = added.deviceId();
             LOGGER.info("Gamepad %d connected", added.deviceId());
 
@@ -436,8 +466,17 @@ public class AndroidPlatformManager extends PlatformManager {
             if(this.gamepads.remove(removed.deviceId())) {
               LOGGER.info("Gamepad %d disconnected", removed.deviceId());
 
+              if(this.lastRumbleGamepad == removed.deviceId() || this.lastGamepad == removed.deviceId() && this.rumbleLerpStart != 0) {
+                this.stopRumble();
+              }
+
               if(this.lastGamepad == removed.deviceId()) {
-                this.lastGamepad = -1;
+                this.lastGamepad = this.gamepads.isEmpty() ? -1 : this.gamepads.iterator().next();
+              }
+
+              if(this.detectedGamepad == removed.deviceId()) {
+                this.detectedGamepad = -1;
+                this.detectedGamepadType = InputGamepadType.STANDARD;
               }
 
               final AndroidWindow window = this.getWindow();
@@ -535,6 +574,11 @@ public class AndroidPlatformManager extends PlatformManager {
                   final InputBinding<ButtonInputActivation> binding = bindings.get(i);
 
                   if(binding.activation.button == button.button()) {
+                    final Set<ButtonSource> sources = this.buttonSources.computeIfAbsent(binding.action, key -> new HashSet<>());
+                    if(!sources.add(new ButtonSource(button.deviceId(), button.button())) || sources.size() != 1) {
+                      continue;
+                    }
+
                     LOGGER.info(ACTIONS_MARKER, "Triggering press input action button gamepad %d button %s -> %s", button.deviceId(), button.button(), binding.action);
                     this.triggerBindingPress(binding);
                   }
@@ -554,6 +598,12 @@ public class AndroidPlatformManager extends PlatformManager {
                   final InputBinding<ButtonInputActivation> binding = bindings.get(i);
 
                   if(binding.activation.button == button.button()) {
+                    final Set<ButtonSource> sources = this.buttonSources.get(binding.action);
+                    if(sources == null || !sources.remove(new ButtonSource(button.deviceId(), button.button())) || !sources.isEmpty()) {
+                      continue;
+                    }
+
+                    this.buttonSources.remove(binding.action);
                     LOGGER.info(ACTIONS_MARKER, "Triggering release input action button gamepad %d button %s -> %s", button.deviceId(), button.button(), binding.action);
                     this.triggerBindingRelease(binding);
                   }
@@ -578,22 +628,7 @@ public class AndroidPlatformManager extends PlatformManager {
           }
         }
       } else {
-        this.pressed.clear();
-        this.axesHeld.clear();
-
-        for(final var entry : this.actionStates.entrySet()) {
-          final InputAction action = entry.getKey();
-          final InputActionState state = entry.getValue();
-
-          if(state.isHeld()) {
-            LOGGER.info(ACTIONS_MARKER, "Triggering release input action %s", action);
-            this.lastActiveWindow.events().onInputActionReleased(action);
-            state.release();
-            EVENTS.postEvent(new InputReleasedEvent(action));
-          }
-        }
-
-        this.axisActionStates.clear();
+        this.releaseInactiveInput();
       }
     }
 
@@ -602,7 +637,7 @@ public class AndroidPlatformManager extends PlatformManager {
       final float ratio = Math.min(Math.max(time / (float)this.rumbleLerpDuration, 0.0f), 1.0f);
       final float big = Math.lerp(this.rumbleBigStartingIntensity, this.rumbleBigEndingIntensity, ratio);
       final float small = Math.lerp(this.rumbleSmallStartingIntensity, this.rumbleSmallEndingIntensity, ratio);
-      this.rumble(big, small, 0);
+      this.applyRumble(big, small, 0);
 
       if(time >= this.rumbleLerpDuration) {
         this.rumbleLerpStart = 0;
@@ -612,6 +647,7 @@ public class AndroidPlatformManager extends PlatformManager {
     if(this.clearActionStates) {
       this.clearActionStates = false;
       this.actionStates.clear();
+      this.buttonSources.clear();
       this.axisActionStates.clear();
     }
 
@@ -626,13 +662,13 @@ public class AndroidPlatformManager extends PlatformManager {
 
     // Phones often close apps without warning, so flush any changed settings
     // instead of waiting for the player to back all the way out of Options.
-    if(this.globalConfigDirty) {
+    if(this.globalConfigDirty && !this.movie) {
       this.globalConfigDirty = false;
       ConfigStorage.saveConfig(CONFIG, ConfigStorageLocation.GLOBAL, Path.of("config.dcnf"));
     }
     if(this.campaignConfigDirty) {
       this.campaignConfigDirty = false;
-      if(gameState_800babc8 != null && gameState_800babc8.campaign != null) {
+      if(inCampaign()) {
         ConfigStorage.saveConfig(CONFIG, ConfigStorageLocation.CAMPAIGN, gameState_800babc8.campaign.path.resolve("campaign_config.dcnf"));
       }
     }
@@ -676,11 +712,9 @@ public class AndroidPlatformManager extends PlatformManager {
 
     // Widescreen is forced 4:3 + locked only in portrait — the portrait band
     // layout needs it. Landscape leaves both widescreen modes selectable.
-    // Save what portrait replaces as landscape's value, or a phone held
-    // upright at launch would leave landscape stuck in 4:3 for good.
+    // Never copy a forced or stale portrait selector value over landscape.
     if(this.effectivePortrait) {
       if(!this.movie && CONFIG.getConfig(WIDESCREEN_MODE_CONFIG.get()) != WidescreenMode.ORIGINAL) {
-        this.stashOrientationConfig(false, WIDESCREEN_MODE_CONFIG.getId(), WIDESCREEN_MODE_CONFIG.get());
         this.suppressAutoSave = true;
         try {
           CONFIG.setConfig(WIDESCREEN_MODE_CONFIG.get(), WidescreenMode.ORIGINAL);
@@ -779,6 +813,9 @@ public class AndroidPlatformManager extends PlatformManager {
 
   @Override
   public WidescreenMode beginMovie() {
+    if(Boolean.FALSE.equals(this.effectivePortrait)) {
+      this.stashOrientationConfig(false, WIDESCREEN_MODE_CONFIG.getId(), WIDESCREEN_MODE_CONFIG.get());
+    }
     this.movie = true;
     this.moviePortrait = Boolean.TRUE.equals(this.effectivePortrait);
     return super.beginMovie();
@@ -787,15 +824,18 @@ public class AndroidPlatformManager extends PlatformManager {
   /** The phone can be turned during a movie, and upright always uses the original mode. Don't carry one orientation's mode over to the other. */
   @Override
   public void endMovie(final WidescreenMode oldMode) {
-    this.movie = false;
-
-    final boolean portrait = Boolean.TRUE.equals(this.effectivePortrait);
-    if(this.moviePortrait == portrait) {
-      super.endMovie(oldMode);
-    } else if(portrait) {
-      super.endMovie(oldMode);
-      this.stashOrientationConfig(false, WIDESCREEN_MODE_CONFIG.getId(), WIDESCREEN_MODE_CONFIG.get());
-      super.endMovie(WidescreenMode.ORIGINAL);
+    try {
+      final boolean portrait = Boolean.TRUE.equals(this.effectivePortrait);
+      if(portrait) {
+        super.endMovie(WidescreenMode.ORIGINAL);
+      } else if(this.moviePortrait) {
+        final SharedPreferences prefs = AndroidEnv.context().getSharedPreferences("orientation_configs", Context.MODE_PRIVATE);
+        super.endMovie(readProfile(prefs, "gfx_L_", WIDESCREEN_MODE_CONFIG.get(), oldMode));
+      } else {
+        super.endMovie(oldMode);
+      }
+    } finally {
+      this.movie = false;
     }
   }
 
@@ -834,6 +874,11 @@ public class AndroidPlatformManager extends PlatformManager {
 
   @Override
   public void rumble(final float bigIntensity, final float smallIntensity, final int ms) {
+    this.rumbleLerpStart = 0;
+    this.applyRumble(bigIntensity, smallIntensity, ms);
+  }
+
+  private void applyRumble(final float bigIntensity, final float smallIntensity, final int ms) {
     this.rumbleBigCurrentIntensity = bigIntensity;
     this.rumbleSmallCurrentIntensity = smallIntensity;
 
@@ -865,8 +910,12 @@ public class AndroidPlatformManager extends PlatformManager {
 
   @Override
   public void stopRumble() {
+    this.rumbleLerpStart = 0;
+    this.rumbleBigCurrentIntensity = 0;
+    this.rumbleSmallCurrentIntensity = 0;
     if(this.lastRumbleGamepad != -1) {
       this.cancelRumble(this.lastRumbleGamepad);
+      this.lastRumbleGamepad = -1;
     }
   }
 
@@ -947,7 +996,15 @@ public class AndroidPlatformManager extends PlatformManager {
   }
 
   private void updateAxisAction(final InputAction action, final long axisInput, final float value, final int gamepadId, final int axisId, final int rawValue) {
-    final AxisInputState axisState = this.axisActionStates.computeIfAbsent(action, key -> new AxisInputState());
+    AxisInputState axisState = this.axisActionStates.get(action);
+    if(axisState == null) {
+      if(value == 0.0f) {
+        this.applyAxisActionValue(action, 0.0f, gamepadId, axisId, rawValue);
+        return;
+      }
+      axisState = new AxisInputState();
+      this.axisActionStates.put(action, axisState);
+    }
     axisState.update(axisInput, value);
     this.applyAxisActionValue(action, axisState.getValue(), gamepadId, axisId, rawValue);
 
@@ -957,9 +1014,9 @@ public class AndroidPlatformManager extends PlatformManager {
   }
 
   private void removeGamepadAxisInputs(final int gamepadId) {
-    final LongIterator axesHeldIterator = this.axesHeld.iterator();
+    final Iterator<Long> axesHeldIterator = this.axesHeld.iterator();
     while(axesHeldIterator.hasNext()) {
-      if(axisInputGamepadId(axesHeldIterator.nextLong()) == gamepadId) {
+      if(axisInputGamepadId(axesHeldIterator.next()) == gamepadId) {
         axesHeldIterator.remove();
       }
     }
@@ -1127,6 +1184,14 @@ public class AndroidPlatformManager extends PlatformManager {
 
     if(this.effectivePortrait == null) {
       this.effectivePortrait = portrait;
+      if(portrait && !this.movie) {
+        // A first upright launch must preserve the file's landscape mode.
+        // Existing landscape preferences always win over portrait's forced 4:3.
+        final SharedPreferences prefs = AndroidEnv.context().getSharedPreferences("orientation_configs", Context.MODE_PRIVATE);
+        if(prefs.getString("gfx_L_" + WIDESCREEN_MODE_CONFIG.getId(), null) == null) {
+          this.stashOrientationConfig(false, WIDESCREEN_MODE_CONFIG.getId(), WIDESCREEN_MODE_CONFIG.get());
+        }
+      }
       // Cold start: the config file holds whichever orientation was active when
       // it was last saved — restore this orientation's own values over it.
       this.loadOrientationConfigs(portrait);
@@ -1148,7 +1213,7 @@ public class AndroidPlatformManager extends PlatformManager {
     for(final RegistryId configId : REGISTRIES.config) {
       final ConfigEntry configEntry = REGISTRIES.config.getEntry(configId).get();
 
-      if(configEntry.category == ConfigCategory.GRAPHICS) {
+      if(this.useOrientationProfile(configEntry, portrait)) {
         final Object value = CONFIG.getConfig(configEntry);
         if(value != null) {
           editor.putString("gfx_" + (portrait ? 'P' : 'L') + '_' + configId, Base64.encodeToString((byte[])configEntry.serializer.apply(value), Base64.DEFAULT));
@@ -1159,10 +1224,21 @@ public class AndroidPlatformManager extends PlatformManager {
     editor.apply();
   }
 
-  @SuppressWarnings({"rawtypes", "unchecked"})
-  private void stashOrientationConfig(final boolean portrait, final RegistryId configId, final ConfigEntry configEntry) {
+  private <T> void stashOrientationConfig(final boolean portrait, final RegistryId configId, final ConfigEntry<T> configEntry) {
+    final T value = CONFIG.getConfig(configEntry);
+    if(value == null) return;
     final SharedPreferences prefs = AndroidEnv.context().getSharedPreferences("orientation_configs", Context.MODE_PRIVATE);
-    prefs.edit().putString("gfx_" + (portrait ? 'P' : 'L') + '_' + configId, Base64.encodeToString((byte[])configEntry.serializer.apply(CONFIG.getConfig(configEntry)), Base64.DEFAULT)).apply();
+    prefs.edit().putString("gfx_" + (portrait ? 'P' : 'L') + '_' + configId, Base64.encodeToString(configEntry.serializer.apply(value), Base64.DEFAULT)).apply();
+  }
+
+  private static <T> T readProfile(final SharedPreferences prefs, final String prefix, final ConfigEntry<T> entry, final T fallback) {
+    try {
+      final String encoded = prefs.getString(prefix + entry.getRegistryId(), null);
+      if(encoded != null) return entry.deserializer.apply(Base64.decode(encoded, Base64.DEFAULT));
+    } catch(final RuntimeException e) {
+      LOGGER.warn("Failed to read orientation config %s", entry.getRegistryId(), e);
+    }
+    return fallback;
   }
 
   @SuppressWarnings({"rawtypes", "unchecked"})
@@ -1175,13 +1251,13 @@ public class AndroidPlatformManager extends PlatformManager {
       for(final RegistryId configId : REGISTRIES.config) {
         final ConfigEntry configEntry = REGISTRIES.config.getEntry(configId).get();
 
-        if(configEntry.category == ConfigCategory.GRAPHICS) {
-          final String serialized = prefs.getString(prefix + configId, null);
-          if(serialized != null) {
+        if(this.useOrientationProfile(configEntry, portrait)) {
+          final Object value = readProfile(prefs, prefix, configEntry, null);
+          if(value != null) {
             try {
-              CONFIG.setConfig(configEntry, configEntry.deserializer.apply(Base64.decode(serialized, Base64.DEFAULT)));
+              CONFIG.setConfig(configEntry, value);
             } catch(final Exception e) {
-              LOGGER.warn("Failed to restore orientation-scoped config {}", configId, e);
+              LOGGER.warn("Failed to restore orientation config %s", configId, e);
             }
           }
         }
@@ -1192,25 +1268,48 @@ public class AndroidPlatformManager extends PlatformManager {
   }
 
   private static final class AxisInputState {
-    private final Long2FloatMap values = new Long2FloatOpenHashMap();
+    // Usually just one stick. Retain the full device + axis key without
+    // allocating Long, Float and map iterator objects for every motion.
+    private long[] keys = new long[2];
+    private float[] values = new float[2];
+    private int size;
 
     void update(final long axisInput, final float value) {
-      if(value == 0.0f) {
-        this.values.remove(axisInput);
-      } else {
-        this.values.put(axisInput, value);
+      for(int i = 0; i < this.size; i++) {
+        if(this.keys[i] == axisInput) {
+          if(value == 0.0f) this.removeAt(i);
+          else this.values[i] = value;
+          return;
+        }
       }
+      if(value == 0.0f) return;
+      if(this.size == this.keys.length) {
+        this.keys = Arrays.copyOf(this.keys, this.size * 2);
+        this.values = Arrays.copyOf(this.values, this.size * 2);
+      }
+      this.keys[this.size] = axisInput;
+      this.values[this.size++] = value;
+    }
+
+    private void removeAt(final int i) {
+      final int remaining = --this.size - i;
+      System.arraycopy(this.keys, i + 1, this.keys, i, remaining);
+      System.arraycopy(this.values, i + 1, this.values, i, remaining);
     }
 
     boolean removeGamepad(final int gamepadId) {
-      return this.values.long2FloatEntrySet().removeIf(entry -> axisInputGamepadId(entry.getLongKey()) == gamepadId);
+      final int before = this.size;
+      for(int i = this.size - 1; i >= 0; i--) {
+        if(axisInputGamepadId(this.keys[i]) == gamepadId) this.removeAt(i);
+      }
+      return this.size != before;
     }
 
     float getValue() {
       float value = 0.0f;
 
-      for(final Long2FloatMap.Entry entry : this.values.long2FloatEntrySet()) {
-        final float candidate = entry.getFloatValue();
+      for(int i = 0; i < this.size; i++) {
+        final float candidate = this.values[i];
         if(Math.abs(candidate) > Math.abs(value)) {
           value = candidate;
         }
@@ -1220,7 +1319,7 @@ public class AndroidPlatformManager extends PlatformManager {
     }
 
     boolean isEmpty() {
-      return this.values.isEmpty();
+      return this.size == 0;
     }
   }
 }

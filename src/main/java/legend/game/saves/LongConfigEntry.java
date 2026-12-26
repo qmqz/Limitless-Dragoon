@@ -12,7 +12,7 @@ public class LongConfigEntry extends ConfigEntry<Long> {
       storageLocation,
       category,
       LongConfigEntry::serialize,
-      bytes -> deserialize(bytes, defaultValue)
+      bytes -> deserialize(bytes, defaultValue, minValue, maxValue)
     );
 
     if(editable) {
@@ -30,9 +30,12 @@ public class LongConfigEntry extends ConfigEntry<Long> {
     return out;
   }
 
-  private static long deserialize(final byte[] bytes, final long defaultValue) {
+  private static long deserialize(final byte[] bytes, final long defaultValue, final long minValue, final long maxValue) {
     if(bytes.length == 8) {
-      return MathHelper.get(bytes, 0, 8);
+      final long value = MathHelper.get(bytes, 0, 8);
+      if(value >= minValue && value <= maxValue) {
+        return value;
+      }
     }
 
     return defaultValue;

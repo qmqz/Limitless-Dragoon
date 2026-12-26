@@ -374,7 +374,7 @@ public class Gpu implements AutoCloseable {
           if(i + 1 >= out.size()) {
             break;
           }
-          final int pixel = (x >= 0 && x < STANDARD_VRAM_WIDTH && y >= 0 && y < STANDARD_VRAM_HEIGHT) ? this.getPixel15(x, y) : 0;
+          final int pixel = this.getPixel15(x, y);
           out.writeByte(i, (byte)(pixel & 0xff));
           out.writeByte(i + 1, (byte)(pixel >>> 8));
           i += 2;
@@ -400,7 +400,7 @@ public class Gpu implements AutoCloseable {
           if(i >= out.length) {
             break;
           }
-          out[i++] = (x >= 0 && x < STANDARD_VRAM_WIDTH && y >= 0 && y < STANDARD_VRAM_HEIGHT) ? this.getPixel15(x, y) : 0;
+          out[i++] = this.getPixel15(x, y);
         }
       }
     }
@@ -422,20 +422,20 @@ public class Gpu implements AutoCloseable {
         sourceX, sourceY, destX, destY, width, height, STANDARD_VRAM_WIDTH, STANDARD_VRAM_HEIGHT);
     }
 
-    final int clipLeft = Math.max(0, Math.max(-sourceX, -destX));
-    final int clipTop = Math.max(0, Math.max(-sourceY, -destY));
-    final int clipRight = Math.min(width, Math.min(STANDARD_VRAM_WIDTH - sourceX, STANDARD_VRAM_WIDTH - destX));
-    final int clipBottom = Math.min(height, Math.min(STANDARD_VRAM_HEIGHT - sourceY, STANDARD_VRAM_HEIGHT - destY));
-    final int copyW = clipRight - clipLeft;
-    final int copyH = clipBottom - clipTop;
-    if(copyW <= 0 || copyH <= 0) {
+    final long clipLeft = Math.max(0L, -(long)Math.min(sourceX, destX));
+    final long clipTop = Math.max(0L, -(long)Math.min(sourceY, destY));
+    final long clipRight = Math.min(width, (long)STANDARD_VRAM_WIDTH - Math.max(sourceX, destX));
+    final long clipBottom = Math.min(height, (long)STANDARD_VRAM_HEIGHT - Math.max(sourceY, destY));
+    if(clipRight <= clipLeft || clipBottom <= clipTop) {
       return;
     }
 
-    final int sx0 = sourceX + clipLeft;
-    final int sy0 = sourceY + clipTop;
-    final int dx0 = destX + clipLeft;
-    final int dy0 = destY + clipTop;
+    final int copyW = (int)(clipRight - clipLeft);
+    final int copyH = (int)(clipBottom - clipTop);
+    final int sx0 = (int)(sourceX + clipLeft);
+    final int sy0 = (int)(sourceY + clipTop);
+    final int dx0 = (int)(destX + clipLeft);
+    final int dy0 = (int)(destY + clipTop);
 
     final int startY = dy0 > sy0 ? copyH - 1 : 0;
     final int endY = dy0 > sy0 ? -1 : copyH;
@@ -550,6 +550,9 @@ public class Gpu implements AutoCloseable {
   }
 
   public int getPixel(final int x, final int y) {
+    if(x < 0 || x >= STANDARD_VRAM_WIDTH || y < 0 || y >= STANDARD_VRAM_HEIGHT) {
+      return 0;
+    }
     final int index = y * STANDARD_VRAM_WIDTH + x;
     if(this.vram24OutOfSync) {
       return colour15To24(this.vram15[index] & 0xFFFF);
@@ -558,6 +561,9 @@ public class Gpu implements AutoCloseable {
   }
 
   public int getPixel15(final int x, final int y) {
+    if(x < 0 || x >= STANDARD_VRAM_WIDTH || y < 0 || y >= STANDARD_VRAM_HEIGHT) {
+      return 0;
+    }
     return this.vram15[y * STANDARD_VRAM_WIDTH + x] & 0xFFFF;
   }
 

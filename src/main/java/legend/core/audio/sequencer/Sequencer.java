@@ -224,8 +224,9 @@ public final class Sequencer extends AudioSource {
       return;
     }
 
-    if(this.samplesToProcess > 0) {
-      this.samplesToProcess--;
+    // The sample that dispatched the preceding event already counts toward
+    // its delta. A one-sample delay must fire on this very next sample.
+    if(this.samplesToProcess > 0 && --this.samplesToProcess > 0) {
       return;
     }
 
@@ -622,6 +623,7 @@ public final class Sequencer extends AudioSource {
   }
 
   public void loadBackgroundMusic(final BackgroundMusic backgroundMusic) {
+    this.volumeChanging = false;
     this.backgroundMusic = backgroundMusic;
     this.samplesToProcess = 0;
     this.samplesToProcessFraction = 0.0;
@@ -629,6 +631,7 @@ public final class Sequencer extends AudioSource {
 
   public void unloadMusic() {
     this.stopSequence();
+    this.volumeChanging = false;
     this.backgroundMusic = null;
     this.samplesToProcess = 0;
     this.samplesToProcessFraction = 0.0;

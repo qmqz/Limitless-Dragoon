@@ -32,7 +32,6 @@ public final class JapaneseFont {
 
   private static final class Menu {
     private static final Path PATH = Path.of("gfx", "fonts", "ja.txt");
-    private static final String CHARS = readChars();
     private static final Font FONT = create();
 
     private static String readChars() {
@@ -46,8 +45,9 @@ public final class JapaneseFont {
 
     private static Font create() {
       final var glyphs = new Char2ObjectOpenHashMap<Glyph>();
-      for(int i = 0; i < CHARS.length(); i++) {
-        final char c = CHARS.charAt(i);
+      final String chars = readChars();
+      for(int i = 0; i < chars.length(); i++) {
+        final char c = chars.charAt(i);
         glyphs.put(c, new Glyph(c, i % 32 * 32, i / 32 * 32, 32, 32, 0, 1, 11, 11, true));
       }
       return new Font(PATH, new RawText("Japanese menus"), glyphs);
@@ -78,7 +78,7 @@ public final class JapaneseFont {
     if(c >= LodString.JAPANESE_START && c < LodString.JAPANESE_START + LodString.JAPANESE_GLYPHS) {
       return discFont;
     }
-    if(c >= 0x2000 && (c < 0xe000 || c >= 0xff00) && Menu.CHARS.indexOf(c) >= 0) {
+    if(c >= 0x2000 && (c < 0xe000 || c >= 0xff00) && Menu.FONT.hasOwnGlyph(c)) {
       return Menu.FONT;
     }
     return null;

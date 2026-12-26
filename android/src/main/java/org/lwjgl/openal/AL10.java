@@ -6,14 +6,12 @@ import android.media.AudioTrack;
 import android.util.Log;
 
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -49,10 +47,24 @@ public final class AL10 {
   private static final Map<Integer, AlSource> sources = new HashMap<>();
   private static final Map<Integer, AlBuffer> buffers = new HashMap<>();
 
-  /** All live AudioTracks, for process-wide pause/resume. */
-  private static final Map<AudioTrack, AlSource> tracks = new WeakHashMap<>();
   /** Set while the activity is paused; nothing may start a track until resumeAll. */
   private static volatile boolean appPaused;
+  private static volatile boolean traceWrites;
+  private static final AtomicInteger writeCount = new AtomicInteger();
+  private static final AtomicInteger writeFailures = new AtomicInteger();
+  private static volatile int lastSource;
+  private static volatile int lastRate;
+  private static volatile int lastResult;
+  private static volatile long lastWrite;
+
+  /** Lock-free so the menu watchdog can still report a blocked AudioTrack. */
+  public static String writeStats() {
+    traceWrites = true;
+    final long time = lastWrite;
+    return "AudioTrack writes=" + writeCount.get() + " failures=" + writeFailures.get()
+      + " paused=" + appPaused + " lastSource=" + lastSource + " rate=" + lastRate
+      + " bytes=" + lastResult + " ageMs=" + (time == 0 ? -1 : (System.nanoTime() - time) / 1_000_000L);
+  }
 
   private static final class AlBuffer {
     final int id;
@@ -72,8 +84,9 @@ public final class AL10 {
 
     /** Buffers queued by the app, not yet fully written to the track. */
     private final ArrayDeque<AlBuffer> queue = new ArrayDeque<>();
-    /** Buffers fully written; entry order, each with its end-of-buffer frame. */
-    private final ArrayDeque<Completed> completed = new ArrayDeque<>();
+    /** The app cannot reuse a buffer until it unqueues it, so retain it directly. */
+    private final ArrayDeque<AlBuffer> completed = new ArrayDeque<>();
+    private int completedBeforeReset;
 
     private AudioTrack track;
     private int trackFormat;
@@ -94,37 +107,33 @@ public final class AL10 {
     private int lastLoggedUnderruns;
     /** Bumped whenever the stream is reset; the writer drops stale writes. */
     private long trackGeneration;
-
-    private static final class Completed {
-      final int id;
-      final int frames;
-
-      Completed(final int id, final int frames) {
-        this.id = id;
-        this.frames = frames;
-      }
-    }
+    private long pauseGeneration;
+    private boolean awaitingResume;
+    private long retryAt;
 
     AlSource(final int id) {
       this.id = id;
     }
 
     synchronized void queueBuffer(final AlBuffer buffer) {
-      this.ensureTrack(buffer.format, buffer.rate);
+      if(this.destroyed) {
+        return;
+      }
+      if(this.trackFormat != buffer.format || this.trackRate != buffer.rate) {
+        this.resetStream();
+        this.trackFormat = buffer.format;
+        this.trackRate = buffer.rate;
+      }
       this.queue.add(buffer);
+      if(this.writer == null) {
+        this.writer = new Thread(this, "AL-Source-" + this.id);
+        this.writer.setDaemon(true);
+        this.writer.start();
+      }
       this.notifyAll();
     }
 
-    private void ensureTrack(final int format, final int rate) {
-      if(this.track != null && this.trackFormat == format && this.trackRate == rate) {
-        return;
-      }
-
-      this.resetStream();
-
-      this.trackFormat = format;
-      this.trackRate = rate;
-
+    private void createTrack(final int format, final int rate) {
       final int encoding;
       final int channels;
       switch(format) {
@@ -204,19 +213,8 @@ public final class AL10 {
 
       this.track.setVolume(this.gain);
 
-      synchronized(AL10.class) {
-        tracks.put(this.track, this);
-      }
-
-      // If the source was told to play while it had no track, start now.
       if(this.playing && !appPaused) {
         this.track.play();
-      }
-
-      if(this.writer == null) {
-        this.writer = new Thread(this, "AL-Source-" + this.id);
-        this.writer.setDaemon(true);
-        this.writer.start();
       }
     }
 
@@ -228,13 +226,33 @@ public final class AL10 {
         final AlBuffer buffer;
         final AudioTrack track;
         final long generation;
+        final long pause;
         final int startOffset;
         synchronized(this) {
           // AudioTrack only blocks while it's playing. Before that, it accepts
           // buffers until it's full and then drops the rest without waiting.
-          while(!this.destroyed && (this.queue.isEmpty() || this.track == null || !this.playing || appPaused)) {
+          while(!this.destroyed) {
             try {
-              this.wait();
+              if(this.queue.isEmpty() || !this.playing || appPaused || this.awaitingResume) {
+                this.wait();
+              } else if(this.track != null) {
+                break;
+              } else {
+                // The audio service can disappear temporarily. Keep the ring
+                // intact and retry on the writer without spinning the producer.
+                final long delay = this.retryAt - System.nanoTime();
+                if(this.retryAt != 0 && delay > 0) {
+                  this.wait(delay / 1_000_000L + 1);
+                } else {
+                  try {
+                    this.createTrack(this.trackFormat, this.trackRate);
+                  } catch(final UnsupportedOperationException | IllegalStateException | IllegalArgumentException e) {
+                    Log.w(TAG, "AudioTrack creation failed for src " + this.id, e);
+                    this.releaseTrack();
+                  }
+                  this.retryAt = this.track == null ? System.nanoTime() + 1_000_000_000L : 0;
+                }
+              }
             } catch(final InterruptedException ignored) { }
           }
 
@@ -245,6 +263,7 @@ public final class AL10 {
           buffer = this.queue.peek();
           track = this.track;
           generation = this.trackGeneration;
+          pause = this.pauseGeneration;
           startOffset = this.bufferOffset;
         }
 
@@ -253,8 +272,17 @@ public final class AL10 {
           final int n;
           try {
             n = track.write(buffer.data, writtenBytes, buffer.data.length - writtenBytes);
+            if(traceWrites) {
+              writeCount.incrementAndGet();
+              lastSource = this.id;
+              lastRate = buffer.rate;
+              lastResult = n;
+              lastWrite = System.nanoTime();
+              if(n <= 0) writeFailures.incrementAndGet();
+            }
           } catch(final IllegalStateException e) {
-            // Track was released under us; drop the rest of the write.
+            if(traceWrites) writeFailures.incrementAndGet();
+            // A concurrent stop or reset is handled by the generation check below.
             break;
           }
           if(n <= 0) {
@@ -264,7 +292,7 @@ public final class AL10 {
           if(writtenBytes < buffer.data.length) {
             synchronized(this) {
               // Comes up short if paused or reset mid-write; stop without blocking.
-              if(this.destroyed || !this.playing || appPaused || generation != this.trackGeneration) {
+              if(this.destroyed || !this.playing || appPaused || pause != this.pauseGeneration || generation != this.trackGeneration) {
                 break;
               }
             }
@@ -279,9 +307,14 @@ public final class AL10 {
             final int totalFrames = writtenBytes / this.bytesPerFrame;
             this.writtenFrames += totalFrames - prevFrames;
 
-            if(writtenBytes < buffer.data.length && !this.destroyed && (!this.playing || appPaused)) {
-              // Preserved partial write so resuming picks up where it left off.
+            if(writtenBytes < buffer.data.length) {
+              // A pause may already have ended by the time we reacquire this
+              // lock. Retry the remainder on the resumed track in that case.
               this.bufferOffset = writtenBytes;
+              if(this.playing && !appPaused && pause == this.pauseGeneration) {
+                this.resetTrack();
+                this.retryAt = System.nanoTime() + 100_000_000L;
+              }
             } else {
               this.queue.poll();
               this.bufferOffset = 0;
@@ -289,7 +322,7 @@ public final class AL10 {
               // it (blocking write() still paces the producer); head-based
               // processing starves the small upstream buffer ring because the
               // playback head advances in coarse mixer bursts.
-              this.completed.add(new Completed(buffer.id, totalFrames));
+              this.completed.add(buffer);
             }
           }
         }
@@ -353,14 +386,18 @@ public final class AL10 {
      * in-flight writer drops its result.
      */
     private void resetStream() {
-      this.trackGeneration++;
-      this.bufferOffset = 0;
-
       AlBuffer buffer;
       while((buffer = this.queue.poll()) != null) {
-        this.completed.add(new Completed(buffer.id, buffer.frames));
+        this.completed.add(buffer);
       }
+      this.resetTrack();
+    }
 
+    private void resetTrack() {
+      this.trackGeneration++;
+      this.bufferOffset = 0;
+      this.retryAt = 0;
+      this.completedBeforeReset = this.completed.size();
       this.releaseTrack();
       this.writtenFrames = 0;
       this.unqueuedFrames = 0;
@@ -377,9 +414,6 @@ public final class AL10 {
 
     private void releaseTrack() {
       if(this.track != null) {
-        synchronized(AL10.class) {
-          tracks.remove(this.track);
-        }
         this.track.release();
         this.track = null;
       }
@@ -426,12 +460,16 @@ public final class AL10 {
     }
 
     synchronized int unqueueBuffer() {
-      final Completed c = this.completed.poll();
+      final AlBuffer c = this.completed.poll();
       if(c == null) {
         return 0;
       }
 
-      this.unqueuedFrames += c.frames;
+      if(this.completedBeforeReset > 0) {
+        this.completedBeforeReset--;
+      } else {
+        this.unqueuedFrames += c.frames;
+      }
       return c.id;
     }
 
@@ -451,47 +489,51 @@ public final class AL10 {
     // getProcessedCount would restart every track within 5 seconds
     appPaused = true;
 
-    final List<Map.Entry<AudioTrack, AlSource>> snapshot;
+    final List<AlSource> snapshot;
     synchronized(AL10.class) {
-      snapshot = new ArrayList<>(tracks.entrySet());
+      snapshot = new ArrayList<>(sources.values());
     }
 
-    for(final Map.Entry<AudioTrack, AlSource> entry : snapshot) {
+    for(final AlSource source : snapshot) {
       // Under the source lock, so a play() already past the appPaused check finishes first
-      synchronized(entry.getValue()) {
+      synchronized(source) {
+        if(source.track == null) continue;
+        source.pauseGeneration++;
+        source.awaitingResume = true;
         try {
-          entry.getKey().pause();
+          source.track.pause();
         } catch(final IllegalStateException e) {
           Log.w(TAG, "pauseAll failed", e);
         }
       }
     }
-    Log.d(TAG, "pauseAll: paused " + snapshot.size() + " tracks");
+    Log.d(TAG, "pauseAll: " + snapshot.size() + " sources");
   }
 
   public static void resumeAll() {
     appPaused = false;
 
-    final List<Map.Entry<AudioTrack, AlSource>> snapshot;
+    final List<AlSource> snapshot;
     synchronized(AL10.class) {
-      snapshot = new ArrayList<>(tracks.entrySet());
+      snapshot = new ArrayList<>(sources.values());
     }
 
     int resumed = 0;
-    for(final Map.Entry<AudioTrack, AlSource> entry : snapshot) {
-      synchronized(entry.getValue()) {
-        if(entry.getValue().playing) {
+    for(final AlSource source : snapshot) {
+      synchronized(source) {
+        if(source.playing && source.track != null) {
           try {
-            entry.getKey().play();
+            source.track.play();
             resumed++;
           } catch(final IllegalStateException e) {
-            Log.w(TAG, "resumeAll play failed for src " + entry.getValue().id, e);
+            Log.w(TAG, "resumeAll play failed for src " + source.id, e);
           }
         }
-        entry.getValue().notifyAll();
+        source.awaitingResume = false;
+        source.notifyAll();
       }
     }
-    Log.d(TAG, "resumeAll: resumed " + resumed + " of " + snapshot.size() + " tracks");
+    Log.d(TAG, "resumeAll: resumed " + resumed + " of " + snapshot.size() + " sources");
   }
 
   // ------------------------------------------------------------------

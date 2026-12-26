@@ -33,6 +33,13 @@ import static legend.game.combat.particles.ParticleManager.particleSubCounts_800
 import static legend.game.modding.coremod.CoreMod.REDUCE_MOTION_FLASHING_CONFIG;
 
 public class QuadParticle extends ParticleEffectData98 {
+  private final Vector2f projectedPosition = new Vector2f();
+  private final Vector3f cameraPosition = new Vector3f();
+  private final Vector3f cameraRotation = new Vector3f();
+  private final MV transposedView = new MV();
+  private final Vector3f negatedTranslation = new Vector3f();
+  private final Vector3f cameraDirection = new Vector3f();
+
   /** ushort */
   private int u_58;
   /** ushort */
@@ -214,22 +221,18 @@ public class QuadParticle extends ParticleEffectData98 {
   }
 
   @Method(0x800fc8f8L)
-  private void FUN_800fc8f8(@Nullable Vector3f in, @Nullable final Vector3f out) {
-    if(in == null) {
-      in = new Vector3f();
-    }
-
+  private void FUN_800fc8f8(final Vector3f in, @Nullable final Vector3f out) {
     //LAB_800fc920
-    final MV wsTransposed = new MV();
+    final MV wsTransposed = this.transposedView;
     worldToScreenMatrix_800c3548.transpose(wsTransposed);
-    final Vector3f wsNegated = new Vector3f(wsTransposed.transfer).negate();
+    final Vector3f wsNegated = this.negatedTranslation.set(wsTransposed.transfer).negate();
     wsNegated.mul(wsTransposed, in);
 
     if(out != null) {
       wsNegated.set(wsTransposed.transfer).negate();
       wsNegated.z += 0x1000;
 
-      final Vector3f sp0x10 = new Vector3f();
+      final Vector3f sp0x10 = this.cameraDirection;
       wsNegated.mul(wsTransposed, sp0x10);
       sp0x10.sub(in);
       final float angle = MathHelper.atan2(sp0x10.x, sp0x10.z);
@@ -248,7 +251,7 @@ public class QuadParticle extends ParticleEffectData98 {
   /** Returns Z */
   @Method(0x800fca78L)
   private float FUN_800fca78(final EffectManagerData6c<EffectManagerParams.ParticleType> manager, final ParticleEffectData98 particle, final ParticleEffectInstance94 instance, final Vector3f translation, final MV transforms) {
-    final Vector2f ref = new Vector2f();
+    final Vector2f ref = this.projectedPosition;
     final float z = FUN_800cfc20(instance.managerRotation_68, instance.managerTranslation_2c, translation, ref);
     if(z >= 40) {
       final float zScale = (float)0x5000 / z;
@@ -257,8 +260,8 @@ public class QuadParticle extends ParticleEffectData98 {
 
       final float angle;
       if((manager.params_10.flags_24 & 0x2) != 0) {
-        final Vector3f sp0x38 = new Vector3f();
-        this.FUN_800fc8f8(null, sp0x38);
+        final Vector3f sp0x38 = this.cameraRotation;
+        this.FUN_800fc8f8(this.cameraPosition, sp0x38);
 
         //LAB_800fcb90
         //LAB_800fcbd4

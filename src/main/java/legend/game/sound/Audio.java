@@ -169,7 +169,7 @@ public final class Audio {
    */
   @Method(0x80019a60L)
   public static void playSound(final SoundFile soundFile, final int soundIndex, final int initialDelay, final int repeatDelay) {
-    if(!soundFile.used_00 || soundFile.playableSound_10 == null || soundIndex >= soundFile.indices_08.length) {
+    if(!soundFile.used_00 || soundFile.playableSound_10 == null || soundIndex < 0 || soundIndex >= soundFile.indices_08.length) {
       return;
     }
 
@@ -189,7 +189,7 @@ public final class Audio {
     for(int sequenceIndex = 0; sequenceIndex < 24; sequenceIndex++) {
       final SpuStruct08 s0 = _800bc9a8[sequenceIndex];
 
-      if(s0.soundFile_02 == soundFile && s0.soundIndex_03 == soundIndex) {
+      if(s0.soundFile_02 == soundFile && s0.soundIndex_03 == soundIndex && sequenceData_800c4ac8[sequenceIndex].soundLoaded_029) {
         stopSoundSequence(sequenceData_800c4ac8[sequenceIndex], true);
 
         if((mode & 0x1) == 0) {
@@ -227,7 +227,11 @@ public final class Audio {
 
             startQueuedSound(queuedSound);
 
-            if(queuedSound.repeatDelayTotal_20 == 0) {
+            if(queuedSound.repeatDelayTotal_20 != 0) {
+              queuedSound.repeatDelayCurrent_22 = queuedSound.repeatDelayTotal_20;
+            } else if(queuedSound._1c != 0) {
+              queuedSound.type_00 = 4;
+            } else {
               it.remove();
             }
           }
@@ -1013,10 +1017,6 @@ public final class Audio {
             sequenceData.pitch_0ec = soundEnv.pitch_24;
             sequenceData.pitchShiftVolLeft_0ee = soundEnv.pitchShiftVolLeft_26;
             sequenceData.pitchShiftVolRight_0f0 = soundEnv.pitchShiftVolRight_28;
-            soundEnv.pitchShifted_22 = false;
-            soundEnv.pitch_24 = 0;
-            soundEnv.pitchShiftVolLeft_26 = 0;
-            soundEnv.pitchShiftVolRight_28 = 0;
           }
 
           return loadedSequenceIndex;
@@ -1442,7 +1442,14 @@ public final class Audio {
       soundEnv.pitchShifted_22 = true;
 
       //LAB_8004d760
-      return loadSoundIntoSequencer(playableSound, patchIndex & 0xffff, sequenceIndex & 0xffff);
+      try {
+        return loadSoundIntoSequencer(playableSound, patchIndex & 0xffff, sequenceIndex & 0xffff);
+      } finally {
+        soundEnv.pitchShifted_22 = false;
+        soundEnv.pitch_24 = 0;
+        soundEnv.pitchShiftVolLeft_26 = 0;
+        soundEnv.pitchShiftVolRight_28 = 0;
+      }
     });
   }
 

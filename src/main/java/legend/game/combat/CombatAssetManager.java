@@ -65,7 +65,7 @@ public class CombatAssetManager {
    * Begins a new battle lifecycle epoch, clearing prior per-battle asset slots and invalidating
    * callbacks captured from earlier battles.
    */
-  public int beginBattle() {
+  public synchronized int beginBattle() {
     final int token = this.generation.incrementAndGet();
     this.cancelled.set(false);
     this.clearSlots();
@@ -75,7 +75,7 @@ public class CombatAssetManager {
   /**
    * Cancels the active battle epoch so in-flight async asset completions are discarded cleanly.
    */
-  public void cancel() {
+  public synchronized void cancel() {
     this.cancelled.set(true);
     this.generation.incrementAndGet();
   }
@@ -88,14 +88,14 @@ public class CombatAssetManager {
     return this.generation.get();
   }
 
-  public boolean isCurrent(final int token) {
+  public synchronized boolean isCurrent(final int token) {
     return !this.cancelled.get() && this.generation.get() == token;
   }
 
   /**
-   * Executes {@code callback} only if {@code token} still corresponds to the active, non-cancelled epoch.
+   * Executes {@code callback} under the battle lifecycle lock only if {@code token} still corresponds to the active, non-cancelled epoch.
    */
-  public boolean runIfCurrent(final int token, final Runnable callback) {
+  public synchronized boolean runIfCurrent(final int token, final Runnable callback) {
     Objects.requireNonNull(callback, "callback must not be null");
     if(!this.isCurrent(token)) {
       return false;
@@ -105,7 +105,7 @@ public class CombatAssetManager {
     return true;
   }
 
-  public BattleAsset08 allocateSlot(final String slotKey) {
+  public synchronized BattleAsset08 allocateSlot(final String slotKey) {
     Objects.requireNonNull(slotKey, "slotKey must not be null");
     final BattleAsset08 asset = new BattleAsset08();
     asset.state_04 = STATE_ALLOCATED;
@@ -116,7 +116,7 @@ public class CombatAssetManager {
   /**
    * Marks {@code slotKey} as loaded with {@code data} only if {@code token} is still current.
    */
-  public boolean completeSlot(final int token, final String slotKey, final FileData data) {
+  public synchronized boolean completeSlot(final int token, final String slotKey, final FileData data) {
     Objects.requireNonNull(slotKey, "slotKey must not be null");
     if(!this.isCurrent(token)) {
       return false;
@@ -128,7 +128,7 @@ public class CombatAssetManager {
     return true;
   }
 
-  public void markManualSlot(final String slotKey, final FileData data) {
+  public synchronized void markManualSlot(final String slotKey, final FileData data) {
     Objects.requireNonNull(slotKey, "slotKey must not be null");
     final BattleAsset08 asset = this.assetSlots.computeIfAbsent(slotKey, ignored -> new BattleAsset08());
     asset.data_00 = data;
@@ -136,14 +136,14 @@ public class CombatAssetManager {
   }
 
   @Nullable
-  public BattleAsset08 getSlot(final String slotKey) {
+  public synchronized BattleAsset08 getSlot(final String slotKey) {
     if(slotKey == null) {
       return null;
     }
     return this.assetSlots.get(slotKey);
   }
 
-  public void releaseSlot(final String slotKey) {
+  public synchronized void releaseSlot(final String slotKey) {
     if(slotKey == null) {
       return;
     }
@@ -154,7 +154,7 @@ public class CombatAssetManager {
     }
   }
 
-  public void clearSlots() {
+  public synchronized void clearSlots() {
     for(final BattleAsset08 asset : this.assetSlots.values()) {
       asset.data_00 = null;
       asset.state_04 = STATE_UNUSED;
@@ -162,13 +162,15 @@ public class CombatAssetManager {
     this.assetSlots.clear();
   }
 
-  public int getActiveSlotCount() {
+  public synchronized int getActiveSlotCount() {
     return this.assetSlots.size();
   }
 
   public void clearAll() {
-    this.cancel();
-    this.clearSlots();
+    synchronized(this) {
+      this.cancel();
+      this.clearSlots();
+    }
     this.clearTimCache();
   }
 }

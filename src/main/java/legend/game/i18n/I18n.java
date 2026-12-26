@@ -56,7 +56,7 @@ public final class I18n {
     }
 
     final String normalized = rawTag.trim().replace('-', '_');
-    final String[] parts = normalized.split("_");
+    final String[] parts = normalized.split("_", 3);
     final String language = parts[0].toLowerCase(Locale.ROOT);
     if(language.isEmpty()) {
       return Locale.ENGLISH;

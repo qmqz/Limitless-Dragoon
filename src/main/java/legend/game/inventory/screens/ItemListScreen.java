@@ -140,13 +140,13 @@ public class ItemListScreen extends MenuScreen {
 
   }
 
-  private <T extends InventoryEntry<?>> void showDiscardMenu(final ItemList<T> list, final List<T> inv) {
-    if(((list.getSelectedItem().flags_02 & 0x2000) != 0)) {
+  private void showDiscardMenu(final ItemList<Equipment> list, final List<Equipment> inv) {
+    final MenuEntryStruct04<Equipment> selected = list.getSelectedItem();
+    if((selected.flags_02 & 0x2000) != 0 || !selected.item_00.canBeDiscarded()) {
       playMenuSound(40);
     } else {
       playMenuSound(2);
-      final InventoryEntry<?> entry = list.getSelectedItem().item_00;
-      final String itemText = I18n.translate(entry.getNameTranslationKey());
+      final String itemText = I18n.translate(selected.item_00.getNameTranslationKey());
       menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.item_list.discard_confirm", itemText), MessageBoxType.CONFIRMATION, result -> this.discard(result, list, inv)));
     }
   }

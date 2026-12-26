@@ -29,6 +29,8 @@ public final class CompressedTextureLoader {
   private static final int DDS_DXT10_HEADER_SIZE = 20;
   private static final int DDS_DATA_OFFSET = 4 + DDS_HEADER_SIZE;
   private static final int DDSD_MIPMAPCOUNT = 0x2_0000;
+  private static final int DDSCAPS2_CUBEMAP = 0x200;
+  private static final int DDSCAPS2_VOLUME = 0x20_0000;
   private static final int DDPF_FOURCC = 0x4;
   private static final int D3D10_RESOURCE_DIMENSION_TEXTURE2D = 3;
   private static final int DDS_RESOURCE_MISC_TEXTURECUBE = 0x4;
@@ -298,9 +300,13 @@ public final class CompressedTextureLoader {
     final int pfSize = buf.getInt(76);
     final int pfFlags = buf.getInt(80);
     final int fourCc = buf.getInt(84);
+    final int caps2 = buf.getInt(112);
 
     validateDimensions(width, height, "DDS");
 
+    if((caps2 & (DDSCAPS2_CUBEMAP | DDSCAPS2_VOLUME)) != 0) {
+      throw new IllegalArgumentException("DDS cubemap and volume textures are not supported");
+    }
     if(pfSize != DDS_PIXELFORMAT_SIZE) {
       throw new IllegalArgumentException("Invalid DDS pixel format size: " + pfSize);
     }
@@ -339,8 +345,8 @@ public final class CompressedTextureLoader {
     }
 
     final int maxMips = GlCommonBase.computeMipLevelCount(width, height);
-    final int mipCount = (flags & DDSD_MIPMAPCOUNT) != 0 && rawMipCount > 0 ? rawMipCount : 1;
-    if(mipCount > maxMips) {
+    final int mipCount = (flags & DDSD_MIPMAPCOUNT) != 0 && rawMipCount != 0 ? rawMipCount : 1;
+    if(mipCount < 1 || mipCount > maxMips) {
       throw new IllegalArgumentException("Invalid DDS mip count " + mipCount + " for " + width + "x" + height + " (max " + maxMips + ")");
     }
 
@@ -423,10 +429,16 @@ public final class CompressedTextureLoader {
       final long byteLength = buf.getLong(entryOffset + 8);
       final long uncompressedByteLength = buf.getLong(entryOffset + 16);
 
-      if(byteOffset < 0L || byteLength <= 0L || byteLength > Integer.MAX_VALUE || byteLength > size || byteOffset > size - byteLength) {
+      if(byteOffset < levelIndexEnd || byteLength <= 0L || byteLength > size || byteOffset > size - byteLength) {
         throw new IllegalArgumentException(
           "Invalid KTX2 mip level " + level + " range: offset=" + byteOffset + " length=" + byteLength + " fileSize=" + size
         );
+      }
+      for(int previous = KTX2_HEADER_SIZE; previous < entryOffset; previous += KTX2_LEVEL_INDEX_ENTRY_SIZE) {
+        final long start = buf.getLong(previous);
+        if(byteOffset < start + buf.getLong(previous + 8) && start < byteOffset + byteLength) {
+          throw new IllegalArgumentException("KTX2 mip level " + level + " overlaps another level");
+        }
       }
       if(uncompressedByteLength != byteLength) {
         throw new IllegalArgumentException("KTX2 mip level " + level + " has mismatched byteLength vs uncompressedByteLength");

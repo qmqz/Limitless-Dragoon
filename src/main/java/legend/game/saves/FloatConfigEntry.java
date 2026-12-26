@@ -15,7 +15,7 @@ public class FloatConfigEntry extends ConfigEntry<Float> {
       storageLocation,
       category,
       FloatConfigEntry::serialize,
-      bytes -> deserialize(bytes, defaultValue)
+      bytes -> deserialize(bytes, defaultValue, minValue, maxValue)
     );
 
     if(editable) {
@@ -33,9 +33,12 @@ public class FloatConfigEntry extends ConfigEntry<Float> {
     return out;
   }
 
-  private static float deserialize(final byte[] bytes, final float defaultValue) {
+  private static float deserialize(final byte[] bytes, final float defaultValue, final float minValue, final float maxValue) {
     if(bytes.length == 4) {
-      return Float.intBitsToFloat(MathHelper.getInt(bytes, 0));
+      final float value = Float.intBitsToFloat(MathHelper.getInt(bytes, 0));
+      if(Float.isFinite(value) && value >= minValue && value <= maxValue) {
+        return value;
+      }
     }
 
     return defaultValue;

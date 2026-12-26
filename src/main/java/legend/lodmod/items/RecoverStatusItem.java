@@ -59,9 +59,9 @@ public class RecoverStatusItem extends BattleItem {
   @Method(0x80022d88L)
   public void useInMenu(final ItemStack stack, final UseItemResponse response, final int charId) {
     final CharacterData2c character = gameState_800babc8.charData_32c.get(charId);
-    final int status = character.status_10;
+    final int status = character.status_10 & this.status;
 
-    if((this.status & status) == 0) {
+    if(status == 0) {
       response.failure();
       return;
     }

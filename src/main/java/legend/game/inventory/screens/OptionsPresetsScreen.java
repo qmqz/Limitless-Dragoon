@@ -1,7 +1,6 @@
 package legend.game.inventory.screens;
 
 import legend.core.Config;
-import legend.core.IoHelper;
 import legend.core.lang.I18nText;
 import legend.core.lang.RawText;
 import legend.core.lang.TextComponent;
@@ -62,7 +61,7 @@ public class OptionsPresetsScreen extends VerticalLayoutScreen {
     this.presetList.onSelection(this::onPresetSelected);
 
     for(int i = 0; i < this.presetList.size(); i++) {
-      if(IoHelper.slugName(this.presetList.getOption(i).getName().get()).equals(Config.getLastConfigPreset())) {
+      if(this.presetList.getOption(i).matchesSelection(Config.getLastConfigPreset())) {
         this.presetList.setSelectedIndex(i);
         break;
       }
@@ -92,7 +91,7 @@ public class OptionsPresetsScreen extends VerticalLayoutScreen {
   }
 
   private void onPresetSelected(final int index) {
-    Config.setLastConfigPreset(IoHelper.slugName(this.presetList.getSelectedOption().getName().get()));
+    Config.setLastConfigPreset(this.presetList.getSelectedOption().selectionKey());
     this.edit.setDisabled(!this.presetList.getSelectedOption().editable);
     this.delete.setDisabled(!this.presetList.getSelectedOption().editable);
   }

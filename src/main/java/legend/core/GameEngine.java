@@ -287,6 +287,11 @@ public final class GameEngine {
         time = System.nanoTime();
 
         RENDERER.run();
+        // Closing the desktop window inside Options bypasses its Back callback.
+        // Movie playback temporarily overrides widescreen and its legacy mirrors.
+        if(!PLATFORM.isAndroid() && CONFIG.hasUnsavedGlobals() && !Fmv.isPlaying && !VideoPlayer.isPlaying()) {
+          ConfigStorage.saveConfig(CONFIG, ConfigStorageLocation.GLOBAL, Path.of("config.dcnf"));
+        }
       } finally {
         DISCORD.destroy();
         AUDIO_THREAD.destroy();
@@ -332,6 +337,7 @@ public final class GameEngine {
   public static Set<String> bootMods(final Set<String> modIds) {
     LOGGER.info("Booting mods...");
 
+    final Map<RegistryId, byte[]> globalSettings = CONFIG.snapshotModGlobals(REGISTRIES.config);
     MOD_ACCESS.reset();
     EVENT_ACCESS.reset();
     REGISTRY_ACCESS.reset();
@@ -351,6 +357,7 @@ public final class GameEngine {
 
     // Initialize registries needed on the menu and fire off config registry events
     REGISTRY_ACCESS.initialize(REGISTRIES.config);
+    CONFIG.restoreModGlobals(REGISTRIES.config, globalSettings);
     REGISTRY_ACCESS.initialize(REGISTRIES.campaignTypes);
     REGISTRY_ACCESS.initialize(REGISTRIES.engineStateTypes);
     REGISTRY_ACCESS.initialize(REGISTRIES.inputActions);

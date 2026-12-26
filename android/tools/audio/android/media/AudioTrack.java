@@ -16,6 +16,8 @@ public final class AudioTrack {
 
   /** Frames that came out of the speaker */
   public static volatile long playedFrames;
+  public static volatile boolean killNextTrack;
+  private boolean dead;
 
   private final int capacity;
   private int available;
@@ -59,6 +61,13 @@ public final class AudioTrack {
   }
 
   public synchronized int write(final byte[] data, final int offset, final int size) {
+    if(killNextTrack) {
+      killNextTrack = false;
+      this.dead = true;
+    }
+    if(this.dead) {
+      return -6; // ERROR_DEAD_OBJECT persists until the track is recreated
+    }
     int written = 0;
 
     while(!this.released) {

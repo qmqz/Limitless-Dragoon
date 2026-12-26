@@ -2,21 +2,17 @@ package legend.game.android;
 
 import legend.core.renderer.Resolution;
 import legend.game.EngineStates;
-import legend.game.combat.Battle;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import static legend.game.Scus94491BpeSegment_800b.battleStage_800bb0f4;
-
 /**
  * Lowers the engine's internal render resolution when frames take too long.
  * With the Dynamic resolution option on, {@link ResolutionScaler} moves
  * between the {@link Resolution} values up to the one that the player picked.
- * With it off, {@link FightResolution} takes care of fights, but only while
- * the resolution is on native.
+ * With it off, all scenes use the configured resolution.
  */
 public final class DynamicResolution {
   private static final Logger LOGGER = LogManager.getFormatterLogger(DynamicResolution.class);
@@ -24,9 +20,8 @@ public final class DynamicResolution {
   private static final String PREF = "dynamic_resolution";
   private static final String PREF_MODE = "dynamic_resolution_mode";
 
-  private static final FightResolution FIGHTS = new FightResolution();
-  /** Whether the current resolution was chosen for a fight */
-  private static boolean fight;
+  private static int displayCap;
+  private static long displayCheckedAt;
 
   private static ResolutionScaler scaler;
   private static Resolution[] rungs;
@@ -37,6 +32,7 @@ public final class DynamicResolution {
   private static volatile ResolutionScaler.Mode mode = ResolutionScaler.Mode.OFF;
   private static volatile boolean initialized;
   private static volatile boolean togglePending;
+  private static boolean appliedSaver;
 
   private DynamicResolution() { }
 
@@ -88,37 +84,27 @@ public final class DynamicResolution {
    * window height.
    */
   public static Resolution effective(final Resolution configured, final int targetHeight) {
-    rebuildIfCapChanged(configured, targetHeight);
+    appliedSaver = FrameCap.batterySaver();
+    final int height = configured == Resolution.NATIVE ? targetHeight : configured.verticalResolution;
+    final Resolution ceiling = appliedSaver && height > 720 ? Resolution._720 : configured;
+    rebuildIfCapChanged(ceiling, targetHeight);
     if(enabled()) {
       return rungs[scaler.index()];
     }
-    return configured;
+    return ceiling;
   }
 
-  private static Resolution forHeight(final int height) {
-    for(final Resolution resolution : Resolution.values()) {
-      if(resolution.verticalResolution == height) {
-        return resolution;
-      }
-    }
-    throw new IllegalArgumentException("No resolution with " + height + " lines");
-  }
+  private static int targetFps(final int fpsLimit, final long now) {
+    if(fpsLimit <= 0) return 60;
+    if(fpsLimit <= 60) return fpsLimit;
 
-  /** Returns true if a fight has just started or ended */
-  private static boolean updateFight() {
-    if(fight == EngineStates.currentEngineState_8004dd04 instanceof Battle) {
-      return false;
+    // A display mode query walks the supported modes and can involve Binder.
+    // Refresh faster than the scaler's two-second window, not every frame.
+    if(displayCap == 0 || now - displayCheckedAt >= 1_000_000_000L) {
+      displayCap = Math.max(60, AndroidEnv.maxRefreshRate());
+      displayCheckedAt = now;
     }
-
-    fight = !fight;
-    if(fight) {
-      FIGHTS.start(battleStage_800bb0f4);
-    }
-    return true;
-  }
-
-  private static int fightHeight() {
-    return fight ? FIGHTS.height(capHeight) : capHeight;
+    return Math.min(fpsLimit, displayCap);
   }
 
   /**
@@ -136,24 +122,21 @@ public final class DynamicResolution {
       return false;
     }
 
-    if(togglePending) {
+    if(togglePending || appliedSaver != FrameCap.batterySaver()) {
       togglePending = false;
       return true;
     }
 
-    final int displayCap = Math.max(60, AndroidEnv.maxRefreshRate());
-    final int effectiveFpsLimit = fpsLimit <= 0 ? 60 : Math.min(fpsLimit, displayCap);
-
-    if(enabled()) {
-      final Object scene = EngineStates.currentEngineState_8004dd04 == null ? null : EngineStates.currentEngineState_8004dd04.getClass();
-      if(!scaler.frame(now, interval, effectiveFpsLimit, scene)) {
-        return false;
-      }
-      LOGGER.info("Dynamic resolution changes to %s", rungs[scaler.index()]);
-      return true;
+    if(!enabled() || rungs.length == 1) {
+      return false;
     }
 
-    return false;
+    final Object scene = EngineStates.currentEngineState_8004dd04;
+    if(!scaler.frame(now, interval, targetFps(fpsLimit, now), scene == null ? null : scene.getClass())) {
+      return false;
+    }
+    LOGGER.info("Dynamic resolution changes to %s", rungs[scaler.index()]);
+    return true;
   }
 
   /** Every resolution below the configured one, and that one on top. Native stands for the window height. */

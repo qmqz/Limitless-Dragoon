@@ -3,6 +3,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.Log;
 import legend.core.renderer.*;
+import legend.game.modding.events.submap.SubmapEnvironmentTextureEvent.ForegroundRegion;
 import java.io.*;
 import java.lang.reflect.Field;
 import java.nio.*;
@@ -38,6 +39,9 @@ public final class Art {
     public static void pixels(TextureBuilder b, ByteBuffer source){pixels(b,source,null);}
     /** With a colour, the bottom thirtieth of the image fades into it. */
     public static void pixels(TextureBuilder b, ByteBuffer source, int[] fade){
+        pixels(b,source,fade,null);
+    }
+    private static void pixels(TextureBuilder b, ByteBuffer source, int[] fade, int[] cutout){
         byte[] bytes;
         if(source.hasArray() && source.arrayOffset()==0 && source.remaining()==source.array().length) bytes=source.array();
         else {bytes=new byte[source.remaining()];source.get(bytes);}
@@ -65,7 +69,12 @@ public final class Art {
                     staging.put(i+c,(byte)Math.round(a+f*(fade[c]-a)));
                 }
             }
-            b.data(staging,w,h);
+            if(cutout==null) {
+                b.data(staging,w,h);
+            } else {
+                Cutout.compact(staging,w,h,cutout);
+                b.data(staging,cutout[4],cutout[5]);
+            }
         }finally{bmp.recycle();}
     }
     /** Replaces the bound texture, which has to be the last one loaded, by its brightness as the arena shader weighs it.
@@ -79,7 +88,9 @@ public final class Art {
             for(int x=0;x<w;x++)grey[y*w+x]=(byte)((64*(row[x*4]&255)+154*(row[x*4+1]&255)+38*(row[x*4+2]&255)+128)>>8);
         }
         int tw=tile?Math.round(w*.89f):w, th=tile?Math.round(h*.89f):h;
-        ByteBuffer out=ByteBuffer.allocateDirect(tw*th);
+        // The RGBA upload and conversion are complete. Reuse its larger direct buffer for R8.
+        ByteBuffer out=staging;
+        out.clear();
         if(tile){
             for(int y=0;y<h;y++)for(int x=0;x<w-tw;x++)grey[y*w+x]=fade(grey[y*w+x+tw],grey[y*w+x],x+.5f,w-tw);
             for(int y=0;y<h-th;y++)for(int x=0;x<tw;x++)grey[y*w+x]=fade(grey[(y+th)*w+x],grey[y*w+x],y+.5f,h-th);
@@ -95,6 +106,20 @@ public final class Art {
     }
     public static Texture png(String name, ByteBuffer src){
         return Texture.create(name,b->pixels(b,src));
+    }
+    /** Background at index zero, then full-canvas foregrounds in slot order. */
+    public static Texture layer(String name, byte[] png, int index, ForegroundRegion[] regions, int w, int h) throws IOException {
+        int[] rect=index==0 ? null : new int[6];
+        Texture t=Texture.create(name,b->pixels(b,ByteBuffer.wrap(png),null,rect));
+        int cw=rect==null?t.width:rect[2], ch=rect==null?t.height:rect[3];
+        if(!(cw==w && ch==h || cw==(w+1)/2 && ch==(h+1)/2)){
+            t.delete();
+            throw new IOException("Unexpected canvas for "+name);
+        }
+        if(rect!=null && (cw!=t.width || ch!=t.height)){
+            regions[index-1]=new ForegroundRegion(t,rect[0],rect[1],cw,ch);
+        }
+        return t;
     }
     public static final class Access {
         private final Field f;

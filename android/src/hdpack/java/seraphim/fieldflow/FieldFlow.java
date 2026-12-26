@@ -184,7 +184,9 @@ public final class FieldFlow {
             fs=fs.replace("void main() {",body+"\nvoid main() {").replace(material,branch+material);
             return new String[]{vs,gs,fs};
         }
+        boolean constantsSet;
         void prepare(int active)throws IOException{
+            constantsSet=false;
             cleanup();src=active;
             String[] sources=buildSources(smoke);
             prog=glCreateProgram();
@@ -219,10 +221,14 @@ public final class FieldFlow {
                 }
             }
             if(smoke)return;
-            glUniform2i(to[10],route.top.mode,route.bottom.mode);
-            for(int k=0;k<2;k++){var a=layer(k);glUniform4f(to[11+k],a.a,a.b,a.c,a.d);}
+            if(!constantsSet){
+                glUniform2i(to[10],route.top.mode,route.bottom.mode);
+                for(int k=0;k<2;k++){var a=layer(k);glUniform4f(to[11+k],a.a,a.b,a.c,a.d);}
+                glUniform1i(to[14],5);
+                constantsSet=true;
+            }
             glUniform2f(to[13],(float)phase[0],(float)phase[1]);
-            glUniform1i(to[14],5);field.use(5);
+            field.use(5);
         }
         void render(boolean range,int start,int count){
             int before=0,activeTexture=0;

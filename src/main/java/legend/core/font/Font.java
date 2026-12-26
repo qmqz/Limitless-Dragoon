@@ -88,6 +88,11 @@ public class Font {
     ;
   }
 
+  // Fallback lookup must not call hasGlyph(), which would try the same fallback again.
+  boolean hasOwnGlyph(final char chr) {
+    return this.glyphs.containsKey(chr);
+  }
+
   public boolean hasGlyph(final char chr) {
     if(!this.glyphs.containsKey(chr)) {
       return JapaneseFont.forChar(chr) != null;
@@ -106,6 +111,10 @@ public class Font {
     if(glyph != null) {
       return glyph.w;
     }
+    return fallbackWidth(chr);
+  }
+
+  private static int fallbackWidth(final char chr) {
     final Font fallback = JapaneseFont.forChar(chr);
     return fallback == null ? 8 : fallback.charWidth(chr);
   }
@@ -127,11 +136,8 @@ public class Font {
 
       final Glyph glyph = this.glyphs.get(c);
 
-      if(glyph != null) {
-        width += glyph.w;
-      } else if(JapaneseFont.forChar(c) != null) {
-        width += this.charWidth(c);
-      }
+      // The renderer advances even when drawing the missing-glyph box.
+      width += glyph == null ? fallbackWidth(c) : glyph.w;
     }
 
     return width;

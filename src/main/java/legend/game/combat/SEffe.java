@@ -3098,9 +3098,11 @@ public final class SEffe {
       attachment.parent_30 = null;
       attachment.ticksRemaining_32 = ticks;
       attachment.value_0c.set(manager.params_10.rot_10);
-      attachment.velocity_18.x = dx / ticks;
-      attachment.velocity_18.y = dy / ticks;
-      attachment.velocity_18.z = dz / ticks;
+      if(ticks != 0) {
+        attachment.velocity_18.x = dx / ticks;
+        attachment.velocity_18.y = dy / ticks;
+        attachment.velocity_18.z = dz / ticks;
+      }
       attachment.acceleration_24.zero();
     }
 
@@ -3192,9 +3194,11 @@ public final class SEffe {
       attachment.parent_30 = null;
       attachment.ticksRemaining_32 = ticks;
       attachment.value_0c.set(manager.params_10.rot_10);
-      attachment.velocity_18.x = (angle.x - effectRotation.x) / ticks;
-      attachment.velocity_18.y = (angle.y - effectRotation.y) / ticks;
-      attachment.velocity_18.z = (angle.z - effectRotation.z) / ticks;
+      if(ticks != 0) {
+        attachment.velocity_18.x = (angle.x - effectRotation.x) / ticks;
+        attachment.velocity_18.y = (angle.y - effectRotation.y) / ticks;
+        attachment.velocity_18.z = (angle.z - effectRotation.z) / ticks;
+      }
       attachment.acceleration_24.zero();
     }
 
@@ -3617,7 +3621,9 @@ public final class SEffe {
       colorScaler.parent_30 = null;
       colorScaler.ticksRemaining_32 = ticks;
       colorScaler.value_0c.set(manager.getColour());
-      colorScaler.velocity_18.set(destColour).sub(colour.x, colour.y, colour.z).div(ticks);
+      if(ticks != 0) {
+        colorScaler.velocity_18.set(destColour).sub(colour.x, colour.y, colour.z).div(ticks);
+      }
       colorScaler.acceleration_24.zero();
     }
 
@@ -3752,7 +3758,7 @@ public final class SEffe {
     final int oldValue = manager.params_10.get24(varIndex);
 
     attachment.accumulator_0c = oldValue << 8;
-    attachment.speed_10 = ((newValue << 8) - (oldValue << 8)) / ticks;
+    attachment.speed_10 = ticks == 0 ? 0 : ((newValue << 8) - (oldValue << 8)) / ticks;
     attachment.acceleration_14 = 0;
     attachment._18 = -1;
     attachment.ticksRemaining_1a = ticks;

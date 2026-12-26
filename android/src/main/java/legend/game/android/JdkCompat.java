@@ -85,6 +85,10 @@ public final class JdkCompat {
    */
   public static void sleepNanos(final long nanos) {
     if(nanos > 0) {
+      if(!PerfLog.enabled) {
+        java.util.concurrent.locks.LockSupport.parkNanos(nanos);
+        return;
+      }
       final long start = System.nanoTime();
       java.util.concurrent.locks.LockSupport.parkNanos(nanos);
       PerfLog.sleepSample(nanos, System.nanoTime() - start);
@@ -111,7 +115,7 @@ public final class JdkCompat {
 
   /** Java 21 {@code Math.clamp(float, float, float)}. */
   public static float clamp(final float value, final float min, final float max) {
-    if(min > max) {
+    if(!(min < max) && (Float.isNaN(min) || Float.isNaN(max) || Float.compare(min, max) > 0)) {
       throw new IllegalArgumentException(min + " > " + max);
     }
 
@@ -124,7 +128,7 @@ public final class JdkCompat {
 
   /** Java 21 {@code Math.clamp(double, double, double)}. */
   public static double clamp(final double value, final double min, final double max) {
-    if(min > max) {
+    if(!(min < max) && (Double.isNaN(min) || Double.isNaN(max) || Double.compare(min, max) > 0)) {
       throw new IllegalArgumentException(min + " > " + max);
     }
 
@@ -137,20 +141,27 @@ public final class JdkCompat {
 
   /** Java 17 {@code RandomGenerator.nextFloat(bound)}. */
   public static float nextFloat(final Random random, final float bound) {
-    if(bound <= 0.0f) {
+    if(!(bound > 0.0f && bound < Float.POSITIVE_INFINITY)) {
       throw new IllegalArgumentException("bound must be positive");
     }
 
-    return random.nextFloat() * bound;
+    final float result = random.nextFloat() * bound;
+    return result < bound ? result : Math.nextDown(bound);
   }
 
   /** Java 17 {@code RandomGenerator.nextFloat(origin, bound)}. */
   public static float nextFloat(final Random random, final float origin, final float bound) {
-    if(origin >= bound) {
+    if(!(Float.NEGATIVE_INFINITY < origin && origin < bound && bound < Float.POSITIVE_INFINITY)) {
       throw new IllegalArgumentException("bound must be greater than origin");
     }
 
-    return origin + random.nextFloat() * (bound - origin);
+    final float sample = random.nextFloat();
+    final float range = bound - origin;
+    // Finite endpoints can still yield an infinite range.
+    final float result = range < Float.POSITIVE_INFINITY
+      ? origin + sample * range
+      : (origin * 0.5f + sample * (bound * 0.5f - origin * 0.5f)) * 2.0f;
+    return result < bound ? result : Math.nextDown(bound);
   }
 
   /** Java 19 {@code Locale.of(language)} — absent from ART before API 34. */
@@ -663,14 +674,19 @@ public final class JdkCompat {
   // receivers (list.getFirst(), list.addLast(e), ...). Desugaring does not
   // backport SequencedCollection, so these invoke the platform method and only
   // resolve where ART's libcore is new enough (Mainline-updated devices).
-  // The Deque dispatch preserves concrete-class semantics: LinkedList.getFirst
-  // throws NoSuchElementException on empty while the List default surfaces
-  // IndexOutOfBoundsException from get(0).
+  // Keep native Deque operations and match the List defaults on empty lists.
+  private static void requireNonEmpty(final List<?> list) {
+    if(list.isEmpty()) {
+      throw new java.util.NoSuchElementException();
+    }
+  }
+
   @SuppressWarnings("unchecked")
   public static <T> T first(final List<T> list) {
     if(list instanceof Deque) {
       return ((Deque<T>)list).getFirst();
     }
+    requireNonEmpty(list);
     return list.get(0);
   }
 
@@ -679,6 +695,7 @@ public final class JdkCompat {
     if(list instanceof Deque) {
       return ((Deque<T>)list).getLast();
     }
+    requireNonEmpty(list);
     return list.get(list.size() - 1);
   }
 
@@ -687,6 +704,7 @@ public final class JdkCompat {
     if(list instanceof Deque) {
       return ((Deque<T>)list).removeFirst();
     }
+    requireNonEmpty(list);
     return list.remove(0);
   }
 
@@ -695,6 +713,7 @@ public final class JdkCompat {
     if(list instanceof Deque) {
       return ((Deque<T>)list).removeLast();
     }
+    requireNonEmpty(list);
     return list.remove(list.size() - 1);
   }
 
@@ -866,6 +885,23 @@ public final class JdkCompat {
 
   /** DataInputStream.readNBytes (API 33). */
   public static byte[] readNBytes(final java.io.DataInputStream in, final int count) throws IOException {
+    if(count <= 0) return new byte[0];
+    if(count <= 8192) {
+      final byte[] bytes = new byte[count];
+      int offset = 0;
+      while(offset < count) {
+        final int n = in.read(bytes, offset, count - offset);
+        if(n < 0) return java.util.Arrays.copyOf(bytes, offset);
+        if(n == 0) {
+          final int next = in.read();
+          if(next < 0) return java.util.Arrays.copyOf(bytes, offset);
+          bytes[offset++] = (byte)next;
+        } else {
+          offset += n;
+        }
+      }
+      return bytes;
+    }
     final ByteArrayOutputStream out = new ByteArrayOutputStream();
     final byte[] buf = new byte[8192];
     int n;

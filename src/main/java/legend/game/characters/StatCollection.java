@@ -6,6 +6,8 @@ import legend.core.tags.MapTag;
 import legend.core.tags.RegistryIdTag;
 import legend.core.tags.Tag;
 import legend.game.combat.bent.BattleEntity27c;
+import legend.game.saves.InvalidSaveException;
+import legend.game.saves.SaveMigrator;
 import legend.game.unpacker.FileData;
 import org.jetbrains.annotations.NotNull;
 import org.legendofdragoon.modloader.registries.RegistryDelegate;
@@ -54,10 +56,12 @@ public class StatCollection implements Iterable<RegistryId> {
     final int count = data.readInt(offset);
 
     for(int i = 0; i < count; i++) {
-      final RegistryId statTypeId = data.readRegistryId(offset);
+      final RegistryId statTypeId = SaveMigrator.resolveId(REGISTRIES.statTypes, data.readRegistryId(offset));
       final RegistryDelegate<StatType<?>> delegate = REGISTRIES.statTypes.getEntry(statTypeId);
       if(!delegate.isValid()) {
-        continue;
+        // V9 embeds type-specific bytes without a length. Continuing here
+        // would interpret those bytes as the next stat or equipment count.
+        throw new InvalidSaveException("Missing V9 stat type " + statTypeId);
       }
       final StatType statType = delegate.get();
       final Stat stat = statType.make(stats);
@@ -90,7 +94,7 @@ public class StatCollection implements Iterable<RegistryId> {
 
     for(final Tag tag : tags) {
       final MapTag statTag = tag.asMap();
-      final RegistryId statTypeId = statTag.get("statTypeId").asRegistryId().get();
+      final RegistryId statTypeId = SaveMigrator.resolveId(REGISTRIES.statTypes, statTag.get("statTypeId").asRegistryId().get());
       final RegistryDelegate<StatType<?>> delegate = REGISTRIES.statTypes.getEntry(statTypeId);
       if(!delegate.isValid()) {
         continue;

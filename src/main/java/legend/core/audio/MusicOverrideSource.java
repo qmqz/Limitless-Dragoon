@@ -76,6 +76,9 @@ public final class MusicOverrideSource extends AudioSource {
   private long currentSample;
   private short[] pcm = new short[0];
   private ShortBuffer pcmBuffer;
+  @Nullable
+  private short[] loopPcm;
+  private boolean loopCached;
 
   private float playerVolume = 1.0f;
   private float mainVolumeLeft = 1.0f;
@@ -669,9 +672,16 @@ public final class MusicOverrideSource extends AudioSource {
     int totalRead = 0;
     final long effectiveLoopEnd = this.resolveLoopEnd();
     final long effectiveLoopStart = this.resolveLoopStart();
-    int safetyIterations = 0;
+    final long cacheEnd = effectiveLoopEnd > 0L ? effectiveLoopEnd : this.totalSamples;
+    final long loopFrames = cacheEnd - effectiveLoopStart;
 
-    while(totalRead < targetFrames && safetyIterations++ < 8) {
+    // Every seek moves back to loop start, where the next read must advance or break.
+    while(totalRead < targetFrames) {
+      if(this.loopCached) {
+        this.repeatCachedLoop(totalRead, targetFrames, effectiveLoopStart);
+        return targetFrames;
+      }
+
       int allowedFrames = targetFrames - totalRead;
       if(effectiveLoopEnd > 0L) {
         final long remainingToLoop = effectiveLoopEnd - this.currentSample;
@@ -701,9 +711,35 @@ public final class MusicOverrideSource extends AudioSource {
       this.pcmBuffer.get(this.pcm, totalRead * this.channelCount, clampedRead * this.channelCount);
       totalRead += clampedRead;
       this.currentSample += clampedRead;
+
+      // Keep at most one tick of pre-gain PCM, even when the first loop spans two ticks.
+      if(effectiveLoopStart >= 0L && loopFrames > 0L && loopFrames <= targetFrames && this.currentSample > effectiveLoopStart && this.currentSample <= cacheEnd) {
+        if(this.loopPcm == null) {
+          this.loopPcm = new short[(int)loopFrames * this.channelCount];
+        }
+        final int end = (int)(this.currentSample - effectiveLoopStart);
+        final int count = Math.min(end, clampedRead);
+        System.arraycopy(this.pcm, (totalRead - count) * this.channelCount, this.loopPcm, (end - count) * this.channelCount, count * this.channelCount);
+        this.loopCached = this.currentSample == cacheEnd;
+      }
     }
 
     return totalRead;
+  }
+
+  private void repeatCachedLoop(final int offset, final int targetFrames, final long start) {
+    final int length = this.loopPcm.length / this.channelCount;
+    final int phase = (int)(this.currentSample - start) % length;
+    final int frames = targetFrames - offset;
+    final int first = Math.min(length - phase, frames);
+    System.arraycopy(this.loopPcm, phase * this.channelCount, this.pcm, offset * this.channelCount, first * this.channelCount);
+    final int second = Math.min(phase, frames - first);
+    System.arraycopy(this.loopPcm, 0, this.pcm, (offset + first) * this.channelCount, second * this.channelCount);
+    // Double the filled region so a one-frame loop takes logarithmically many copies.
+    for(int filled = first + second; filled < frames; filled *= 2) {
+      System.arraycopy(this.pcm, offset * this.channelCount, this.pcm, (offset + filled) * this.channelCount, Math.min(filled, frames - filled) * this.channelCount);
+    }
+    this.currentSample = start + (phase + frames) % length;
   }
 
   private long resolveLoopStart() {
@@ -735,6 +771,8 @@ public final class MusicOverrideSource extends AudioSource {
     this.sampleRate = 0;
     this.totalSamples = 0L;
     this.currentSample = 0L;
+    this.loopPcm = null;
+    this.loopCached = false;
   }
 
   private static String getExtension(final Path path) {

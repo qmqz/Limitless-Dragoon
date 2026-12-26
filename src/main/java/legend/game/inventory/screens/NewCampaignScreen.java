@@ -99,20 +99,21 @@ public class NewCampaignScreen extends VerticalLayoutScreen {
     this.refreshCampaignTypes();
 
     this.optionPresets = new Dropdown<>((i, e) ->
-      IoHelper.slugName(e.getName().get()).equals(this.appliedPreset)
+      e.selectionKey().equals(this.appliedPreset)
         ? CONFIG.getPresetDisplayName() : e.getName()
     );
     this.addRow(new I18nText("lod_core.ui.new_campaign.options_presets"), this.optionPresets);
     ConfigPresetManager.loadDefaultPresets().forEach(this.optionPresets::addOption);
     ConfigPresetManager.loadPresetList().forEach(this.optionPresets::addOption);
     this.optionPresets.onSelection(this::onPresetSelected);
-    this.appliedPreset = IoHelper.slugName(this.optionPresets.getSelectedOption().getName().get());
+    this.appliedPreset = this.optionPresets.getSelectedOption().selectionKey();
 
     for(int i = 0; i < this.optionPresets.size(); i++) {
-      if(IoHelper.slugName(this.optionPresets.getOption(i).getName().get()).equals(Config.getLastConfigPreset())) {
+      if(this.optionPresets.getOption(i).matchesSelection(Config.getLastConfigPreset())) {
         this.optionPresets.setSelectedIndex(i);
         if(this.applyPreset(this.optionPresets.getSelectedOption())) {
-          this.appliedPreset = Config.getLastConfigPreset();
+          this.appliedPreset = this.optionPresets.getSelectedOption().selectionKey();
+          Config.setLastConfigPreset(this.appliedPreset);
         }
         break;
       }
@@ -132,8 +133,7 @@ public class NewCampaignScreen extends VerticalLayoutScreen {
         presets.forEach(this.optionPresets::addOption);
         if(selectedIndex >= 0 && selectedIndex < this.optionPresets.size()) {
           this.optionPresets.setSelectedIndex(selectedIndex);
-          final String selectedSlug = IoHelper.slugName(this.optionPresets.getOption(selectedIndex).getName().get());
-          if(!selectedSlug.equals(this.appliedPreset)) {
+          if(!this.optionPresets.getOption(selectedIndex).selectionKey().equals(this.appliedPreset)) {
             this.onPresetSelected(selectedIndex);
           }
         } else {
@@ -224,7 +224,7 @@ public class NewCampaignScreen extends VerticalLayoutScreen {
     final ConfigPresetEntry preset = this.optionPresets.getOption(index);
     this.deferAction(() -> this.getStack().pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.new_campaign.load_preset_confirm", preset.getName()), MessageBoxType.CONFIRMATION, result -> {
       if(result == MessageBoxResult.YES && this.applyPreset(preset)) {
-        this.appliedPreset = IoHelper.slugName(preset.getName().get());
+        this.appliedPreset = preset.selectionKey();
         Config.setLastConfigPreset(this.appliedPreset);
       } else {
         this.restorePresetSelection();
@@ -249,7 +249,7 @@ public class NewCampaignScreen extends VerticalLayoutScreen {
     this.optionPresets.setSelectedIndex(-1);
 
     for(int i = 0; i < this.optionPresets.size(); i++) {
-      if(IoHelper.slugName(this.optionPresets.getOption(i).getName().get()).equals(this.appliedPreset)) {
+      if(this.optionPresets.getOption(i).selectionKey().equals(this.appliedPreset)) {
         this.optionPresets.setSelectedIndex(i);
         return;
       }

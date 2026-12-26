@@ -31,7 +31,7 @@ public class Spu {
   private final float[] reverbWorkArea = new float[0x4_0000];
   public final Voice[] voices = new Voice[24];
 
-  private float playerVolume;
+  private volatile float playerVolume;
   private int mainVolumeL;
   private int mainVolumeR;
   private int reverbOutputVolumeL;
@@ -87,6 +87,7 @@ public class Spu {
 
   public void tick() {
     synchronized(Spu.class) {
+      final float playerVolume = this.playerVolume;
       int dataIndex = 0;
       for(int i = 0; i < SAMPLES_PER_TICK; i++) {
         int sumLeft = 0;
@@ -178,8 +179,8 @@ public class Spu {
         sumRight = AdpcmHelper.clampSample(sumRight) * (short)this.mainVolumeR >> 15;
 
         //Add to samples bytes to output list
-        this.spuOutput[dataIndex++] = AdpcmHelper.clampSample(Math.round(sumLeft * this.playerVolume));
-        this.spuOutput[dataIndex++] = AdpcmHelper.clampSample(Math.round(sumRight * this.playerVolume));
+        this.spuOutput[dataIndex++] = AdpcmHelper.clampSample(Math.round(sumLeft * playerVolume));
+        this.spuOutput[dataIndex++] = AdpcmHelper.clampSample(Math.round(sumRight * playerVolume));
       }
 
       if(this.source != null && this.source.canBuffer()) {

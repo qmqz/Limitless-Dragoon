@@ -4,8 +4,11 @@ import org.lwjgl.system.MemoryUtil;
 
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.DoubleBuffer;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
+import java.nio.LongBuffer;
 import java.nio.ShortBuffer;
 
 /** LWJGL GLES20 surface mapped to android.opengl.GLES20. */
@@ -122,8 +125,11 @@ public class GLES20 {
     if(buffer instanceof FloatBuffer || buffer instanceof IntBuffer) {
       return 4;
     }
-    if(buffer instanceof ShortBuffer) {
+    if(buffer instanceof ShortBuffer || buffer instanceof CharBuffer) {
       return 2;
+    }
+    if(buffer instanceof DoubleBuffer || buffer instanceof LongBuffer) {
+      return 8;
     }
     return 1;
   }

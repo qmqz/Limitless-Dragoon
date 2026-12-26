@@ -99,6 +99,9 @@ public class Textbox extends Control {
 
   public void setCaretIndex(final int index) {
     this.caretIndex = Math.clamp(index, 0, this.text.length());
+    if(this.caretIndex > 0 && this.caretIndex < this.text.length() && Character.isSurrogatePair(this.text.charAt(this.caretIndex - 1), this.text.charAt(this.caretIndex))) {
+      this.caretIndex--;
+    }
     this.caretX = this.calculateCaretX(this.caretIndex);
   }
 
@@ -141,14 +144,23 @@ public class Textbox extends Control {
       return InputPropagation.HANDLED;
     }
 
-    for(int i = this.text.length(); i >= 0; i--) {
-      final int nudge = i < this.text.length() ? this.font.charWidth(this.text.charAt(i)) / 2 : 0;
+    int index = 0;
+    int width = 0;
+    while(index < this.text.length()) {
+      final int next = this.text.offsetByCodePoints(index, 1);
+      int nextWidth = width;
+      for(int i = index; i < next; i++) {
+        nextWidth += this.font.charWidth(this.text.charAt(i));
+      }
 
-      if(this.calculateCaretX(i) - nudge + 4 < x) {
-        this.setCaretIndex(i);
+      if(x - 4 < (width + nextWidth) * this.getScale() / 2.0f) {
         break;
       }
+
+      index = next;
+      width = nextWidth;
     }
+    this.setCaretIndex(index);
 
     this.deferAction(this::focus);
 
@@ -162,23 +174,23 @@ public class Textbox extends Control {
     }
 
     if(key == InputKey.BACKSPACE && this.caretIndex > 0) {
-      final int caretIndex = this.caretIndex;
-      this.updateText(this.text.substring(0, this.caretIndex - 1) + this.text.substring(this.caretIndex));
-      this.setCaretIndex(caretIndex - 1);
+      final int previous = this.text.offsetByCodePoints(this.caretIndex, -1);
+      this.updateText(this.text.substring(0, previous) + this.text.substring(this.caretIndex));
+      this.setCaretIndex(previous);
       this.fireChangedEvent();
     }
 
     if(key == InputKey.DELETE && this.caretIndex < this.text.length()) {
-      this.updateText(this.text.substring(0, this.caretIndex) + this.text.substring(this.caretIndex + 1));
+      this.updateText(this.text.substring(0, this.caretIndex) + this.text.substring(this.text.offsetByCodePoints(this.caretIndex, 1)));
       this.fireChangedEvent();
     }
 
-    if(key == InputKey.LEFT && mods.isEmpty()) {
-      this.setCaretIndex(this.caretIndex - 1);
+    if(key == InputKey.LEFT && mods.isEmpty() && this.caretIndex > 0) {
+      this.setCaretIndex(this.text.offsetByCodePoints(this.caretIndex, -1));
     }
 
-    if(key == InputKey.RIGHT && mods.isEmpty()) {
-      this.setCaretIndex(this.caretIndex + 1);
+    if(key == InputKey.RIGHT && mods.isEmpty() && this.caretIndex < this.text.length()) {
+      this.setCaretIndex(this.text.offsetByCodePoints(this.caretIndex, 1));
     }
 
     if(key == InputKey.UP && mods.isEmpty()) {
@@ -190,13 +202,17 @@ public class Textbox extends Control {
     }
 
     if(key == InputKey.V && mods.contains(InputMod.CTRL)) {
-      String pasted = PLATFORM.getPasteText();
+      String pasted = PLATFORM.getPasteText().replace("\r", "").replace("\n", "");
+
+      if(this.maxLength != -1 && pasted.length() > this.maxLength - this.text.length()) {
+        int end = Math.max(0, this.maxLength - this.text.length());
+        if(end > 0 && Character.isHighSurrogate(pasted.charAt(end - 1))) {
+          end--;
+        }
+        pasted = pasted.substring(0, end);
+      }
 
       if(!pasted.isEmpty()) {
-        if(this.getMaxLength() != -1 && this.text.length() + pasted.length() > this.getMaxLength()) {
-          pasted = pasted.substring(0, Math.max(0, this.getMaxLength() - this.text.length()));
-        }
-
         final int caretIndex = this.caretIndex;
         this.updateText(this.text.substring(0, this.caretIndex) + pasted + this.text.substring(this.caretIndex));
         this.setCaretIndex(caretIndex + pasted.length());
@@ -205,6 +221,29 @@ public class Textbox extends Control {
     }
 
     return InputPropagation.HANDLED;
+  }
+
+  void deleteSurroundingText(final int before, final int after, final boolean codePoints) {
+    int start = this.caretIndex;
+    int end = start;
+    // Clipboard content can include supplementary characters. Round UTF-16
+    // deletions outwards at a pair boundary, and stop at the edges of the text.
+    for(int left = before; left > 0 && start > 0; ) {
+      final int previous = this.text.offsetByCodePoints(start, -1);
+      left -= codePoints ? 1 : start - previous;
+      start = previous;
+    }
+    for(int right = after; right > 0 && end < this.text.length(); ) {
+      final int next = this.text.offsetByCodePoints(end, 1);
+      right -= codePoints ? 1 : next - end;
+      end = next;
+    }
+
+    if(start != end) {
+      this.updateText(this.text.substring(0, start) + this.text.substring(end));
+      this.setCaretIndex(start);
+      this.fireChangedEvent();
+    }
   }
 
   @Override
