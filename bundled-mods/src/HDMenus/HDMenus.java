@@ -95,7 +95,7 @@ public final class HDMenus {
             if(tex==null)continue;
             var hd=new legend.lodmod.GoodsIcon.Metrics(m.u_00,m.v_01,0,0,16,16,m.textureWidth,m.textureHeight){
                 @Override public void useTexture(QueuedModelStandard model){
-                    try{mesh.set(model,quad);}catch(IllegalAccessException ex){super.useTexture(model);return;}
+                    model.setObj(quad);
                     model.vertices(0,4).texture(tex).useTextureAlpha().translucency(Translucency.HALF_B_PLUS_HALF_F);
                 }
             };
@@ -130,6 +130,7 @@ public final class HDMenus {
     /** Null if there's no HD art for this character */
     static Texture portrait(String name){return portraits.computeIfAbsent(name,MenuPortrait::load);}
 
+    private static String cachedLanguage = "en";
     static String language(){return CONFIG.getConfig(legend.game.modding.coremod.CoreMod.LANGUAGE_CONFIG.get()).getLanguage();}
 
     static boolean inMenu(){return Menus.whichMenu_800bdc38!=WhichMenu.NONE_0;}
@@ -137,6 +138,7 @@ public final class HDMenus {
     @SuppressWarnings("unchecked")
     private static void prepare() {
         try {
+            cachedLanguage = language();
             var ui=Menus.uiFile_800bdc3c.uiElements_0000();
             if(ui!=navUi){
                 for(int id=37;id<=177;id++){
@@ -186,26 +188,23 @@ public final class HDMenus {
         }
         @Override public void useTexture(QueuedModelStandard model) {
             if(!active || width_08==0 || height_0a==0)return;
-            try {
-                if(nav>=0){
-                    
-                    mesh.set(model,quad);
-                    model.vertices(0,4).texture(NavArt.get(nav)).useTextureAlpha().translucency(Translucency.HALF_B_PLUS_HALF_F);
-                    return;
-                }
-                Vector2f tp=(Vector2f)page.get(model),cl=(Vector2f)palette.get(model);
-                if(tp.x!=64 || tp.y!=256 || cl.x<144 || cl.x>176 || cl.y<496 || cl.y>511)return;
-                if(cl.x==144 && cl.y==496 && u_00<128 && v_01<96 && Parchment.draw(this,model,mesh))return;
-                String lang=language();
-                if(last==null || last.cx!=(int)cl.x || last.cy!=(int)cl.y || !last.language.equals(lang)) {
-                    int w=Math.max(1,(int)textureWidth),h=Math.max(1,(int)textureHeight);
-                    last=new Key((int)u_00,(int)v_01,w,h,(int)cl.x,(int)cl.y,lang);
-                    sprite=sprites.computeIfAbsent(last,HDMenus::create);
-                }
-                mesh.set(model,quad);
-                model.vertices(0,4).texture(sprite.texture);
-                if(sprite.blend)model.useTextureAlpha().translucency(Translucency.HALF_B_PLUS_HALF_F);
-            } catch(IllegalAccessException e) {throw new IllegalStateException(e);}
+            if(nav>=0){
+                model.setObj(quad);
+                model.vertices(0,4).texture(NavArt.get(nav)).useTextureAlpha().translucency(Translucency.HALF_B_PLUS_HALF_F);
+                return;
+            }
+            Vector2f tp=model.getTpageOverride(),cl=model.getClutOverride();
+            if(tp.x!=64 || tp.y!=256 || cl.x<144 || cl.x>176 || cl.y<496 || cl.y>511)return;
+            if(cl.x==144 && cl.y==496 && u_00<128 && v_01<96 && Parchment.draw(this,model))return;
+            String lang=cachedLanguage;
+            if(last==null || last.cx!=(int)cl.x || last.cy!=(int)cl.y || !last.language.equals(lang)) {
+                int w=Math.max(1,(int)textureWidth),h=Math.max(1,(int)textureHeight);
+                last=new Key((int)u_00,(int)v_01,w,h,(int)cl.x,(int)cl.y,lang);
+                sprite=sprites.computeIfAbsent(last,HDMenus::create);
+            }
+            model.setObj(quad);
+            model.vertices(0,4).texture(sprite.texture);
+            if(sprite.blend)model.useTextureAlpha().translucency(Translucency.HALF_B_PLUS_HALF_F);
         }
     }
     private record Key(int u,int v,int w,int h,int cx,int cy,String language){}

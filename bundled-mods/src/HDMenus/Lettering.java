@@ -59,14 +59,17 @@ final class Lettering extends Font {
         Ink ink=cache.computeIfAbsent(chr,this::typeset);
         if(ink==null)return original.queueChar(chr,transforms);
         // Text.renderText uses integer z*4 plus .1, .2 and .3 for its three
-        // shadow passes. Preserve those colours and layers but shorten the
-        // offsets so the shadow leaves the counters and side bearings open.
+        // shadow passes. Keep only the diagonal shadow (pass 3) on HD lettering
+        // to cut menu text draw calls in half while preserving the drop shadow.
         int pass=Math.round(transforms.transfer.z*10)%40;
+        if(pass==1 || pass==2) {
+            return RENDERER.queueOrthoModel(ink.obj,transforms,QueuedModelStandard.class).skip();
+        }
         MV mv=transforms;
-        if(pass>=1 && pass<=3) {
+        if(pass==3) {
             mv=shadowTransform.set(transforms);
-            mv.transfer.x-=(pass&1)*.77f*mv.m00();
-            mv.transfer.y-=(pass>>1)*.77f*mv.m11();
+            mv.transfer.x-=.77f*mv.m00();
+            mv.transfer.y-=.77f*mv.m11();
         }
         return RENDERER.queueOrthoModel(ink.obj,mv,QueuedModelStandard.class).texture(ink.texture)
                 .useTextureAlpha().translucency(Translucency.HALF_B_PLUS_HALF_F);

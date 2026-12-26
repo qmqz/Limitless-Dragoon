@@ -141,7 +141,33 @@ public class CampaignSelectionScreen extends MenuScreen {
     if(missingMods.isEmpty()) {
       this.loadSaves(campaign);
     } else {
-      menuStack.pushScreen(new MessageBoxScreen(I18n.translate("lod_core.ui.campaign_selection.missing_mods_confirm"), MessageBoxType.CONFIRMATION, result -> {
+      final List<String> sorted = missingMods.stream().sorted().toList();
+      final StringBuilder sb = new StringBuilder(I18n.translate("lod_core.ui.campaign_selection.missing_mods_confirm"));
+      int lineLen = 0;
+      int lines = 0;
+      for(int i = 0; i < sorted.size(); i++) {
+        final String mod = sorted.get(i);
+        if(lineLen == 0) {
+          if(lines == 4) {
+            sb.append(" (+").append(sorted.size() - i).append(')');
+            break;
+          }
+          sb.append('\n').append(mod);
+          lineLen = mod.length();
+          lines++;
+        } else if(lineLen + 2 + mod.length() <= 30) {
+          sb.append(", ").append(mod);
+          lineLen += 2 + mod.length();
+        } else if(lines < 4) {
+          sb.append('\n').append(mod);
+          lineLen = mod.length();
+          lines++;
+        } else {
+          sb.append(" (+").append(sorted.size() - i).append(')');
+          break;
+        }
+      }
+      menuStack.pushScreen(new MessageBoxScreen(sb.toString(), MessageBoxType.CONFIRMATION, result -> {
         if(result == MessageBoxResult.YES) {
           this.loadSaves(campaign);
         } else {

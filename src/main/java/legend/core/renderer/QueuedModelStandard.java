@@ -111,6 +111,12 @@ public class QueuedModelStandard extends QueuedModel<ShaderOptionsStandard, Queu
   }
 
   @Override
+  boolean skipsOpaquePass() {
+    // standard.fsh discards 100% of fragments in discardTranslucency==1 when useTextureAlpha && translucent
+    return this.useTextureAlpha && this.hasTranslucencyOverride && this.translucency != null;
+  }
+
+  @Override
   public boolean shouldRender(@Nullable final Translucency translucency) {
     if(this.hasTranslucencyOverride) {
       return this.translucency == translucency;

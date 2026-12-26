@@ -1480,7 +1480,7 @@ public class RenderEngine {
         int maxLitSlot = -1;
         for(int storeIndex = 0; storeIndex < chunkCount; storeIndex++) {
           final QueuedModel<?, ?> candidate = pool.get(i + storeIndex);
-          if(this.isInLayer(candidate, queueLayer)) {
+          if(!candidate.skipped && !candidate.skipsOpaquePass() && this.isInLayer(candidate, queueLayer)) {
             candidate.storeTransforms(storeIndex, this.transforms2Buffer);
             maxUsedSlot = storeIndex;
             if(candidate.getLightDirection() != null) {
@@ -1502,7 +1502,7 @@ public class RenderEngine {
 
       final QueuedModel<?, ?> entry = pool.get(i);
 
-      if(!this.isInLayer(entry, queueLayer)) {
+      if(entry.skipped || entry.skipsOpaquePass() || !this.isInLayer(entry, queueLayer)) {
         continue;
       }
 
@@ -1554,7 +1554,7 @@ public class RenderEngine {
         int maxLitSlot = -1;
         for(int storeIndex = 0; storeIndex < chunkCount; storeIndex++) {
           final QueuedModel<?, ?> candidate = pool.get(i + storeIndex);
-          if(candidate.hasTranslucency() && this.isInLayer(candidate, queueLayer)) {
+          if(!candidate.skipped && candidate.hasTranslucency() && this.isInLayer(candidate, queueLayer)) {
             candidate.storeTransforms(storeIndex, this.transforms2Buffer);
             maxUsedSlot = storeIndex;
             if(candidate.getLightDirection() != null) {
@@ -1576,7 +1576,7 @@ public class RenderEngine {
 
       final QueuedModel<?, ?> entry = pool.get(i);
 
-      if(entry.hasTranslucency() && this.isInLayer(entry, queueLayer)) {
+      if(!entry.skipped && entry.hasTranslucency() && this.isInLayer(entry, queueLayer)) {
         entry.useShader(modelIndex, 2);
         this.api.enableDepthTest(entry.translucentDepthComparator);
         this.api.scissor(entry, this.scissorBuffer, this.scissorUniform);

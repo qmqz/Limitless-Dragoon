@@ -35,7 +35,7 @@ final class SavePortraits {
         "files/SECT/DRGN0.BIN/6665","1908bb355905ab3d2cc1c4746ed57a7ef1c29c71bbe57e908d4a1e0b37fcf1ea",
         "files/SECT/DRGN0.BIN/6666","e2d17c807eadef88795fcb7dbb85cc94046b9e3de809d66df569bb3cb4dc0be4");
 
-    private static final Map<SeveredSaveCard,String[]> cards=new WeakHashMap<>();
+    private static final Map<SeveredSavedGame,String[]> cards=new WeakHashMap<>();
     private static final Map<Region,Obj> pieces=new HashMap<>();
     private static Field batch,mesh,start,textures,screens,saved,cardTexture,cardMesh;
     private static Obj quad;
@@ -119,8 +119,9 @@ final class SavePortraits {
     private static void saved(QueuedModelStandard model,SeveredSaveCard card) throws IllegalAccessException {
         int first=start.getInt(model);
         if(first<0 || first%4!=0)return;
-        var names=cards.get(card);
-        if(names==null)cards.put(card,names=identify((SeveredSavedGame)saved.get(card)));
+        var saveObj=(SeveredSavedGame)saved.get(card);
+        var names=cards.get(saveObj);
+        if(names==null)cards.put(saveObj,names=identify(saveObj));
         if(first/4>=names.length || names[first/4]==null)return;
         var face=HDMenus.portrait(names[first/4]);
         if(face==null)return;

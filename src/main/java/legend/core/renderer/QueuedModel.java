@@ -34,6 +34,7 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
 
   int startVertex;
   int vertexCount;
+  boolean skipped;
 
   final Texture[] textures = new Texture[32];
   int textureUnitMask;
@@ -140,6 +141,28 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
     return (T)this;
   }
 
+  public T skip() {
+    this.skipped = true;
+    //noinspection unchecked
+    return (T)this;
+  }
+
+  public void setObj(final Obj obj) {
+    this.obj = obj;
+  }
+
+  public Vector2f getTpageOverride() {
+    return this.tpageOverride;
+  }
+
+  public Vector2f getClutOverride() {
+    return this.clutOverride;
+  }
+
+  boolean skipsOpaquePass() {
+    return false;
+  }
+
   public T texture(final Texture texture, final int textureUnit) {
     this.textures[textureUnit] = texture;
     if(texture != null) {
@@ -204,6 +227,7 @@ public abstract class QueuedModel<Options extends ShaderOptionsBase, T extends Q
     this.modelScissor.set(0, 0, 0, 0);
     this.startVertex = 0;
     this.vertexCount = 0;
+    this.skipped = false;
     int mask = this.textureUnitMask;
     while(mask != 0) {
       final int unit = Integer.numberOfTrailingZeros(mask);
