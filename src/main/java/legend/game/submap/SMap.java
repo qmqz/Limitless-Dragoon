@@ -446,6 +446,7 @@ public class SMap extends EngineState<SMap> {
   private final Vector2f screenOffset_800cb568 = new Vector2f();
   private final Vector2f screenOffsetStart = new Vector2f();
   private final Vector2f screenOffsetDest = new Vector2f();
+  private final Vector2f screenOffsetRenderDest = new Vector2f();
   private int screenOffsetTicks;
   private int screenOffsetTicksTotal;
 
@@ -4679,7 +4680,7 @@ public class SMap extends EngineState<SMap> {
     this.setIndicatorStatusAndResetIndicatorTickCountOnReenable();
 
     if(this.screenOffsetTicks < this.screenOffsetTicksTotal) {
-      this.screenOffsetStart.lerp(this.screenOffsetDest, (this.screenOffsetTicks + 1.0f) / this.screenOffsetTicksTotal, this.screenOffset_800cb568);
+      this.screenOffsetStart.lerp(this.screenOffsetRenderDest, (this.screenOffsetTicks + 1.0f) / this.screenOffsetTicksTotal, this.screenOffset_800cb568);
       this.screenOffsetTicks++;
     }
 
@@ -4750,8 +4751,9 @@ public class SMap extends EngineState<SMap> {
   @ScriptParam(direction = ScriptParam.Direction.OUT, type = ScriptParam.Type.FLOAT, name = "y", description = "The camera Y offset")
   @Method(0x800e68b4L)
   private FlowControl scriptGetCameraOffset(final RunningScript<?> script) {
-    script.params_20[0].set(this.screenOffsetDest.x);
-    script.params_20[1].set(this.screenOffsetDest.y);
+    // Retail scripts pan the camera by stepping ±1 until cur == target (integer); fractional values never match and loop forever.
+    script.params_20[0].set(Math.round(this.screenOffsetDest.x));
+    script.params_20[1].set(Math.round(this.screenOffsetDest.y));
     return FlowControl.CONTINUE;
   }
 
@@ -4932,7 +4934,8 @@ public class SMap extends EngineState<SMap> {
       this.geomOffsetLatch_800cbd3c.latch(latchTicks);
       GTE.getScreenOffset(this.geomOffset);
       this.geomOffsetStart.set(this.geomOffset);
-      this.geomOffsetDest.set(x, y);
+      final float clampedX = this.submap != null ? this.submap.clampWidescreenOffsetX(x) : x;
+      this.geomOffsetDest.set(clampedX, y);
       this.geomOffsetTicksTotal = latchTicks;
       this.geomOffsetTicks = 0;
     }
@@ -4945,6 +4948,8 @@ public class SMap extends EngineState<SMap> {
       this.screenOffsetLatch_800cbd38.latch(latchTicks);
       this.screenOffsetStart.set(this.screenOffset_800cb568);
       this.screenOffsetDest.set(x, y);
+      final float clampedX = this.submap != null ? this.submap.clampWidescreenOffsetX(x) : x;
+      this.screenOffsetRenderDest.set(clampedX, y);
       this.screenOffsetTicksTotal = latchTicks;
       this.screenOffsetTicks = 0;
     }

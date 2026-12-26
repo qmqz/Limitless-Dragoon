@@ -1083,6 +1083,38 @@ public final class AndroidEnv {
     file.delete();
   }
 
+  private static Boolean lowRam;
+
+  /** True on devices with <= 4 GB physical RAM (e.g. 3-4 GB handhelds reporting ~3894 MB). */
+  public static boolean isLowRam() {
+    final Boolean cached = lowRam;
+    if(cached != null) {
+      return cached;
+    }
+    final Context ctx = context;
+    if(ctx == null) {
+      return false;
+    }
+    try {
+      final android.app.ActivityManager am = (android.app.ActivityManager)ctx.getSystemService(Context.ACTIVITY_SERVICE);
+      if(am == null) {
+        lowRam = false;
+        return false;
+      }
+      final android.app.ActivityManager.MemoryInfo mem = new android.app.ActivityManager.MemoryInfo();
+      am.getMemoryInfo(mem);
+      final long ramMb = mem.totalMem / (1024L * 1024L);
+      lowRam = ramMb > 0 && ramMb <= 4096L;
+      if(lowRam) {
+        Log.i("SC-Env", "Low-RAM device detected (" + ramMb + " MB) — keeping original menus to save memory");
+      }
+      return lowRam;
+    } catch(final RuntimeException e) {
+      lowRam = false;
+      return false;
+    }
+  }
+
   @Nullable
   public static String readAsset(final String name) {
     try(final InputStream in = context.getAssets().open(name)) {

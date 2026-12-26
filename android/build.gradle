@@ -623,6 +623,8 @@ import java.awt.image.BufferedImage;
       '    if(this.texture == null && this.path != null) {',
     '    if(this.obj == null) {':
       '    if(this.obj == null && this.glyphs != null) {',
+    '      for(final Glyph glyph : this.glyphs.values()) {':
+      '      for(final Glyph glyph : (java.util.Collection<Glyph>)this.glyphs.values()) {',
     '    final Glyph glyph = this.glyphs.get(chr);':
       '    final Glyph glyph = this.glyphs == null ? null : this.glyphs.get(chr);',
     '    if(!this.glyphs.containsKey(chr)) {':
@@ -1037,7 +1039,7 @@ import java.awt.image.BufferedImage;
   // Whatever goes wrong in the HD menus, the original ones take over
   'seraphim/hdmenus/HDMenus.java': [
     'static boolean inMenu(){return Menus':
-    '''private static boolean broken;
+    '''private static boolean broken = legend.game.android.AndroidEnv.isLowRam();
     static void fail(Throwable e) {
         if(!broken)android.util.Log.e("Dragoon4K","HD menus: keeping original menus",e);
         broken=true;

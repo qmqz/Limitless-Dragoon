@@ -1834,6 +1834,22 @@ public class RetailSubmap extends Submap {
     //LAB_800e80dc
   }
 
+  @Override
+  public float clampWidescreenOffsetX(final float x) {
+    float minX = this._800cb574;
+    float maxX = this._800cb570;
+    if(maxX > 0) {
+      final float extra = Math.max(0.0f, RENDERER.getWidescreenOrthoOffsetX());
+      minX += extra;
+      maxX -= extra;
+      if(minX > maxX) {
+        return (minX + maxX) / 2.0f;
+      }
+      return Math.max(minX, Math.min(maxX, x));
+    }
+    return x;
+  }
+
   @Method(0x800e80e4L)
   public void FUN_800e80e4(final int x, final int y) {
     this._800cbd30 = x;

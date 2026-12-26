@@ -302,7 +302,7 @@ public final class GameLog {
       + "Fingerprint: " + Build.FINGERPRINT + "\n"
       + "Android: " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ", patch " + Build.VERSION.SECURITY_PATCH + ")\n"
       + "ABIs: " + String.join(", ", Build.SUPPORTED_ABIS) + "\n"
-      + "RAM: " + ramMb + " MB\n"
+      + "RAM: " + ramMb + " MB" + (AndroidEnv.isLowRam() ? " (low-RAM mode)" : "") + "\n"
       + "Display: " + dm.widthPixels + "x" + dm.heightPixels + " @" + dm.densityDpi + "dpi\n"
       + "Runtime: " + System.getProperty("java.vm.name") + " " + System.getProperty("java.vm.version") + "\n"
       + "GL fallback level: " + GlesCompat.fallbackLevel + "\n";

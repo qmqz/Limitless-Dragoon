@@ -43,6 +43,10 @@ public abstract class Submap {
 
   public abstract void calcGoodScreenOffset(final float x, final float y, final Vector2f out);
 
+  public float clampWidescreenOffsetX(final float x) {
+    return x;
+  }
+
   public abstract int getEncounterRate();
   public abstract void prepareEncounter(final boolean useBattleStage);
   public abstract void prepareEncounter(final Encounter encounter, final boolean useBattleStage);
