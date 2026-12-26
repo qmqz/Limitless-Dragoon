@@ -22,6 +22,8 @@ import org.apache.logging.log4j.Logger;
 import javax.annotation.Nullable;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,7 +32,6 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.Stream;
 
 import static legend.core.GameEngine.EVENTS;
 import static legend.game.modding.coremod.CoreMod.ADDITION_TIMING_FEEDBACK_CONFIG;
@@ -105,15 +106,19 @@ public final class ConfigPresetManager {
     LOGGER.info("Loading options presets");
 
     try {
-      Files.createDirectories(configPath);
-
-      try(final Stream<Path> stream = Files.list(configPath)) {
-        return stream
-          .filter(file -> !Files.isDirectory(file) && CONFIG_MATCHER.matches(file.getFileName()))
-          .map(ConfigPresetManager::loadPresetEntry)
-          .toList();
+      final List<ConfigPresetEntry> presets = new ArrayList<>();
+      if(!Files.notExists(configPath)) {
+        try(final DirectoryStream<Path> files = Files.newDirectoryStream(configPath)) {
+          for(final Path file : files) {
+            if(CONFIG_MATCHER.matches(file.getFileName()) && Files.isRegularFile(file)) {
+              presets.add(loadPresetEntry(file));
+            }
+          }
+        }
       }
-    } catch(final IOException e) {
+      LOGGER.debug("Found %d user options presets", presets.size());
+      return presets;
+    } catch(final IOException | DirectoryIteratorException | SecurityException e) {
       GameOverlay.addNotification(5, new I18nText("lod_core.ui.options_presets.failed_to_load_presets"));
       LOGGER.warn("Failed to load options presets", e);
       return List.of();

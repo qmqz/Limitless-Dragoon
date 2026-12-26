@@ -2,6 +2,7 @@ package legend.game.unpacker;
 
 import legend.core.IoHelper;
 import legend.game.i18n.I18n;
+import legend.game.tim.Tim;
 import legend.game.types.LodString;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -142,7 +143,7 @@ public final class LanguageDiscUnpacker {
 
     unpackText(language, us, translated, root);
     unpackNames(language, us[0], translated[0], root);
-    unpackPictures(translated[0], root);
+    unpackPictures(language, translated[0], root);
     unpackVoices(us, translated, root);
 
     // Written last, so that this starts over if it was interrupted
@@ -175,14 +176,20 @@ public final class LanguageDiscUnpacker {
     final Archive usArchive = new Archive(getFile(us, "SECT", archive + ".BIN"));
     final Archive translatedArchive = new Archive(getFile(translated, "SECT", archive + ".BIN"));
 
-    for(int i = 0; i < Math.min(usArchive.count, translatedArchive.count); i++) {
+    // Japan lacks one duplicate before the DRGN1 combat scripts. Subsequent entries
+    // are one earlier, even when neighbouring scripts happen to have the same call count.
+    final boolean shifted = text.language == LanguageDisc.JAPANESE && archive.equals("DRGN1") && usArchive.count == translatedArchive.count + 1;
+    for(int i = 0; i < usArchive.count; i++) {
+      if(shifted && i == 253) {
+        continue;
+      }
       if((i & 0x3f) == 0) {
         Unpacker.setStatus(I18n.translate("unpacker.language.text", archive, i, usArchive.count));
         checkStopped();
       }
 
       final FileData usFile = usArchive.read(i);
-      final FileData translatedFile = translatedArchive.read(i);
+      final FileData translatedFile = translatedArchive.read(shifted && i > 253 ? i - 1 : i);
 
       if(usFile != null && translatedFile != null) {
         collectText(text, archive + '/' + i, usFile, translatedFile);
@@ -279,9 +286,16 @@ public final class LanguageDiscUnpacker {
       final int shift = translatedNames.size() - usNames.size();
       final Map<String, String> names = new TreeMap<>();
 
-      for(int i = Math.max(0, -shift); i < usNames.size(); i++) {
+      for(int i = 0; i < usNames.size(); i++) {
+        int index = i + shift;
+        if(language == LanguageDisc.JAPANESE && overlay.equals("S_ITEM.OV_")) {
+          index = japaneseMenuIndex(i, usNames.size(), translatedNames.size());
+        }
+        if(index < 0 || index >= translatedNames.size()) {
+          continue;
+        }
         final String usName = usNames.get(i);
-        final String name = translatedNames.get(i + shift);
+        final String name = translatedNames.get(index);
 
         if(!usName.isBlank() && !name.isBlank()) {
           names.putIfAbsent(usName, language.typos().getOrDefault(name, name));
@@ -299,6 +313,21 @@ public final class LanguageDiscUnpacker {
         writeMap(out, section.getValue());
       }
     }
+  }
+
+  // SCPS10119 has PocketStation prompts and a different number of empty menu strings.
+  // Map only verified runs. Unmatched labels retain their .lang translations.
+  private static int japaneseMenuIndex(final int us, final int usCount, final int jpCount) {
+    if(usCount != 825 || jpCount != 866) {
+      return -1;
+    }
+    if(us >= 1 && us <= 514) return us + 1; // gear, items and additions
+    if(us >= 516 && us <= 659) return us; // goods
+    if(us >= 680 && us <= 693) return us + 6; // shop and party
+    if(us >= 724 && us <= 738) return us + 24; // chapters
+    if(us >= 753 && us <= 808) return us + 34; // places
+    if(us >= 817 && us <= 824) return us + 36; // continents
+    return -1;
   }
 
   @FunctionalInterface
@@ -335,7 +364,7 @@ public final class LanguageDiscUnpacker {
 
       int printed = 0;
       for(final int code : codes) {
-        printed += code > 0 && code < 0x200 ? 1 : 0;
+        printed += code > 0 && code < characterCount ? 1 : 0;
       }
 
       if(!valid || printed < 2) {
@@ -378,18 +407,54 @@ public final class LanguageDiscUnpacker {
 
   // Pictures, voices and movies
 
-  private static void unpackPictures(final DirectoryEntry translated, final Path root) throws IOException {
+  private static void unpackPictures(final LanguageDisc language, final DirectoryEntry translated, final Path root) throws IOException {
     Unpacker.setStatus(I18n.translate("unpacker.language.pictures"));
 
     final Archive archive = new Archive(getFile(translated, "SECT", "DRGN0.BIN"));
     final Map<String, FileData> input = new LinkedHashMap<>();
 
     for(final int file : PICTURE_FILES) {
+      if(file == 6669 && language == LanguageDisc.JAPANESE) {
+        // Japan has 15 entries here instead of five. Keep US frame/arrow indices intact.
+        Files.write(root.resolve("font.bin"), japaneseFont(archive.read(file)));
+        continue;
+      }
       putArchiveFile(input, archive, file);
     }
 
     // The menu picture also contains portraits and icons that are extracted along with it, which are no different
     Unpacker.unpackTo(root.resolve(PICTURES_DIR), input, path -> path.startsWith("SECT/"));
+  }
+
+  /** Each 4-bit TIM stores four independent monochrome fonts, one per bit plane. */
+  static byte[] japaneseFont(final FileData archive) throws IOException {
+    final byte[] pixels = new byte[LodString.JAPANESE_GLYPHS * 12 * 12];
+    int glyph = 0;
+    for(int page = 0; page <= 10; page++) {
+      final FileData entry = getMrgEntry(archive, page);
+      if(entry == null) {
+        throw new IOException("Missing Japanese font page " + page);
+      }
+      final Tim tim = new Tim(entry);
+      final FileData data = tim.getImageData();
+      final int rows = page == 0 ? 13 : 1;
+      if(tim.getImageRect().w != 64 || tim.getImageRect().h < rows * 12) {
+        throw new IOException("Unexpected Japanese font dimensions");
+      }
+      for(int plane = 0; plane < 4; plane++) {
+        for(int cell = 0; cell < rows * 16; cell++, glyph++) {
+          for(int y = 0; y < 12; y++) {
+            final int src = (cell / 16 * 12 + y) * 128 + cell % 16 * 8;
+            final int dst = (glyph / 32 * 12 + y) * 384 + glyph % 32 * 12;
+            for(int x = 0; x < 12; x++) {
+              final int bit = plane + (x & 1) * 4;
+              pixels[dst + x] = (byte)(data.readUByte(src + x / 2) >>> bit & 1);
+            }
+          }
+        }
+      }
+    }
+    return pixels;
   }
 
   private static void unpackVoices(final DirectoryEntry[] us, final DirectoryEntry[] translated, final Path root) throws IOException {
@@ -483,7 +548,8 @@ public final class LanguageDiscUnpacker {
       IsoReader reader = null;
       try {
         reader = new IsoReader(file);
-        final int disk = ids.indexOf(getDiskId(reader));
+        final String id = getDiskId(reader);
+        final int disk = id == null ? -1 : ids.indexOf(id);
 
         if(disk != -1 && readers[disk] == null) {
           LOGGER.info("Found disc %s: %s", ids.get(disk), file);

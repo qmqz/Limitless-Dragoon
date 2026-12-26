@@ -1,6 +1,7 @@
 package legend.game.i18n;
 
 import legend.core.GameEngine;
+import legend.core.font.JapaneseFont;
 import legend.game.types.LodString;
 import legend.game.unpacker.LanguageDisc;
 import legend.game.unpacker.LanguageDiscUnpacker;
@@ -97,6 +98,9 @@ public final class DiscLanguage {
       root = LanguageDiscUnpacker.getRoot(language);
 
       try {
+        if(language == LanguageDisc.JAPANESE) {
+          JapaneseFont.loadDisc(root);
+        }
         loaded = read(root);
       } catch(final IOException | RuntimeException e) {
         LOGGER.error("Failed to load language %s", language.code(), e);

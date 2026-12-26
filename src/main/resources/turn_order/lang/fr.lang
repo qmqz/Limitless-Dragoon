@@ -1,0 +1,7 @@
+# Mod metadata
+turn_order.name=Affichage de l'ordre des tours
+
+turn_order.config.show_turn_order.label=Afficher l'ordre des tours
+turn_order.config.show_turn_order.help=Indique en haut à gauche qui jouera ensuite pendant le combat.\nLe jeu d'origine ne donne pas cette information.
+
+turn_order.title=Ordre des tours

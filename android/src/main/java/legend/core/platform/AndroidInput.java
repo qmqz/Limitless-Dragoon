@@ -86,6 +86,16 @@ public final class AndroidInput {
   // ------------------------------------------------------------------
 
   public static void focus(final boolean focused) {
+    if(!focused) {
+      // Key-up and neutral motion can go to another window while we're away.
+      for(final int id : Set.copyOf(heldButtons.keySet())) {
+        releaseButtons(id);
+      }
+      synchronized(MOTION_LOCK) {
+        lastAxisValues.clear();
+        hatButtons.clear();
+      }
+    }
     queue.offer(new Event.Focus(focused));
   }
 
@@ -116,6 +126,10 @@ public final class AndroidInput {
 
   public static void gamepadButton(final int deviceId, final InputButton button, final boolean down) {
     if(deviceId != TOUCH_DEVICE_ID) {
+      final Set<InputButton> held = heldButtons.computeIfAbsent(deviceId, id -> EnumSet.noneOf(InputButton.class));
+      if(down ? !held.add(button) : !held.remove(button)) {
+        return; // Android repeats key-down events; the game handles repeats itself.
+      }
       notifyPhysicalGamepadInput();
     }
     queue.offer(new Event.Button(deviceId, button, down));
@@ -133,7 +147,19 @@ public final class AndroidInput {
   }
 
   public static void gamepadRemoved(final int deviceId) {
+    // Android doesn't guarantee key-up events when a controller disconnects.
+    releaseButtons(deviceId);
+    forgetDevice(deviceId);
     queue.offer(new Event.GamepadRemoved(deviceId));
+  }
+
+  private static void releaseButtons(final int deviceId) {
+    final Set<InputButton> held = heldButtons.remove(deviceId);
+    if(held != null) {
+      for(final InputButton button : held) {
+        queue.offer(new Event.Button(deviceId, button, false));
+      }
+    }
   }
 
   /** Rescan all connected devices; enqueue added events for gamepads. */
@@ -251,6 +277,8 @@ public final class AndroidInput {
   // ------------------------------------------------------------------
 
   private static final Object MOTION_LOCK = new Object();
+  /** Physical buttons (including hat input), owned by the UI thread. */
+  private static final Map<Integer, Set<InputButton>> heldButtons = new HashMap<>();
   /** deviceId -> last seen value per axis */
   private static final Map<Integer, Map<InputAxis, Float>> lastAxisValues = new HashMap<>();
   /** deviceId -> hat-driven dpad buttons currently held */

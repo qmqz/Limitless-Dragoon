@@ -3,6 +3,9 @@ package seraphim.dialogue;
 import it.unimi.dsi.fastutil.chars.Char2ObjectMap;
 import legend.core.font.Font;
 import legend.core.font.Glyph;
+import legend.game.Menus;
+import legend.game.android.AndroidEnv;
+import legend.game.inventory.WhichMenu;
 import legend.core.renderer.*;
 import legend.game.Text;
 import legend.game.modding.events.RenderEvent;
@@ -93,6 +96,9 @@ public final class HDDialogue {
 
     @SuppressWarnings("unchecked")
     private static void finish() throws ReflectiveOperationException {
+        // HDMenus already keeps the original menus on low-memory devices.
+        // Don't build a second dialogue atlas for their first menu text.
+        if(Menus.whichMenu_800bdc38!=WhichMenu.NONE_0 && AndroidEnv.isLowRam())return;
         if(active!=DEFAULT_FONT)prepareFont();
         if(borders[0]!=null && !frames.containsKey(borders[0])) {
             frames.clear();

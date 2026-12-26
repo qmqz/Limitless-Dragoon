@@ -4,8 +4,12 @@ import legend.core.platform.input.InputCodepoints;
 import legend.game.scripting.Param;
 
 public class LodString {
+  // Keep Japanese disc indices separate from both input icons and script control words.
+  public static final int JAPANESE_START = 0xe400;
+  public static final int JAPANESE_GLYPHS = 1472;
+  private static final int JAPANESE_CODE = 0x100;
   /** Letters the US game does not have. These use the codes that follow the retail ones. */
-  private static final String EXTENDED_CHARS = "¡¿ÁÉÍÓÚÜÑáéíóúüñªºÀÂÄÇÈÊËÌÎÏÒÔÖÙÛŒàâäçèêëìîïòôöùûœß«»";
+  private static final String EXTENDED_CHARS = "¡¿ÁÉÍÓÚÜÑáéíóúüñªºÀÂÄÇÈÊËÌÎÏÒÔÖÙÛŒàâäçèêëìîïòôöùûœß«»=^…−△○＆（）＋／１２：？～";
   private static final int EXTENDED_CHARS_START = 0x57;
 
   private final int[] chars;
@@ -114,6 +118,12 @@ public class LodString {
   }
 
   public static int toLodChar(final char chr) {
+    if(chr >= JAPANESE_START && chr < JAPANESE_START + JAPANESE_GLYPHS) {
+      return JAPANESE_CODE + chr - JAPANESE_START;
+    }
+    if(chr >= 0x3000 && chr <= 0x9fff) {
+      return chr;
+    }
     if((chr & 0xff00) == InputCodepoints.TEXTBOX_INPUT_ACTION) {
       return chr;
     }
@@ -215,6 +225,12 @@ public class LodString {
   }
 
   public static char fromLodChar(final int lodChar) {
+    if(lodChar >= JAPANESE_CODE && lodChar < JAPANESE_CODE + JAPANESE_GLYPHS) {
+      return (char)(JAPANESE_START + lodChar - JAPANESE_CODE);
+    }
+    if(lodChar >= 0x3000 && lodChar <= 0x9fff) {
+      return (char)lodChar;
+    }
     if((lodChar & 0xff00) == InputCodepoints.TEXTBOX_INPUT_ACTION) {
       return (char)lodChar;
     }

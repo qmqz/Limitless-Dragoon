@@ -8,8 +8,10 @@ import legend.core.tags.ListTag;
 import legend.core.tags.MapTag;
 import legend.core.tags.Tag;
 import legend.game.unpacker.FileData;
+import legend.lodmod.LodMod;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.legendofdragoon.modloader.registries.Registry;
 import org.legendofdragoon.modloader.registries.RegistryId;
 
 import static legend.lodmod.LodEngineStateTypes.SUBMAP;
@@ -22,6 +24,18 @@ public final class SaveMigrator {
 
   private static final int WMAP_SAVE_VERSION_1 = 'V' | '1' << 8;
   private static final int SMAP_SAVE_VERSION_2 = 'V' | '2' << 8;
+
+  // Dragoon Modifier uses retail templates with its own namespace. Resolve
+  // each ID when its registry is ready (items aren't loaded on the title screen).
+  public static RegistryId resolveId(final Registry<?> registry, final RegistryId id) {
+    if(id != null && "dragoon_modifier".equals(id.modId()) && !registry.hasEntry(id)) {
+      final RegistryId retail = LodMod.id(id.entryId());
+      if(registry.hasEntry(retail)) {
+        return retail;
+      }
+    }
+    return id;
+  }
 
   public static Tag upgradeEngineStateData(final RegistryId engineStateTypeId, final FileData data, final int fallbackScene, final int fallbackCut) {
     final MapTag tag = new MapTag();

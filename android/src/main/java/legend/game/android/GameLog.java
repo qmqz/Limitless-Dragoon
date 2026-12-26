@@ -402,6 +402,24 @@ public final class GameLog {
 
   private static OutputStream verboseStream;
 
+  /** A stalled render thread can't flush its own debug log. Sample it once
+   *  from the UI thread if drawing stops while either preset menu opens. */
+  public static void watchPresetMenu() {
+    if(!verboseEnabled()) {
+      return;
+    }
+    final Thread engine = Thread.currentThread();
+    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+      if(engine.isAlive() && System.nanoTime() - PerfLog.lastFrameNs > 3_000_000_000L) {
+        final StringBuilder trace = new StringBuilder("\nNo frames for 3s after opening preset menu. Engine stack:\n");
+        for(final StackTraceElement frame : engine.getStackTrace()) {
+          trace.append("  at ").append(frame).append('\n');
+        }
+        writeVerbose(trace.toString());
+      }
+    }, 5000L);
+  }
+
   /** Flushes the buffered verbose stream if open (e.g. on crash or shutdown). */
   public static synchronized void flushVerbose() {
     if(verboseStream == null) {

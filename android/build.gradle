@@ -624,7 +624,7 @@ import java.awt.image.BufferedImage;
     '    if(this.obj == null) {':
       '    if(this.obj == null && this.glyphs != null) {',
     '      for(final Glyph glyph : this.glyphs.values()) {':
-      '      for(final Glyph glyph : (java.util.Collection<Glyph>)this.glyphs.values()) {',
+      '      for(final Glyph glyph : AndroidGlyphs.inMeshOrder(this.glyphs)) {',
     '    final Glyph glyph = this.glyphs.get(chr);':
       '    final Glyph glyph = this.glyphs == null ? null : this.glyphs.get(chr);',
     '    if(!this.glyphs.containsKey(chr)) {':
@@ -808,6 +808,8 @@ import java.awt.image.BufferedImage;
       '  public static final RegistryDelegate<MonitorConfigEntry> MONITOR_CONFIG = CONFIG_REGISTRAR.register("monitor", MonitorConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.SaveLocationConfigEntry> SAVE_LOCATION_CONFIG = CONFIG_REGISTRAR.register("save_location", legend.game.android.SaveLocationConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.GameDataConfigEntry> GAME_DATA_LOCATION_CONFIG = CONFIG_REGISTRAR.register("game_data_location", legend.game.android.GameDataConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.DynamicResolutionConfigEntry> DYNAMIC_RESOLUTION_CONFIG = CONFIG_REGISTRAR.register("dynamic_resolution", legend.game.android.DynamicResolutionConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.RendererConfigEntry> RENDERER_BACKEND_CONFIG = CONFIG_REGISTRAR.register("renderer_backend", legend.game.android.RendererConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.FrameRateCapConfigEntry> FRAME_RATE_CAP_CONFIG = CONFIG_REGISTRAR.register("fps_cap", legend.game.android.FrameRateCapConfigEntry::new);\n  public static final RegistryDelegate<legend.game.android.DebugLogConfigEntry> DEBUG_LOGGING_CONFIG = CONFIG_REGISTRAR.register("debug_logging", legend.game.android.DebugLogConfigEntry::new);',
   ],
   'legend/game/saves/ConfigPresetManager.java': [
+    '    LOGGER.info("Loading options presets");':
+    '    LOGGER.info("Loading options presets");\n    legend.game.android.GameLog.watchPresetMenu();',
     'Files.createDirectories(path.toAbsolutePath().getParent());':
     'Files.createDirectories(legend.game.android.JdkCompat.absolute(path).getParent());',
     'Files.createTempFile(path.toAbsolutePath().getParent(), "preset-", ".tmp")':

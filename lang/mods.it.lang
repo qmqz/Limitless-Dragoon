@@ -1,0 +1,75 @@
+hd_menus.name=Menu HD
+hd_menus.config.hd_portraits.label=Ritratti HD
+hd_menus.config.hd_portraits.help=Mostra ritratti dettagliati nei menu e nei salvataggi.\nDisattiva per usare i ritratti originali.
+
+party_field.name=Gruppo HD
+party_field.config.hd_party.label=Modelli HD del gruppo
+party_field.config.hd_party.help=Usa i modelli dettagliati dei combattimenti anche in città, nelle scene\ndella storia e sulla mappa del mondo.\nDisattiva per usare i modelli originali.
+
+water_fx.name=Acqua HD
+water_fx.config.hd_town_water.label=Acqua HD con riflessi
+water_fx.config.hd_town_water.help=Anima l'acqua di canali, laghi e mari nelle città e nei sotterranei\ne aggiunge i riflessi del paesaggio. Disattiva per rimuovere i riflessi.
+
+world_fx.name=Acqua HD sulla mappa
+world_fx.config.hd_water.label=Acqua HD sulla mappa del mondo
+world_fx.config.hd_water.help=Aggiunge onde e riflessi al mare della mappa del mondo.\nRende più morbidi anche nuvole, neve e fumo.\nDisattiva per usare gli effetti originali.
+
+disc1_npcs.name=Personaggi del disco 1 in 2K
+disc1_scenery.name=Scenari del disco 1 in 2K
+donau_city.name=Donau in 2K
+donau_residents.name=Abitanti di Donau in 2K
+endiness_scenery.name=Scenari di Endiness
+field_props.name=Oggetti di scena in 2K
+fletz_canal_bridge.name=Ponte sul canale di Fletz in 2K
+fletz_city.name=Fletz e Castelli Gemelli in 2K
+fletz_crystal_shop.name=Negozio di cristalli di Fletz in 2K
+fletz_entrance.name=Ingresso di Fletz in 2K
+fletz_residents.name=Abitanti di Fletz in 2K
+later_npcs.name=Personaggi dei dischi 2-4 in 2K
+later_scenery.name=Scenari dei dischi 2-4 in 2K
+legacy_ui.name=Capitoli, fine partita e titoli di coda HD
+seles_dart.name=Dart a Seles in 2K
+seles_overlook.name=Belvedere di Seles in 2K
+seles_parents.name=Genitori a Seles e primo piano in 2K
+seles_residents.name=Abitanti di Seles e Dart in 2K
+seles_village.name=Villaggio di Seles in 2K
+seraphim_arenas.name=Arene di combattimento HD
+title_background_4k.name=Sfondo del titolo in 2K
+
+
+lod_core.config.resolution._960=960p
+lod_core.config.resolution._1200=1200p
+lod_core.config.resolution._1680=1680p
+lod_core.config.resolution._1920=1920p
+lod_core.config.resolution._2400=2400p
+lod_core.config.resolution._2880=2880p
+lod_core.config.save_location.label=Posizione dei salvataggi
+lod_core.config.save_location.help=Cartella dei salvataggi a partire dal prossimo avvio.\nI salvataggi esistenti non verranno spostati.
+lod_core.config.save_location.AUTO=Automatica
+lod_core.config.save_location.INTERNAL=Memoria interna dell'app
+lod_core.config.save_location.SHARED=Memoria condivisa (Documents)
+lod_core.config.save_location.SD_CARD=Scheda SD
+lod_core.config.game_data_location.label=Posizione dei dati di gioco
+lod_core.config.game_data_location.help=Cartella dei file di gioco estratti (circa 3 GB). Al prossimo avvio\ni file esistenti verranno spostati automaticamente nella nuova posizione.
+lod_core.config.game_data_location.AUTO=Automatica
+lod_core.config.game_data_location.INTERNAL=Memoria interna dell'app
+lod_core.config.game_data_location.SD_CARD=Scheda SD
+lod_core.config.dynamic_resolution.label=Risoluzione dinamica
+lod_core.config.dynamic_resolution.help=Riduce la risoluzione interna quando la GPU è sotto sforzo e la aumenta\ndi nuovo appena possibile. Il valore di Risoluzione resta il limite massimo.
+lod_core.config.dynamic_resolution.OFF=Disattivata
+lod_core.config.dynamic_resolution.MIN_1080P=Minimo 1080p
+lod_core.config.dynamic_resolution.QUALITY=Qualità (almeno 60 fps)
+lod_core.config.dynamic_resolution.BALANCED=Bilanciata (almeno 90 fps)
+lod_core.config.dynamic_resolution.PERFORMANCE=Prestazioni (120 fps)
+lod_core.config.renderer_backend.label=Motore grafico
+lod_core.config.renderer_backend.help=Di norma il gioco usa il driver OpenGL ES del sistema. Vulkan traduce\nle chiamate OpenGL ES tramite ANGLE. Può correggere difetti grafici\nsu alcune GPU, ma richiede calcoli aggiuntivi.\nLa modifica ha effetto al prossimo avvio.
+lod_core.config.renderer_backend.AUTO=Automatico
+lod_core.config.renderer_backend.GLES=OpenGL ES (driver di sistema)
+lod_core.config.renderer_backend.VULKAN=Vulkan (sperimentale)
+lod_core.config.fps_cap.label=Limite di fotogrammi al secondo
+lod_core.config.fps_cap.help=Risparmia batteria senza rallentare il gioco. A 45 fps la simulazione\nresta a 60 Hz. La modalità nativa a 30 fps consuma meno di tutte.\nLa modifica ha effetto immediato.
+lod_core.config.fps_cap.NATIVE=Nativo (in base alla scena)
+lod_core.config.fps_cap.FPS_45=45 fps
+lod_core.config.fps_cap.FPS_30=30 fps
+lod_core.config.debug_logging.label=Registro di debug
+lod_core.config.debug_logging.help=Crea un registro dettagliato del motore (debug-<ts>.log) nella cartella\nDocuments/Limitless Dragoon/logs/ per segnalare problemi.\nLa disattivazione ha effetto al prossimo avvio.

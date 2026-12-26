@@ -21,6 +21,7 @@ import legend.game.saves.ConfigCollection;
 import legend.game.saves.ConfigStorage;
 import legend.game.saves.ConfigStorageLocation;
 import legend.game.saves.InventoryEntry;
+import legend.game.saves.SaveMigrator;
 import legend.game.saves.SaveVersion;
 import legend.game.saves.SavedGame;
 import legend.game.saves.SeveredSavedGame;
@@ -29,6 +30,7 @@ import legend.game.textures.PngWriter;
 import legend.game.textures.TexturePacker;
 import legend.game.types.GameState52c;
 import legend.game.unpacker.FileData;
+import org.apache.logging.log4j.LogManager;
 import org.legendofdragoon.modloader.registries.RegistryId;
 import org.lwjgl.BufferUtils;
 
@@ -39,6 +41,9 @@ import static legend.core.GameEngine.EVENTS;
 import static legend.core.GameEngine.REGISTRIES;
 
 public final class V10Serializer {
+  private static final RegistryId LLOYD = new RegistryId("lloyd_mod", "lloyd");
+  private static final RegistryId MODIFIER_LLOYD = new RegistryId("dragoon_modifier", "lloyd");
+
   private V10Serializer() { }
 
   public static SavedGame fromV10(final SaveVersion version, final Campaign campaign, final String filename, final FileData data) {
@@ -127,19 +132,28 @@ public final class V10Serializer {
     final ListTag goodsTag = tag.get("goods").asList();
     for(int i = 0; i < goodsTag.size(); i++) {
       final MapTag goodTag = goodsTag.get(i).asMap();
-      savedGame.goodsIds.add(goodTag.get("goodId").asRegistryId().get());
+      savedGame.goodsIds.add(SaveMigrator.resolveId(REGISTRIES.goods, goodTag.get("goodId").asRegistryId().get()));
     }
 
     final ListTag charactersTag = tag.get("characters").asList();
     for(int charIndex = 0; charIndex < charactersTag.size(); charIndex++) {
       final MapTag characterTag = charactersTag.get(charIndex).asMap();
-      final RegistryId templateId = characterTag.get("templateId").asRegistryId().get();
+      final RegistryId templateId = SaveMigrator.resolveId(REGISTRIES.characterTemplates, characterTag.get("templateId").asRegistryId().get());
+      // Lloyd Mod appends a tenth character even before recruitment. Only
+      // omit that trailing slot, so script IDs and portraits stay aligned.
+      if(charIndex == 9 && charactersTag.size() == 10 && (LLOYD.equals(templateId) || MODIFIER_LLOYD.equals(templateId)) && !REGISTRIES.characterTemplates.hasEntry(templateId)) {
+        LogManager.getLogger(V10Serializer.class).warn("Loading {} without the optional Lloyd character", filename);
+        continue;
+      }
       final CharacterTemplate template = REGISTRIES.characterTemplates.getEntry(templateId).get();
       savedGame.characters.add(template.deserialize(characterTag));
       savedGame.charPortraits.add(new Rect4i(characterTag.get("portraitX").asInt().get(), characterTag.get("portraitY").asInt().get(), characterTag.get("portraitW").asInt().get(), characterTag.get("portraitH").asInt().get()));
     }
 
     savedGame.activeParty.removeIf(i -> i < 0 || i >= savedGame.characters.size());
+    if(savedGame.characters.size() < charactersTag.size() && savedGame.activeParty.isEmpty()) {
+      throw new IllegalArgumentException("Save requires Lloyd as the only active character");
+    }
 
     final RegistryId engineStateId = tag.get("engineStateId").asRegistryId().get();
     final Tag engineStateData = tag.get("engineStateData");

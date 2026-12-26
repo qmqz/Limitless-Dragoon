@@ -31,7 +31,42 @@ public record LanguageDisc(String code, List<String> diskIds, String characters,
     Map.of("Oradera", "Pradera")
   );
 
-  public static final List<LanguageDisc> ALL = List.of(GERMAN, SPANISH);
+  public static final LanguageDisc FRENCH = new LanguageDisc(
+    "fr",
+    List.of("SCES03044", "SCES13044", "SCES23044", "SCES33044"),
+    " !\"%&'()*+,-./0123456789:;?ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_abcdefghijklmnopqrstuvwxyz\0\0ÇÉàâäçèéêëîïôöùûü@`+□",
+    Map.of()
+  );
+
+  public static final LanguageDisc ITALIAN = new LanguageDisc(
+    "it",
+    List.of("SCES03046", "SCES13046", "SCES23046", "SCES33046"),
+    " !\"%'()*+,-./0123456789:;=?ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^__abcdefghijklmnopqrstuvwxyz\0ÀÈÉÒàèéìòù\0@`+□",
+    Map.of()
+  );
+
+  public static final LanguageDisc JAPANESE = new LanguageDisc(
+    "ja",
+    List.of("SCPS10119", "SCPS10120", "SCPS10121", "SCPS10122"),
+    japaneseCharacters(),
+    Map.of()
+  );
+
+  public static final List<LanguageDisc> ALL = List.of(GERMAN, SPANISH, FRENCH, ITALIAN, JAPANESE);
+
+  private static String japaneseCharacters() {
+    // Disc glyphs have their own index space. Preserve button substitutions in patched scripts.
+    final char[] chars = new char[LodString.JAPANESE_GLYPHS];
+    for(int i = 0; i < chars.length; i++) {
+      chars[i] = (char)(LodString.JAPANESE_START + i);
+    }
+    chars[0] = ' ';
+    chars[18] = '`';
+    chars[20] = '@';
+    chars[21] = '□';
+    chars[22] = '+';
+    return new String(chars);
+  }
 
   @Nullable
   public static LanguageDisc byCode(final String code) {

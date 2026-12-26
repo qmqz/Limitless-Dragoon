@@ -54,6 +54,20 @@ public final class IoHelper {
   }
 
   public static String slugName(final String name) {
+    // Slugify drops kana and kanji. Keep distinct Japanese names and numbered
+    // slots distinct on disk while retaining the original display name.
+    if(name != null && name.chars().anyMatch(c -> c >= 0x3040 && c <= 0x9fff)) {
+      final StringBuilder encoded = new StringBuilder();
+      for(int i = 0; i < name.length(); i++) {
+        final char c = name.charAt(i);
+        if(c >= 0x3040 && c <= 0x9fff) {
+          encoded.append('u').append(Integer.toHexString(c));
+        } else {
+          encoded.append(c);
+        }
+      }
+      return SLUG.slugify(encoded.toString());
+    }
     return SLUG.slugify(name);
   }
 

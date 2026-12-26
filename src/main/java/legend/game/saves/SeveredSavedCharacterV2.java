@@ -1,6 +1,5 @@
 package legend.game.saves;
 
-import legend.core.GameEngine;
 import legend.game.additions.UnlockState;
 import legend.game.characters.CharacterAdditionInfo;
 import legend.game.characters.CharacterData2c;
@@ -64,7 +63,7 @@ public class SeveredSavedCharacterV2 implements SavedCharacter {
 
     for(final EquipmentSlot slot : EquipmentSlot.values()) {
       if(this.equipmentIds.containsKey(slot)) {
-        final RegistryDelegate<Equipment> delegate = GameEngine.REGISTRIES.equipment.getEntry(this.equipmentIds.get(slot));
+        final RegistryDelegate<Equipment> delegate = REGISTRIES.equipment.getEntry(SaveMigrator.resolveId(REGISTRIES.equipment, this.equipmentIds.get(slot)));
 
         if(delegate.isValid()) {
           character.equip(slot, delegate.get());
@@ -75,11 +74,11 @@ public class SeveredSavedCharacterV2 implements SavedCharacter {
     }
 
     for(final var entry : this.additionInfo.entrySet()) {
-      final RegistryId additionId = entry.getKey();
+      final RegistryId additionId = SaveMigrator.resolveId(REGISTRIES.additions, entry.getKey());
       final CharacterAdditionInfo charAdditionInfo = character.getAdditionInfo(additionId);
 
       if(charAdditionInfo != null) {
-        final AdditionInfo saveAdditionInfo = this.additionInfo.get(additionId);
+        final AdditionInfo saveAdditionInfo = entry.getValue();
         charAdditionInfo.setUnlockState(saveAdditionInfo.unlockState, saveAdditionInfo.unlockTimestamp);
         charAdditionInfo.level = saveAdditionInfo.level;
         charAdditionInfo.xp = saveAdditionInfo.xp;
@@ -87,8 +86,9 @@ public class SeveredSavedCharacterV2 implements SavedCharacter {
     }
 
     if(this.selectedAddition != null) {
-      if(REGISTRIES.additions.hasEntry(this.selectedAddition)) {
-        character.selectedAddition_19 = this.selectedAddition;
+      final RegistryId selected = SaveMigrator.resolveId(REGISTRIES.additions, this.selectedAddition);
+      if(REGISTRIES.additions.hasEntry(selected)) {
+        character.selectedAddition_19 = selected;
       } else {
         final var unlocked = character.getUnlockedAdditions();
         character.selectedAddition_19 = unlocked.isEmpty() ? null : unlocked.get(0);
@@ -96,11 +96,11 @@ public class SeveredSavedCharacterV2 implements SavedCharacter {
     }
 
     for(final var entry : this.spellInfo.entrySet()) {
-      final RegistryId spellId = entry.getKey();
+      final RegistryId spellId = SaveMigrator.resolveId(REGISTRIES.spells, entry.getKey());
       final CharacterSpellInfo charSpellInfo = character.getSpellInfo(spellId);
 
       if(charSpellInfo != null) {
-        final SpellInfo saveSpellInfo = this.spellInfo.get(spellId);
+        final SpellInfo saveSpellInfo = entry.getValue();
         charSpellInfo.setUnlockState(saveSpellInfo.unlockState, saveSpellInfo.unlockTimestamp);
       }
     }

@@ -185,9 +185,13 @@ final class LanguageDiscs {
       return;
     }
 
-    for(final String name : new String[] {LanguageDiscUnpacker.TEXT_FILE, LanguageDiscUnpacker.NAMES_FILE}) {
+    final List<String> required = new ArrayList<>(List.of(LanguageDiscUnpacker.TEXT_FILE, LanguageDiscUnpacker.NAMES_FILE));
+    if(language == LanguageDisc.JAPANESE) {
+      required.add("font.bin");
+    }
+    for(final String name : required) {
       final File file = root.resolve(name).toFile();
-      if(!file.isFile() || file.length() == 0) {
+      if(!file.isFile() || file.length() == 0 || name.equals("font.bin") && file.length() != language.characters().length() * 144L) {
         Log.w(TAG, file + " is missing, unpacking " + name(language) + " again");
         try {
           Files.deleteIfExists(root.resolve(LanguageDiscUnpacker.VERSION_FILE));

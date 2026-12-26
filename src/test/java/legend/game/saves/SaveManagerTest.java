@@ -1,5 +1,6 @@
 package legend.game.saves;
 
+import legend.core.memory.types.IntRef;
 import legend.game.inventory.screens.Control;
 import legend.game.types.GameState52c;
 import legend.game.unpacker.FileData;
@@ -120,6 +121,25 @@ class SaveManagerTest {
     try(final Stream<Path> files = Files.list(this.tempDir)) {
       assertEquals(List.of(target), files.toList());
     }
+  }
+
+  @Test
+  void newSavePreservesCollidingSlotsAndExplicitOverwriteStillTargetsTheChosenFile() throws Exception {
+    final SaveManager manager = new SaveManager(this.tempDir, SaveVersion.V10, (name, data, offset, ct, es, gs) -> data.writeString(offset, name));
+    final GameState52c state = new GameState52c();
+    state.campaign = this.loadEmptyTestCampaign(manager, this.tempDir);
+
+    final Path first = manager.newSave("Field 1", null, null, state);
+    final byte[] original = Files.readAllBytes(first);
+    final Path second = manager.newSave("FIELD 1", null, null, state);
+    assertFalse(Files.isSameFile(first, second));
+    assertArrayEquals(original, Files.readAllBytes(first));
+    assertEquals("FIELD 1", new FileData(Files.readAllBytes(second)).readString(new IntRef().set(4)));
+
+    final String stem = second.getFileName().toString().replace(".dsav", "");
+    assertEquals(second, manager.overwriteSave(stem, "Updated", null, null, state));
+    assertEquals("Updated", new FileData(Files.readAllBytes(second)).readString(new IntRef().set(4)));
+    assertArrayEquals(original, Files.readAllBytes(first));
   }
 
   @Test

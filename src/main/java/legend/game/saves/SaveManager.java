@@ -16,6 +16,7 @@ import legend.game.inventory.WhichMenu;
 import legend.game.modding.coremod.CoreMod;
 import legend.game.modding.events.gamestate.GameLoadedEvent;
 import legend.game.types.GameState52c;
+import legend.game.types.LodString;
 import legend.game.unpacker.ExpandableFileData;
 import legend.game.unpacker.FileData;
 import legend.game.unpacker.Loader;
@@ -27,6 +28,7 @@ import org.apache.logging.log4j.Logger;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -109,6 +111,10 @@ public final class SaveManager {
    * falling back to a standard replace move when atomic rename is unsupported.
    */
   public static void writeFileAtomically(final Path target, final FileWriterAction writer) throws IOException {
+    writeFile(target, writer, true);
+  }
+
+  private static void writeFile(final Path target, final FileWriterAction writer, final boolean replace) throws IOException {
     final Path normalizedTarget = target.toAbsolutePath().normalize();
     final Path parent = normalizedTarget.getParent();
     if(parent != null) {
@@ -123,10 +129,15 @@ public final class SaveManager {
         writer.write(out);
       }
 
-      try {
-        Files.move(tempFile, normalizedTarget, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-      } catch(final AtomicMoveNotSupportedException ignored) {
-        Files.move(tempFile, normalizedTarget, StandardCopyOption.REPLACE_EXISTING);
+      if(replace) {
+        try {
+          Files.move(tempFile, normalizedTarget, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch(final AtomicMoveNotSupportedException ignored) {
+          Files.move(tempFile, normalizedTarget, StandardCopyOption.REPLACE_EXISTING);
+        }
+      } else {
+        // ATOMIC_MOVE can replace an existing target even without REPLACE_EXISTING.
+        Files.move(tempFile, normalizedTarget);
       }
       moved = true;
     } finally {
@@ -175,7 +186,10 @@ public final class SaveManager {
 
   private static String safeLookupName(final String[] names, final int index, final String fallbackPrefix) {
     if(index >= 0 && index < names.length && names[index] != null && !names[index].isBlank()) {
-      return DiscLanguage.nameOnOneLine(DiscLanguage.MENU, names[index]);
+      final String localized = DiscLanguage.nameOnOneLine(DiscLanguage.MENU, names[index]);
+      // Disc-only Japanese glyphs cannot travel with a save to another installation.
+      return localized.chars().anyMatch(c -> c >= LodString.JAPANESE_START && c < LodString.JAPANESE_START + LodString.JAPANESE_GLYPHS)
+        ? names[index] : localized;
     }
 
     LOGGER.warn("Save location index %d out of bounds for %s (length %d)", index, fallbackPrefix, names.length);
@@ -460,6 +474,10 @@ public final class SaveManager {
   }
 
   public Path overwriteSave(final String fileName, final String saveName, final CampaignType campaignType, final EngineState<?> engineState, final GameState52c gameState) throws SaveFailedException {
+    return this.writeSave(fileName, saveName, campaignType, engineState, gameState, true);
+  }
+
+  private Path writeSave(final String fileName, final String saveName, final CampaignType campaignType, final EngineState<?> engineState, final GameState52c gameState, final boolean replace) throws SaveFailedException {
     try {
       final FileData data = new ExpandableFileData(0x1);
       final IntRef offset = new IntRef();
@@ -468,16 +486,27 @@ public final class SaveManager {
       final byte[] bytes = new byte[offset.get()];
       data.read(0, bytes, 0, offset.get());
 
-      final Path file = gameState.campaign.path.resolve(fileName + ".dsav");
-      writeFileAtomically(file, bytes);
-      return file;
+      // Different display names can normalize to the same filename, including during imports.
+      for(int suffix = 1; ; suffix++) {
+        final String stem = suffix == 1 ? fileName : fileName + '_' + suffix;
+        final Path file = gameState.campaign.path.resolve(stem + ".dsav");
+        try {
+          writeFile(file, out -> out.write(bytes), replace);
+          return file;
+        } catch(final FileAlreadyExistsException e) {
+          if(replace || !Files.exists(file)) {
+            throw e;
+          }
+        }
+      }
     } catch(final IOException e) {
       throw new SaveFailedException("Failed to save game", e);
     }
   }
 
   public Path newSave(final String saveName, final CampaignType campaignType, final EngineState<?> engineState, final GameState52c gameState) throws SaveFailedException {
-    return this.overwriteSave(IoHelper.slugName(saveName), saveName, campaignType, engineState, gameState);
+    final String stem = IoHelper.slugName(saveName);
+    return this.writeSave(stem.isBlank() ? "save" : stem, saveName, campaignType, engineState, gameState, false);
   }
 
   public Path newSave(final CampaignType campaignType, final EngineState<?> engineState, final GameState52c gameState) throws SaveFailedException {

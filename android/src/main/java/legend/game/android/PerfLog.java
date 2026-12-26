@@ -23,6 +23,7 @@ public final class PerfLog {
   private static int over33;
   private static int over50;
   private static long windowStart;
+  static volatile long lastFrameNs;
 
   // Phase split: how much of the frame is eglSwapBuffers (queue/vsync
   // backpressure — GPU-bound signal) vs the engine's draw+submit work.
@@ -88,6 +89,7 @@ public final class PerfLog {
     }
 
     final long now = System.nanoTime();
+    lastFrameNs = now;
     if(windowStart == 0) {
       windowStart = now;
       return;

@@ -1,12 +1,28 @@
-# Limitless Dragoon 2.1.7
+# Limitless Dragoon 2.1.8
 
-![120 FPS In-Game HD Menu](https://raw.githubusercontent.com/qmqz/Limitless-Dragoon/main/docs/images/menu-120fps-2.1.7.jpg)
+## French, Italian and Japanese
 
-## Performance & UI Fixes
-- **120 FPS in-game HD Menus (Android & PC):** Eliminated per-tile Java reflection (`Field.get`/`Field.set`) and repeated config lookups inside `HDMenus`'s `HDMetric.useTexture()`, taking the main Δ menu and Equipment screen from ~32–50 FPS straight up to a locked **120 FPS**.
-- **Menu rendering & draw-call optimizations:**
-  - Skipped the wasted opaque pass in `RenderEngine` for `useTextureAlpha` translucent quads (whose fragments are 100% discarded in pass 1), cutting draw calls and UBO uploads in half for HD menu text, icons, and portraits.
-  - Rendered the HD menu parchment background as a single quad instead of ~60 separate tile draw calls.
-  - Reduced HD menu lettering from 3 overlapping shadow passes to 1 crisp diagonal drop shadow.
-  - Keyed `SavePortraits`'s portrait-identification cache by `SeveredSavedGame` instead of `SeveredSaveCard` so scrolling through saves no longer re-decodes and re-hashes the 512×512 save atlas PNG on the render thread.
-- **Missing mods prompt & auto-sizing dialog:** Campaign loading now lists the exact missing mod IDs in the `"Missing mods, continue?"` prompt, and `MessageBoxScreen` automatically switches to a properly sized nine-slice `Panel` for long or multi-line messages so text never clips.
+You can now play with French, Italian or Japanese dialogue, names, voices and movies from your own discs. The menus and settings work without the extra discs. Lines the game cannot match use English.
+
+1. Keep all four US discs available for setup. On Android, add the four language discs under the matching language on the setup screen. On desktop, put them in `isos` alongside the US discs.
+2. For Japanese discs 1–3, select the Track 1 BIN files. Disc 4 uses a single BIN.
+3. Restart the game and choose **Options → User Interface → Language**. Select **Français**, **Italiano** or **日本語**.
+
+To keep English voices, turn off **Language Disc Voices** under **Audio**.
+
+## Saves and campaign imports
+
+- New saves and imports now keep both files when two names produce the same filename. You can still overwrite a slot explicitly.
+- Campaigns with duplicate mod IDs can open again, including ones that list both `lod-core` and `lod_core`.
+- Some saves from dracinn’s Android fork can now load without Dragoon Modifier or Lloyd Mod. Matching retail content replaces missing Dragoon Modifier entries. An extra Lloyd character can be skipped when another party member is available.
+- Japanese campaign names now produce usable filenames.
+
+**Back up imported saves and use a new slot.** Content from missing mods may be lost when you save again.
+
+## Android stability and controls
+
+- Fixed a font initialization crash and reduced memory use when opening menus on low-memory devices.
+- Fixed repeated controller presses and buttons staying held after a disconnect or loss of focus.
+- Added diagnostics for stalls when opening New Game or Options. If the issue continues, enable debug logging and include the log in your report.
+
+The original handheld freeze and the reported imported save still need confirmation on the affected devices.

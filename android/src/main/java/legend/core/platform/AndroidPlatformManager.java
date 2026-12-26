@@ -440,8 +440,6 @@ public class AndroidPlatformManager extends PlatformManager {
                 this.lastGamepad = -1;
               }
 
-              AndroidInput.forgetDevice(removed.deviceId());
-
               final AndroidWindow window = this.getWindow();
               if(window != null) {
                 window.events().onControllerDisconnected(removed.deviceId());

@@ -1,6 +1,6 @@
 # Limitless Dragoon
 
-**Version 2.1.7** · [Download](https://github.com/qmqz/Limitless-Dragoon/releases/latest) · [What's new](RELEASE_NOTES.md)
+**Version 2.1.8** · [Download](https://github.com/qmqz/Limitless-Dragoon/releases/latest) · [What's new](RELEASE_NOTES.md)
 
 **Limitless Dragoon** runs *The Legend of Dragoon* natively on Windows, Linux, Steam Deck, Mac and Android, without an emulator. It plays like the original, with HD visuals on top. Extras that change how the game plays are there if you want them, and they start turned off. It's made by **qmqz** and based on [Severed Chains](https://github.com/Legend-of-Dragoon-Modding/Severed-Chains).
 
@@ -95,13 +95,13 @@ Press **Esc** in towns, on the world map or during your turn in battle to open t
 
 On a controller, press Select (also called Back, View, Share, Create or -) in towns and on the world map, or Start during your turn in battle. Press B (Circle) to go back.
 
-### Play in German or Spanish (optional)
+### Play in German, Spanish, French, Italian or Japanese (optional)
 
-If you also own the German or Spanish release, you can play with its official text, voices and movies. You still need the US discs, and none of the translated text or sound comes with Limitless Dragoon.
+The game reads dialogue, names, voices and movies from your own language discs. You still need the US discs. Unmatched lines use the English original.
 
-1. Put the four German or Spanish disc files in the `isos` folder, next to your US ones. The file names don't matter.
+1. Put the four data discs for your preferred language in the `isos` folder, next to your US ones. For Japanese discs 1–3, use the Track 1 BIN files. Disc 4 has a single BIN.
 2. Start the game. It reads the language discs once, which takes less than a minute on most computers.
-3. If the game isn't in your language yet, open Options, **User Interface**, and set **Language** to **Deutsch** or **Español**.
+3. If the game isn't in your language yet, open Options, **User Interface**, and set **Language** to **Deutsch**, **Español**, **Français**, **Italiano** or **日本語**.
 
 To hear the English voices with translated text, turn off **Language Disc Voices** on the **Audio** page. Without the language discs, only the menus and settings are translated.
 
@@ -168,9 +168,9 @@ Google Play Protect may warn that it doesn't know this app. That's because the a
 
 When the game works, you can delete the disc files from your **Download** folder and from `Documents/Limitless Dragoon/ISOs`. The game doesn't need them again unless you reinstall it. Keep your own copies on your computer.
 
-**Play in German or Spanish (optional)**
+**Play in German, Spanish, French, Italian or Japanese (optional)**
 
-If you also own the German or Spanish release, add its four disc files under **German discs (optional)** or **Spanish discs (optional)** on the setup screen. You still need the four US discs.
+Add all four data discs under the matching language on the setup screen alongside the four US discs. For Japan, select Track 1 for discs 1–3 and the single BIN for disc 4. Choose **Options → User Interface → Language** after setup. Turn off **Language Disc Voices** under **Audio** to keep English voices.
 
 **Open setup again**
 

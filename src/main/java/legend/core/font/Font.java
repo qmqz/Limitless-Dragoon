@@ -28,14 +28,18 @@ public class Font {
     this.glyphs = glyphs;
   }
 
+  protected Texture loadTexture() {
+    final String fontName = this.path.getFileName().toString();
+    return Texture.png("Font " + fontName, this.path.resolveSibling(fontName.substring(0, fontName.lastIndexOf('.')) + ".png"));
+  }
+
   public void init() {
     if(this.path == null) {
       return;
     }
 
     if(this.texture == null) {
-      final String fontName = this.path.getFileName().toString();
-      this.texture = Texture.png("Font " + fontName, this.path.resolveSibling(fontName.substring(0, fontName.lastIndexOf('.')) + ".png"));
+      this.texture = this.loadTexture();
       this.texture.persistent = true;
     }
 
@@ -67,6 +71,10 @@ public class Font {
     final Glyph glyph = this.glyphs.get(chr);
 
     if(glyph == null) {
+      final Font fallback = JapaneseFont.forChar(chr);
+      if(fallback != null) {
+        return fallback.queueChar(chr, transforms);
+      }
       final MV mv = new MV(transforms);
       mv.scale(5.0f, 5.0f, 1.0f);
       mv.transfer.x += 5.0f;
@@ -82,7 +90,7 @@ public class Font {
 
   public boolean hasGlyph(final char chr) {
     if(!this.glyphs.containsKey(chr)) {
-      return false;
+      return JapaneseFont.forChar(chr) != null;
     }
 
     return true;
@@ -90,12 +98,16 @@ public class Font {
 
   public boolean usesColour(final char chr) {
     final Glyph glyph = this.glyphs.get(chr);
-    return glyph != null && glyph.colour;
+    return glyph == null ? JapaneseFont.forChar(chr) != null : glyph.colour;
   }
 
   public int charWidth(final char chr) {
     final Glyph glyph = this.glyphs.get(chr);
-    return glyph == null ? 8 : glyph.w;
+    if(glyph != null) {
+      return glyph.w;
+    }
+    final Font fallback = JapaneseFont.forChar(chr);
+    return fallback == null ? 8 : fallback.charWidth(chr);
   }
 
   /** Measures the width of a single line (up to the first linebreak encountered) */
@@ -117,6 +129,8 @@ public class Font {
 
       if(glyph != null) {
         width += glyph.w;
+      } else if(JapaneseFont.forChar(c) != null) {
+        width += this.charWidth(c);
       }
     }
 

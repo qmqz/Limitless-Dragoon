@@ -42,7 +42,7 @@ final class Lettering extends Font {
     // Use the face's own proportions, so that no letter is squeezed or stretched to fit a cell.
     @Override public int charWidth(char c) {
         int w=original.charWidth(c);
-        if(!HDMenus.inMenu())return w;
+        if(!HDMenus.inMenu() || c>=0x3000)return w;
         if(c==' ')return Math.min(w,4);
         int natural=TypeFace.advance(c);
         return natural>0 && original.usesColour(c)?natural:w;
@@ -55,7 +55,7 @@ final class Lettering extends Font {
     }
     @Override public void init(){original.init();}
     @Override public QueuedModelStandard queueChar(char chr,MV transforms) {
-        if(!HDMenus.inMenu() || !original.usesColour(chr) || chr>=0xe000)return original.queueChar(chr,transforms);
+        if(!HDMenus.inMenu() || chr>=0x3000 || !original.usesColour(chr))return original.queueChar(chr,transforms);
         Ink ink=cache.computeIfAbsent(chr,this::typeset);
         if(ink==null)return original.queueChar(chr,transforms);
         // Text.renderText uses integer z*4 plus .1, .2 and .3 for its three

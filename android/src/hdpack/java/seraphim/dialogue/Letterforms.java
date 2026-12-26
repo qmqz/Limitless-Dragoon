@@ -1,6 +1,7 @@
 package seraphim.dialogue;
 
 import it.unimi.dsi.fastutil.chars.Char2ObjectMap;
+import legend.core.font.AndroidGlyphs;
 import legend.core.font.Glyph;
 import legend.core.gpu.Bpp;
 import legend.core.renderer.QuadBuilder;
@@ -21,9 +22,7 @@ final class Letterforms {
 
     Letterforms(Char2ObjectMap<Glyph> glyphs,Path path) {
         boolean smooth=path.endsWith("smooth.json");
-        // toArray(IntFunction) is a Java 11 default method: through fastutil's
-        // ObjectCollection it isn't desugared and is missing below Android 13.
-        var entries=glyphs.values().toArray(new Glyph[0]);
+        var entries=AndroidGlyphs.inMeshOrder(glyphs);
         int[] left=new int[entries.length],top=new int[entries.length];
         tiles=new Sprite[entries.length];
         int x=PAD,y=PAD;

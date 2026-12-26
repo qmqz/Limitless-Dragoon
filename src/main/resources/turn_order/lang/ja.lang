@@ -1,0 +1,7 @@
+# Mod metadata
+turn_order.name=行動順表示
+
+turn_order.config.show_turn_order.label=行動順を表示
+turn_order.config.show_turn_order.help=戦闘中、画面左上に次に行動する順番を表示します。\n原作にはない機能です。
+
+turn_order.title=行動順

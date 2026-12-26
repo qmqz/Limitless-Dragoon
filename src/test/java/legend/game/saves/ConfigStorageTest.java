@@ -1,6 +1,7 @@
 package legend.game.saves;
 
 import legend.core.memory.types.IntRef;
+import legend.game.modding.coremod.config.EnabledModsConfigEntry;
 import legend.game.unpacker.ExpandableFileData;
 import legend.game.unpacker.FileData;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConfigStorageTest {
+  @Test
+  void importedModAliasesCollapseBeforeOpeningCampaign() {
+    final var entry = new EnabledModsConfigEntry();
+    final byte[] stored = entry.serializer.apply(new String[] {"lod-core", "lod", "lod_core", "lod"});
+    assertArrayEquals(new String[] {"lod_core", "lod"}, entry.deserializer.apply(stored));
+  }
+
   @TempDir
   Path tempDir;
 

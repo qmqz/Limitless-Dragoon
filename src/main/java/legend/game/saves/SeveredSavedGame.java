@@ -2,7 +2,6 @@ package legend.game.saves;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
-import legend.core.GameEngine;
 import legend.core.gpu.Rect4i;
 import legend.game.inventory.GoodsSource;
 import legend.game.inventory.Item;
@@ -95,10 +94,15 @@ public class SeveredSavedGame extends SavedGame {
     this.goodsIds.stream().map(REGISTRIES.goods::getEntry).forEach(entry -> gameState.goods_19c.give(entry, GoodsSource.INITIALIZATION));
     System.arraycopy(this._1a4, 0, gameState._1a4, 0, this._1a4.length);
     System.arraycopy(this.chestFlags, 0, gameState.chestFlags_1c4, 0, this.chestFlags.length);
-    this.equipmentIds.stream().map(REGISTRIES.equipment::getEntry).filter(RegistryDelegate::isValid).map(RegistryDelegate::get).forEach(gameState.equipment_1e8::add);
+    for(final RegistryId id : this.equipmentIds) {
+      final var equipment = REGISTRIES.equipment.getEntry(SaveMigrator.resolveId(REGISTRIES.equipment, id));
+      if(equipment.isValid()) {
+        gameState.equipment_1e8.add(equipment.get());
+      }
+    }
 
     for(final InventoryEntry entry : this.itemIds) {
-      final RegistryDelegate<Item> delegate = GameEngine.REGISTRIES.items.getEntry(entry.id);
+      final RegistryDelegate<Item> delegate = REGISTRIES.items.getEntry(SaveMigrator.resolveId(REGISTRIES.items, entry.id));
 
       if(!delegate.isValid()) {
         LOGGER.warn("Skipping unknown item ID %s", delegate.getId());

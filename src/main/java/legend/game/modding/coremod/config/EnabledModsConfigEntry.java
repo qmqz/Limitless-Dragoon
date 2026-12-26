@@ -5,6 +5,8 @@ import legend.game.saves.ConfigEntry;
 import legend.game.saves.ConfigStorageLocation;
 import legend.game.unpacker.FileData;
 
+import java.util.Arrays;
+
 public class EnabledModsConfigEntry extends ConfigEntry<String[]> {
   public EnabledModsConfigEntry() {
     super(new String[0], ConfigStorageLocation.CAMPAIGN, ConfigCategory.OTHER, EnabledModsConfigEntry::serializer, EnabledModsConfigEntry::deserializer);
@@ -42,7 +44,9 @@ public class EnabledModsConfigEntry extends ConfigEntry<String[]> {
         offset += ids[i].length() + 1;
       }
 
-      return ids;
+      // Imported campaigns can list both lod-core and lod_core. The campaign
+      // selector builds Set.of(ids), which rejects duplicates after migration.
+      return Arrays.stream(ids).distinct().toArray(String[]::new);
     }
 
     return new String[0];
